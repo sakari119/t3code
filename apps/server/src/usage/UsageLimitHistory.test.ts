@@ -16,7 +16,7 @@ import * as UsageLimitHistory from "./UsageLimitHistory.ts";
 /** 2026-11-27T12:00:00.000Z */
 const NOW_MS = 1_795_780_800_000;
 const BUCKET_MS = 15 * 60 * 1000;
-/** Two hours earlier: inside the read window and the 35-day pruning cutoff. */
+/** Two hours earlier: inside the read window and the 90-day pruning cutoff. */
 const LOGGED_AT = "2026-11-27T10:00:00.000Z";
 const LOGGED_AT_MS = NOW_MS - 2 * 60 * 60 * 1000;
 
@@ -89,7 +89,7 @@ describe("UsageLimitHistory", () => {
       yield* TestClock.setTime(NOW_MS);
       const result = yield* Effect.gen(function* () {
         const history = yield* UsageLimitHistory.UsageLimitHistory;
-        return yield* history.read({ days: 35 });
+        return yield* history.read({ days: 90 });
       }).pipe(Effect.provide(layerTest));
 
       expect(result.bucketMinutes).toBe(15);

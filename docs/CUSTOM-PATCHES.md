@@ -54,7 +54,7 @@ Typecheck `packages/contracts`, `packages/shared`, `packages/client-runtime`, `a
 ### Behavior notes
 
 - Readings come from the provider registry on every change, plus a 15-minute heartbeat, and are
-  kept 35 days in `statev2.sqlite` (`provider_usage_limit_samples`). The first start with an
+  kept 90 days in `statev2.sqlite` (`provider_usage_limit_samples`). The first start with an
   empty table seeds history from `logs/provider/events*.log` (Claude and Codex only).
 - Providers that report no limits (Pi, Kiro) and usage hubs (cliproxy/http sources) have no
   history yet.

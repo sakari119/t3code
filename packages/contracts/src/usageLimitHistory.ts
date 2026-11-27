@@ -11,7 +11,7 @@ import { ServerProviderUsageWindow } from "./providerUsageLimits.ts";
 
 /** Samples are stored raw and served as the last reading in each bucket. */
 export const USAGE_LIMIT_HISTORY_BUCKET_MINUTES = 15 as const;
-export const USAGE_LIMIT_HISTORY_MAX_DAYS = 35 as const;
+export const USAGE_LIMIT_HISTORY_MAX_DAYS = 90 as const;
 
 export const UsageLimitHistoryInput = Schema.Struct({
   /** Days of history to return, ending now. Clamped to USAGE_LIMIT_HISTORY_MAX_DAYS. */
