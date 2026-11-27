@@ -2253,6 +2253,14 @@ export function createServerEnvironmentAtoms<R, E>(
         );
       }),
     }),
+    // The server records readings at most every few minutes, so refetch on that cadence while the
+    // panels are open.
+    usageLimitHistory: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:usage-limit-history",
+      tag: WS_METHODS.serverGetUsageLimitHistory,
+      staleTimeMs: 60_000,
+      refreshIntervalMs: 5 * 60_000,
+    }),
     resourceTelemetry: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:resource-telemetry",
       tag: WS_METHODS.subscribeResourceTelemetry,
