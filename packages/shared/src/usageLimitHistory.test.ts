@@ -12,6 +12,8 @@ import {
   type LimitHistoryPoint,
   projectLimit,
   forecastQuota,
+  quotaDrainPerHour,
+  quotaHistorySegments,
   startOfLocalDay,
 } from "./usageLimitHistory.ts";
 
@@ -34,10 +36,12 @@ describe("quota forecast", () => {
     const forecast = forecastQuota(
       points,
       now,
-      { usedPercent: 90, resetsAtMs: now + HOUR, windowDurationMins: 120 },
+      { atMs: now, usedPercent: 90, resetsAtMs: now + HOUR, windowDurationMins: 120 },
       { hours: 3, multiplier: 1, horizonMs: 4 * HOUR },
     );
-    expect(forecast?.ratePerHour).toBe(10);
+    expect(forecast?.drainPerHour).toBe(10);
+    // Later windows follow this window's average: 90% in its first hour.
+    expect(forecast?.pacePerHour).toBe(90);
     expect(forecast?.emptyAtMs).toBe(now + HOUR);
     expect(forecast?.resets).toEqual([now + HOUR, now + 3 * HOUR]);
     expect(
@@ -49,7 +53,7 @@ describe("quota forecast", () => {
 
   it("requires enough readings and supports a stop-now scenario", () => {
     const now = at(0, 12);
-    const current = { usedPercent: 30, resetsAtMs: now + HOUR };
+    const current = { atMs: now, usedPercent: 30, resetsAtMs: now + HOUR };
     expect(
       forecastQuota([], now, current, { hours: 6, multiplier: 1, horizonMs: 3 * HOUR }),
     ).toBeNull();
@@ -66,6 +70,98 @@ describe("quota forecast", () => {
       horizonMs: 30 * 24 * HOUR,
     });
     expect(monthly?.points.at(-1)?.atMs).toBe(now + 30 * 24 * HOUR);
+  });
+
+  it("measures drain up to the live reading, and reports idle time as zero", () => {
+    const now = at(0, 12);
+    const reset = now + 24 * HOUR;
+    // 15-minute buckets end before now; the live reading closes the last hour.
+    const points: LimitHistoryPoint[] = [
+      [now - 75 * 60_000, 50, reset],
+      [now - 45 * 60_000, 52, reset],
+      [now - 15 * 60_000, 54, reset],
+      [now - 5 * 60_000, 56, reset],
+    ];
+    // Half of the first 2% falls inside the hour, then 2% and 2%.
+    expect(quotaDrainPerHour(points, now, 1)).toBeCloseTo(5, 5);
+    const idle: LimitHistoryPoint[] = Array.from({ length: 30 }, (_, index) => [
+      now - (29 - index) * MIN15,
+      94,
+      reset,
+    ]);
+    expect(quotaDrainPerHour(idle, now, 6)).toBe(0);
+    // Readings that start inside the span must cover half of it, and gaps over a day are unknown.
+    expect(quotaDrainPerHour(points.slice(-2), now, 1)).toBeNull();
+    expect(
+      quotaDrainPerHour(
+        [
+          [now - 30 * HOUR, 10, reset],
+          [now - HOUR, 60, reset],
+        ],
+        now,
+        6,
+      ),
+    ).toBeNull();
+  });
+
+  it("uses the window average after a reset instead of repeating an idle drain", () => {
+    const now = at(0, 12);
+    const week = 7 * 24 * 60;
+    const reset = now + 12 * HOUR;
+    const idle: LimitHistoryPoint[] = Array.from({ length: 25 }, (_, index) => [
+      now - (24 - index) * MIN15,
+      93,
+      reset,
+    ]);
+    const forecast = forecastQuota(
+      idle,
+      now,
+      { atMs: now, usedPercent: 93, resetsAtMs: reset, windowDurationMins: week },
+      { hours: 6, multiplier: 1, horizonMs: 7 * 24 * HOUR },
+    );
+    expect(forecast?.drainPerHour).toBe(0);
+    expect(forecast?.pacePerHour).toBeCloseTo(93 / 156, 5);
+    expect(forecast?.resets).toEqual([reset]);
+    const end = forecast!.points.at(-1)!;
+    expect(end.atMs).toBe(now + 7 * 24 * HOUR);
+    // 156 hours of the next window at this window's average use it up the same way again.
+    expect(end.usedPercent).toBeCloseTo(93, 5);
+    // Without a window length the next window is unknown, so the line ends at the reset.
+    const unknown = forecastQuota(
+      idle,
+      now,
+      { atMs: now, usedPercent: 93, resetsAtMs: reset },
+      { hours: 6, multiplier: 1, horizonMs: 7 * 24 * HOUR },
+    );
+    expect(unknown?.points.at(-1)).toEqual({ atMs: reset, usedPercent: 0 });
+  });
+});
+
+describe("quotaHistorySegments", () => {
+  it("bridges missing readings as gaps and drops to zero at a reset", () => {
+    const start = at(0, 0);
+    const firstReset = start + 3 * HOUR;
+    const points: LimitHistoryPoint[] = [
+      [start - HOUR, 20, firstReset],
+      [start + 15 * 60_000, 22, firstReset],
+      [start + 30 * 60_000, 25, firstReset],
+      // Server offline for two hours, across the reset.
+      [start + 4 * HOUR, 4, firstReset + 7 * 24 * HOUR],
+      [start + 4 * HOUR + MIN15, 5, firstReset + 7 * 24 * HOUR],
+    ];
+    const { segments, resets } = quotaHistorySegments(points, start);
+    expect(resets).toEqual([firstReset]);
+    expect(segments.map((segment) => segment.kind)).toEqual(["gap", "reading", "gap", "reading"]);
+    // The line starts at the last reading before the range, so it reaches the left edge.
+    expect(segments[0]!.points[0]).toEqual({ atMs: start - HOUR, usedPercent: 20 });
+    expect(segments[3]!.points.slice(0, 2)).toEqual([
+      { atMs: firstReset, usedPercent: 25 },
+      { atMs: firstReset, usedPercent: 0 },
+    ]);
+    expect(segments.at(-1)!.points.at(-1)).toEqual({
+      atMs: start + 4 * HOUR + MIN15,
+      usedPercent: 5,
+    });
   });
 });
 

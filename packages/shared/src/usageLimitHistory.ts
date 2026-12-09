@@ -316,29 +316,146 @@ function recentRatePerHour(
   return (used / span) * HOUR_MS;
 }
 
-/** Continues the observed rate and repeats known window resets within a bounded horizon. */
+/** Readings further apart than this draw as a gap instead of a recorded line. */
+const QUOTA_GAP_MS = HOUR_MS;
+
+interface QuotaReading {
+  readonly atMs: number;
+  readonly usedPercent: number;
+  readonly resetsAtMs: number | null;
+}
+
+/** History with the live reading appended when it is newer than the last recorded bucket. */
+function withCurrentReading(
+  points: ReadonlyArray<LimitHistoryPoint>,
+  current: QuotaReading,
+): LimitHistoryPoint[] {
+  const latest = points.at(-1);
+  return latest === undefined || current.atMs > latest[0]
+    ? [...points, [current.atMs, current.usedPercent, current.resetsAtMs]]
+    : [...points];
+}
+
+interface QuotaHistorySegment {
+  /** "reading" joins readings close enough to trust; "gap" bridges time without readings. */
+  readonly kind: "reading" | "gap";
+  readonly points: ReadonlyArray<ProjectionPoint>;
+}
+
+/**
+ * Lines for recorded history from `fromMs` on. Readings more than an hour apart are joined by a
+ * gap line, so sparse history stays visible without implying what happened in between. A new
+ * window drops to zero at its reset time.
+ */
+export function quotaHistorySegments(
+  points: ReadonlyArray<LimitHistoryPoint>,
+  fromMs: number,
+): { readonly segments: QuotaHistorySegment[]; readonly resets: number[] } {
+  const firstShown = Math.max(
+    0,
+    points.findLastIndex((point) => point[0] <= fromMs),
+  );
+  const shown = points.slice(firstShown);
+  const segments: { kind: QuotaHistorySegment["kind"]; points: ProjectionPoint[] }[] = [];
+  const resets: number[] = [];
+  const add = (kind: QuotaHistorySegment["kind"], from: ProjectionPoint, to: ProjectionPoint) => {
+    const last = segments.at(-1);
+    if (last?.kind === kind && last.points.at(-1)?.atMs === from.atMs) last.points.push(to);
+    else segments.push({ kind, points: [from, to] });
+  };
+  const link = (from: ProjectionPoint, to: ProjectionPoint) =>
+    add(to.atMs - from.atMs > QUOTA_GAP_MS ? "gap" : "reading", from, to);
+  for (let index = 1; index < shown.length; index += 1) {
+    const previous = shown[index - 1]!;
+    const next = shown[index]!;
+    const from = { atMs: previous[0], usedPercent: previous[1] };
+    const to = { atMs: next[0], usedPercent: next[1] };
+    const resetAt = rolloverStart(previous, next);
+    if (resetAt === null) {
+      link(from, to);
+      continue;
+    }
+    const beforeReset = { atMs: resetAt, usedPercent: previous[1] };
+    const afterReset = { atMs: resetAt, usedPercent: 0 };
+    if (resetAt > from.atMs) link(from, beforeReset);
+    add("reading", beforeReset, afterReset);
+    if (to.atMs > resetAt) link(afterReset, to);
+    resets.push(resetAt);
+  }
+  if (segments.length === 0 && shown.length > 0) {
+    const only = { atMs: shown[0]![0], usedPercent: shown[0]![1] };
+    segments.push({ kind: "reading", points: [only] });
+  }
+  return { segments, resets: resets.filter((at) => at >= fromMs) };
+}
+
+/**
+ * Percent per hour over the last `hours`, from the last reading at or before that span began.
+ * Null when readings do not cover at least half the span, or a gap is too long to spread usage
+ * across, so an idle or offline stretch is never mistaken for a measured rate.
+ */
+export function quotaDrainPerHour(
+  points: ReadonlyArray<LimitHistoryPoint>,
+  nowMs: number,
+  hours: number,
+): number | null {
+  const startMs = nowMs - hours * HOUR_MS;
+  const anchor = points.findLastIndex((point) => point[0] <= startMs);
+  const relevant = points.slice(Math.max(0, anchor)).filter((point) => point[0] <= nowMs);
+  if (relevant.length < 2) return null;
+  for (let index = 1; index < relevant.length; index += 1) {
+    if (relevant[index]![0] - relevant[index - 1]![0] > MAX_SPREAD_MS) return null;
+  }
+  const coveredFrom = Math.max(startMs, relevant[0]![0]);
+  const span = nowMs - coveredFrom;
+  if (span <= 0 || span < (hours * HOUR_MS) / 2) return null;
+  const used = consumptionBetween(consumptionSlices(relevant), coveredFrom, nowMs + 1);
+  return (used / span) * HOUR_MS;
+}
+
+/**
+ * Average percent per hour so far in the current window, from the provider's own reading and
+ * reset clock. Null until a tenth of the window has passed, when one burst would dominate it.
+ */
+function quotaWindowPacePerHour(
+  current: QuotaReading,
+  windowDurationMins: number | undefined,
+  nowMs: number,
+): number | null {
+  const durationMs = (windowDurationMins ?? 0) * 60_000;
+  if (current.resetsAtMs === null || durationMs <= 0) return null;
+  const elapsed = nowMs - (current.resetsAtMs - durationMs);
+  if (elapsed < Math.max(durationMs / 10, 15 * 60_000) || elapsed > durationMs) return null;
+  return (Math.max(0, Math.min(100, current.usedPercent)) / elapsed) * HOUR_MS;
+}
+
+/**
+ * Projects the current window to its reset with the recent drain (or the window's average when
+ * recent readings are missing), then later windows with the window's average. Without a window
+ * length the next reset is unknown, so the projection ends at the first reset.
+ */
 export function forecastQuota(
   points: ReadonlyArray<LimitHistoryPoint>,
   nowMs: number,
-  current: {
-    readonly usedPercent: number;
-    readonly resetsAtMs: number | null;
-    readonly windowDurationMins?: number;
-  },
+  current: QuotaReading & { readonly windowDurationMins?: number },
   options: { readonly hours: 1 | 3 | 6; readonly multiplier: number; readonly horizonMs: number },
 ) {
-  const rate = options.multiplier === 0 ? 0 : recentRatePerHour(points, nowMs, options.hours);
-  if (rate === null) return null;
-  const ratePerHour = rate * options.multiplier;
+  const drainPerHour = quotaDrainPerHour(points, nowMs, options.hours);
+  const pacePerHour = quotaWindowPacePerHour(current, current.windowDurationMins, nowMs);
+  const stopped = options.multiplier === 0;
+  const untilReset = stopped ? 0 : (drainPerHour ?? pacePerHour);
+  if (untilReset === null) return null;
+  const afterReset = stopped ? 0 : pacePerHour;
   const end = nowMs + Math.min(Math.max(0, options.horizonMs), 90 * DAY_MS);
   const duration = (current.windowDurationMins ?? 0) * 60_000;
   let reset = current.resetsAtMs !== null && current.resetsAtMs > nowMs ? current.resetsAtMs : null;
+  let ratePerHour: number | null = untilReset * options.multiplier;
   let used = Math.max(0, Math.min(100, current.usedPercent));
   let cursor = nowMs;
   let emptyAtMs: number | null = used >= 100 ? nowMs : null;
   const forecast: ProjectionPoint[] = [{ atMs: cursor, usedPercent: used }];
   const resets: number[] = [];
-  for (let step = 0; cursor < end && step < 90 * 48 + 100; step++) {
+  for (let step = 0; cursor < end && ratePerHour !== null && step < 90 * 48 + 100; step++) {
     const next = Math.min(cursor + HOUR_MS / 2, reset ?? end, end);
     if (ratePerHour > 0 && used < 100 && emptyAtMs === null) {
       const empty = cursor + ((100 - used) / ratePerHour) * HOUR_MS;
@@ -352,9 +469,11 @@ export function forecastQuota(
       forecast.push({ atMs: cursor, usedPercent: 0 });
       resets.push(cursor);
       reset = duration > 0 ? reset + duration : null;
+      // Without the window's average (or its length), the next window is unknown: end the line.
+      ratePerHour = afterReset === null ? null : afterReset * options.multiplier;
     }
   }
-  return { ratePerHour, points: forecast, resets, emptyAtMs };
+  return { drainPerHour, pacePerHour, points: forecast, resets, emptyAtMs };
 }
 
 export function quotaHistoryLines(
@@ -365,9 +484,15 @@ export function quotaHistoryLines(
     readonly history: UsageLimitHistory | null;
   }[],
   now: number,
-  options: { readonly hours: 1 | 3 | 6; readonly multiplier: number; readonly horizonMs: number },
+  options: {
+    readonly hours: 1 | 3 | 6;
+    readonly multiplier: number;
+    readonly horizonMs: number;
+    readonly fromMs: number;
+  },
 ) {
   return pool.members.map((member) => {
+    const email = member.account.email?.toLowerCase();
     let series: UsageLimitHistorySeries | undefined;
     for (const { environmentId, providers, history } of sources) {
       if (
@@ -376,30 +501,43 @@ export function quotaHistoryLines(
         )
       )
         continue;
-      const provider = providers.find(
-        (provider) =>
-          provider.driver === member.account.driver &&
-          (member.account.key === `${environmentId}:${provider.instanceId}` ||
-            (member.account.email !== undefined &&
-              member.account.email.toLowerCase() === provider.auth.email?.toLowerCase())),
+      // Every matching instance counts: one machine can sign in to an account more than once.
+      const instances = new Set(
+        providers
+          .filter(
+            (provider) =>
+              provider.driver === member.account.driver &&
+              (member.account.key === `${environmentId}:${provider.instanceId}` ||
+                (email !== undefined && email === provider.auth.email?.toLowerCase())),
+          )
+          .map((provider) => provider.instanceId),
       );
-      const candidate = history?.series.find(
-        (entry) => entry.instanceId === provider?.instanceId && entry.windowId === member.window.id,
-      );
-      if (candidate && (candidate.points.at(-1)?.[0] ?? 0) > (series?.points.at(-1)?.[0] ?? 0))
-        series = candidate;
+      for (const candidate of history?.series ?? []) {
+        if (!instances.has(candidate.instanceId) || candidate.windowId !== member.window.id) {
+          continue;
+        }
+        if ((candidate.points.at(-1)?.[0] ?? 0) > (series?.points.at(-1)?.[0] ?? 0)) {
+          series = candidate;
+        }
+      }
     }
-    const points = series?.points ?? [];
     const reset = member.window.resetsAt ? Date.parse(member.window.resetsAt) : Number.NaN;
+    const checkedAt = Date.parse(member.account.limits.checkedAt);
+    const current = {
+      // The live reading is newer than the last 15-minute bucket, so it ends the history.
+      atMs: Number.isFinite(checkedAt) ? Math.min(checkedAt, now) : now,
+      usedPercent: member.window.usedPercent,
+      resetsAtMs: Number.isFinite(reset) ? reset : null,
+    };
+    const points = withCurrentReading(series?.points ?? [], current);
     return {
       member,
-      points,
+      ...quotaHistorySegments(points, options.fromMs),
       forecast: forecastQuota(
         points,
         now,
         {
-          usedPercent: member.window.usedPercent,
-          resetsAtMs: Number.isFinite(reset) ? reset : null,
+          ...current,
           ...(member.window.windowDurationMins === undefined
             ? {}
             : { windowDurationMins: member.window.windowDurationMins }),

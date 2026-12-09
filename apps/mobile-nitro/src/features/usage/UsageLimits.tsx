@@ -218,7 +218,7 @@ function PoolWindowCard(props: {
       <View layout={{ flexDirection: "row", gap: 4 }}>
         {pool.columns.map((member, index) => {
           if (!member.window) {
-            return <View key={member.account.key} layout={{ flex: 1, height: 64 }} />;
+            return <View key={member.account.key} layout={{ flex: 1, height: 28 }} />;
           }
           const { account, window } = member;
           const remaining = remainingPercent(window);
@@ -231,19 +231,17 @@ function PoolWindowCard(props: {
             <Pressable
               key={account.key}
               onPress={() => openAccount(account)}
-              layout={{ flex: 1, height: 64, overflow: "hidden" }}
+              layout={{ flex: 1, height: 28, overflow: "hidden" }}
               style={{ background: theme.subtle, cornerRadius: 6 }}
             >
               <View layout={{ ...FILL, flexDirection: "row" }} isUserInteractionEnabled={false}>
-                <View
-                  layout={{ flex: 100 - remaining - refillPercent }}
-                  style={{ background: color, opacity: 0.35 }}
-                />
+                {/* Used quota stays an unfilled track on the left; what is left fills from the right. */}
+                <View layout={{ flex: 100 - remaining - refillPercent }} />
                 <View
                   layout={{ flex: refillPercent }}
                   style={{ background: color, opacity: 0.12 }}
                 />
-                <View layout={{ flex: remaining }} />
+                <View layout={{ flex: remaining }} style={{ background: color, opacity: 0.35 }} />
               </View>
               <PaceTick timeLeft={timeLeft === null ? null : 100 - timeLeft} />
               <View
@@ -297,7 +295,7 @@ function PoolWindowCard(props: {
                 {accountName(account, m)}
               </Text>
               <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
-                {m(msg`${{ used: 100 - remainingPercent(window) }}% used`)}
+                {`${remainingPercent(window)}%`}
               </Text>
               {reset ? (
                 <View layout={{ flexDirection: "row", alignItems: "center", gap: 4 }}>

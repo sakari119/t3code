@@ -25,6 +25,7 @@ import { useNowMinuteMs } from "../../lib/clock";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { Defs, Path, Pattern, Rect, Svg } from "react-native-svg";
+import { useResolveClassNames } from "uniwind";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -138,7 +139,10 @@ function AccountSegment({
   readonly refillPercent: number;
 }) {
   const patternId = useId().replace(/:/g, "");
+  const { color: mutedColor } = useResolveClassNames("text-foreground-muted");
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const used = 100 - remaining;
+  const refill = Math.min(used, refillPercent);
   return (
     <View
       pointerEvents="none"
@@ -154,19 +158,29 @@ function AccountSegment({
         // Numeric canvas dimensions clear Android SVG geometry cached before a segment resized.
         <Svg width={size.width} height={size.height} accessible={false}>
           <Defs>
-            <Pattern id={patternId} width={6} height={6} patternUnits="userSpaceOnUse">
+            <Pattern id={`${patternId}u`} width={6} height={6} patternUnits="userSpaceOnUse">
+              <Path
+                d="M-1 1L1 -1M0 6L6 0M5 7L7 5"
+                stroke={typeof mutedColor === "string" ? mutedColor : color}
+                strokeWidth={1}
+                opacity={0.3}
+              />
+            </Pattern>
+            <Pattern id={`${patternId}r`} width={6} height={6} patternUnits="userSpaceOnUse">
               <Path d="M-1 1L1 -1M0 6L6 0M5 7L7 5" stroke={color} strokeWidth={1} opacity={0.22} />
             </Pattern>
           </Defs>
-          {refillPercent > 0 ? (
+          {/* Used quota is a hatched, unfilled track on the left; what is left fills from the right. */}
+          {used > 0 ? <Rect width={`${used}%`} height="100%" fill={`url(#${patternId}u)`} /> : null}
+          {refill > 0 ? (
             <Rect
-              x={`${100 - remaining - Math.min(100 - remaining, refillPercent)}%`}
-              width={`${Math.min(100 - remaining, refillPercent)}%`}
+              x={`${used - refill}%`}
+              width={`${refill}%`}
               height="100%"
-              fill={`url(#${patternId})`}
+              fill={`url(#${patternId}r)`}
             />
           ) : null}
-          <Rect width={`${100 - remaining}%`} height="100%" fill={color} opacity={0.35} />
+          <Rect x={`${used}%`} width={`${remaining}%`} height="100%" fill={color} opacity={0.35} />
         </Svg>
       ) : null}
     </View>
@@ -247,7 +261,7 @@ function PoolWindowCard({
           return (
             <View
               key={member.account.key}
-              className={wide ? "h-16 min-w-0 flex-1" : "h-12 min-w-0 flex-1"}
+              className={wide ? "h-9 min-w-0 flex-1" : "h-7 min-w-0 flex-1"}
             />
           );
         const { account, window } = member;
@@ -265,7 +279,7 @@ function PoolWindowCard({
             }
             accessibilityHint={gt`Show account details`}
             onPress={() => openAccount(account)}
-            className={wide ? "h-16 min-w-0 flex-1 rounded-md" : "h-12 min-w-0 flex-1 rounded-md"}
+            className={wide ? "h-9 min-w-0 flex-1 rounded-md" : "h-7 min-w-0 flex-1 rounded-md"}
           >
             <PaceGap timeLeft={timeLeft === null ? null : 100 - timeLeft}>
               <View className="absolute inset-0 rounded-md bg-subtle" />
@@ -282,20 +296,7 @@ function PoolWindowCard({
                 pointerEvents="none"
                 className="absolute inset-0 flex-row items-center justify-between gap-2 overflow-hidden rounded-md px-2"
               >
-                <View className="min-w-0 shrink flex-row items-center gap-1.5">
-                  {account.email ? <AccountChip email={account.email} /> : null}
-                  {account.email && !(account.displayName && inlineName) ? null : (
-                    <Text
-                      numberOfLines={1}
-                      className="min-w-0 shrink text-xs font-t3-medium text-foreground"
-                    >
-                      {accountName(account, m)}
-                    </Text>
-                  )}
-                  <Text className="text-sm font-t3-bold tabular-nums text-foreground">
-                    {gt`${{ used: 100 - remainingPercent(window) }}% used`}
-                  </Text>
-                </View>
+                {/* The reset sits on the used track so the remaining fill on the right stays visible. */}
                 {inlineReset && (resetsIn || credits) ? (
                   <View className="shrink-0 flex-row items-center gap-1 rounded bg-grouped-card/85 px-1.5 py-0.5">
                     {resetsIn ? (
@@ -320,6 +321,20 @@ function PoolWindowCard({
                     ) : null}
                   </View>
                 ) : null}
+                <View className="ml-auto min-w-0 shrink flex-row items-center gap-1.5">
+                  {account.email ? <AccountChip email={account.email} /> : null}
+                  {account.email && !(account.displayName && inlineName) ? null : (
+                    <Text
+                      numberOfLines={1}
+                      className="min-w-0 shrink text-xs font-t3-medium text-foreground"
+                    >
+                      {accountName(account, m)}
+                    </Text>
+                  )}
+                  <Text className="text-sm font-t3-bold tabular-nums text-foreground">
+                    {remainingPercent(window)}%
+                  </Text>
+                </View>
               </View>
             ) : (
               <View
@@ -393,7 +408,7 @@ function PoolWindowCard({
               {accountName(account, m)}
             </Text>
             <Text className="text-sm font-t3-medium tabular-nums text-foreground">
-              {gt`${{ used: 100 - remainingPercent(window) }}% used`}
+              {remainingPercent(window)}%
             </Text>
             <View className="flex-row items-center gap-1">
               {resetsIn ? (

@@ -23073,7 +23073,10 @@
   "6616b083c0ac96d1": "Recorded quota and estimated future quota, from left to right",
   "22f257d19888e1d5": "Now",
   "5f4b43e5672b9faa": ["Projected reset: ", ["time"]],
-  "bd8cb1775baf99c9": [" · ", ["rate"], "%/h", ["empty"]],
   "f961eef1a104feb5": [" · Empty ", ["time"]],
-  "b0fc53899026963b": " · More history needed"
+  "b0fc53899026963b": " · More history needed",
+  "a50c9a0c9e4ff667": "No readings",
+  "285174a84a0dc4bb": ["Reset: ", ["time"]],
+  "790c836e87c027e7": [" · Drain ", ["rate"], "%/h"],
+  "9ca3855eac31e955": [" · Window average ", ["rate"], "%/h"]
 }

@@ -13909,7 +13909,6 @@
     " = Total ",
     ["total"]
   ],
-  "0f31682a17c49180": [["used"], "% used"],
   "ee56f1ce2ca2d5aa": "Cost by source",
   "cec2f9982f6e7872": "By provider",
   "9be4e06860a073e2": "Inferred",
@@ -13932,7 +13931,8 @@
   "b817a53ef335d9b6": "Forecast",
   "6616b083c0ac96d1": "Recorded quota and estimated future quota, from left to right",
   "988c50e4064bcff2": ["Account ", ["number"]],
-  "bd8cb1775baf99c9": [" · ", ["rate"], "%/h", ["empty"]],
   "f961eef1a104feb5": [" · Empty ", ["time"]],
-  "b0fc53899026963b": " · More history needed"
+  "b0fc53899026963b": " · More history needed",
+  "790c836e87c027e7": [" · Drain ", ["rate"], "%/h"],
+  "9ca3855eac31e955": [" · Window average ", ["rate"], "%/h"]
 }

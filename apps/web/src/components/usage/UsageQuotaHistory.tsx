@@ -3,14 +3,13 @@ import { createQuotaHistoryAtomFamily } from "@t3tools/client-runtime/state/usag
 import { quotaGraphRange, quotaHistoryLines } from "@t3tools/shared/usageLimitHistory";
 import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
 import { useGT } from "gt-react";
-import { useLayoutEffect, useState } from "react";
+import { useId, useLayoutEffect, useState } from "react";
 
 import { serverEnvironment } from "../../state/server";
 import { observeResize } from "../../lib/observeResize";
 import { Button } from "../ui/button";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 
-const HOUR = 60 * 60 * 1000;
 const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
 
 export function UsageQuotaHistory({
@@ -56,37 +55,37 @@ export function UsageQuotaHistory({
   const histories = useAtomValue(
     historyAtom(JSON.stringify({ environmentIds, days: historyDays })),
   );
-  const x = (at: number) => 36 + ((at - from) / (to - from)) * (plotWidth - 56);
+  const left = 36;
+  const right = plotWidth - 20;
+  const x = (at: number) => left + ((at - from) / (to - from)) * (right - left);
   const y = (used: number) => 18 + (Math.max(0, Math.min(100, used)) / 100) * 160;
+  const path = (points: readonly { readonly atMs: number; readonly usedPercent: number }[]) =>
+    points
+      .map(
+        (point, index) =>
+          `${index === 0 ? "M" : "L"}${x(point.atMs).toFixed(1)},${y(point.usedPercent).toFixed(1)}`,
+      )
+      .join(" ");
   const time = (at: number) =>
     new Intl.DateTimeFormat(undefined, {
       weekday: "short",
       hour: "numeric",
       minute: "2-digit",
     }).format(at);
+  const clipId = `quota-plot-${useId().replace(/:/g, "")}`;
   const lines = quotaHistoryLines(pool, histories, now, {
     hours,
     multiplier,
     horizonMs,
-  }).map(({ member, points, forecast }, index) => {
-    let previous: number | null = null;
-    const path = points
-      .filter((point) => point[0] >= from && point[0] <= now)
-      .map(([at, used]) => {
-        const command = previous === null || at - previous > HOUR ? "M" : "L";
-        previous = at;
-        return `${command}${x(at).toFixed(1)},${y(used).toFixed(1)}`;
-      })
-      .join(" ");
-    return {
-      member,
-      forecast,
-      path,
-      index,
-      name:
-        member.account.displayName ?? member.account.email ?? gt`Account ${{ number: index + 1 }}`,
-    };
-  });
+    fromMs: from,
+  }).map((line, index) => ({
+    ...line,
+    index,
+    name:
+      line.member.account.displayName ??
+      line.member.account.email ??
+      gt`Account ${{ number: index + 1 }}`,
+  }));
   return (
     <div className="min-w-0 space-y-3 border-t border-border/60 pt-4 md:col-span-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -156,33 +155,61 @@ export function UsageQuotaHistory({
           fill="var(--muted-foreground)"
           fontSize={10}
         >{gt`Now`}</text>
-        {lines.map(({ member, path, forecast, name, index }) => (
+        <defs>
+          <clipPath id={clipId}>
+            <rect x={left} y={0} width={right - left} height={196} />
+          </clipPath>
+        </defs>
+        {lines.map(({ member, segments, resets, forecast, name, index }) => (
           <g
             key={member.account.key}
             stroke={color}
             fill="none"
             strokeWidth={2}
+            strokeLinejoin="round"
             opacity={Math.max(0.4, 1 - index * 0.13)}
           >
             <title>{name}</title>
-            <path d={path} />
-            {forecast ? (
-              <path
-                d={forecast.points
-                  .map(
-                    (point, index) =>
-                      `${index === 0 ? "M" : "L"}${x(point.atMs).toFixed(1)},${y(point.usedPercent).toFixed(1)}`,
-                  )
-                  .join(" ")}
-                strokeDasharray="5 5"
-              />
-            ) : null}
+            <g clipPath={`url(#${clipId})`}>
+              {segments.map((segment) =>
+                segment.kind === "gap" ? (
+                  <path
+                    key={`gap:${segment.points[0]!.atMs}`}
+                    d={path(segment.points)}
+                    strokeWidth={1.5}
+                    strokeDasharray="1 4"
+                    strokeLinecap="round"
+                    opacity={0.6}
+                  >
+                    <title>{gt`No readings`}</title>
+                  </path>
+                ) : segment.points.length === 1 ? (
+                  <circle
+                    key={`reading:${segment.points[0]!.atMs}`}
+                    cx={x(segment.points[0]!.atMs)}
+                    cy={y(segment.points[0]!.usedPercent)}
+                    r={1.5}
+                    fill={color}
+                    stroke="none"
+                  />
+                ) : (
+                  <path key={`reading:${segment.points[0]!.atMs}`} d={path(segment.points)} />
+                ),
+              )}
+              {forecast ? <path d={path(forecast.points)} strokeDasharray="5 4" /> : null}
+            </g>
             <circle cx={x(now)} cy={y(member.window.usedPercent)} r={3} fill={color} />
-            {forecast?.resets.map((at) => (
-              <path key={at} d={`M${x(at) - 3},185 l3,-5 l3,5 Z`} fill={color} stroke="none">
-                <title>{gt`Projected reset: ${{ time: time(at) }}`}</title>
-              </path>
-            ))}
+            {[...resets, ...(forecast?.resets ?? [])]
+              .filter((at) => at >= from && at <= to)
+              .map((at) => (
+                <path key={at} d={`M${x(at) - 3},185 l3,-5 l3,5 Z`} fill={color} stroke="none">
+                  <title>
+                    {at > now
+                      ? gt`Projected reset: ${{ time: time(at) }}`
+                      : gt`Reset: ${{ time: time(at) }}`}
+                  </title>
+                </path>
+              ))}
           </g>
         ))}
         {[from, now, to].map((at) => (
@@ -207,9 +234,15 @@ export function UsageQuotaHistory({
         {lines.map(({ member, forecast, name }) => (
           <span key={member.account.key}>
             {name}
-            {forecast
-              ? gt` · ${{ rate: forecast.ratePerHour.toFixed(1) }}%/h${{ empty: forecast.emptyAtMs === null ? "" : gt` · Empty ${{ time: time(forecast.emptyAtMs) }}` }}`
+            {forecast && forecast.drainPerHour !== null
+              ? gt` · Drain ${{ rate: forecast.drainPerHour.toFixed(1) }}%/h`
               : gt` · More history needed`}
+            {forecast && forecast.pacePerHour !== null
+              ? gt` · Window average ${{ rate: forecast.pacePerHour.toFixed(1) }}%/h`
+              : null}
+            {forecast && forecast.emptyAtMs !== null
+              ? gt` · Empty ${{ time: time(forecast.emptyAtMs) }}`
+              : null}
           </span>
         ))}
       </div>

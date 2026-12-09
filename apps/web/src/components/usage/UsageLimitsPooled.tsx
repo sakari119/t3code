@@ -405,22 +405,29 @@ function SegmentTriggers({
             type="button"
             style={{ gridColumn: index, gridRow: 1, ...paceMark?.gappedTrack }}
             aria-label={segmentLabel}
-            className="relative h-12 min-w-0 cursor-pointer rounded-md bg-muted text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[popup-open]:ring-1 data-[popup-open]:ring-inset data-[popup-open]:ring-border @2xl/pool:h-16"
+            className="relative h-5 min-w-0 cursor-pointer rounded-md bg-muted text-start outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-[popup-open]:ring-1 data-[popup-open]:ring-inset data-[popup-open]:ring-border @2xl/pool:h-8"
           />
         }
       >
         <div aria-hidden className="absolute inset-0 overflow-hidden rounded-md">
           {/* Clipped inside the rounded clip so the bar's own corners keep their antialiasing. */}
           <div className="absolute inset-0" style={paceMark?.gap}>
-            <div
-              aria-hidden
-              className="absolute inset-y-0 left-0 rounded-md opacity-35"
-              style={{ width: `${100 - remaining}%`, backgroundColor: color }}
-            />
+            {/* Used quota is empty, hatched track on the left; what is left fills from the right. */}
+            {remaining < 100 ? (
+              <div
+                aria-hidden
+                className="absolute inset-y-0 left-0 opacity-25"
+                style={{
+                  width: `${100 - remaining}%`,
+                  backgroundImage: `repeating-linear-gradient(135deg, transparent 0 1px, var(--muted-foreground) 1px 2px, transparent 2px 50%)`,
+                  backgroundSize: "7px 7px",
+                }}
+              />
+            ) : null}
             {remaining < 100 && reset && refillPercent > 0 ? (
               <div
                 aria-hidden
-                className="absolute inset-y-0 right-0 opacity-20"
+                className="absolute inset-y-0 opacity-20"
                 style={{
                   width: `${Math.min(100 - remaining, refillPercent)}%`,
                   right: `${remaining}%`,
@@ -430,6 +437,11 @@ function SegmentTriggers({
                 }}
               />
             ) : null}
+            <div
+              aria-hidden
+              className="absolute inset-y-0 right-0 rounded-md opacity-35"
+              style={{ width: `${remaining}%`, backgroundColor: color }}
+            />
           </div>
         </div>
         {paceMark ? (
@@ -445,21 +457,10 @@ function SegmentTriggers({
         >
           {index}
         </span>
-        <div className="relative hidden h-full min-w-0 items-center gap-1.5 overflow-hidden rounded-md px-2 text-xs @2xl/pool:flex">
-          {showAccountName ? (
-            <AccountName
-              account={account}
-              className="min-w-0 truncate font-medium text-foreground"
-            />
-          ) : null}
-          {/* A single-account bar repeats the headline percentage. */}
-          {showAccountName ? (
-            <span className="shrink-0 font-semibold text-foreground tabular-nums">
-              {gt`${{ used: 100 - remaining }}% used`}
-            </span>
-          ) : null}
+        <div className="relative hidden h-full min-w-0 items-center justify-end gap-1.5 overflow-hidden rounded-md px-2 text-xs @2xl/pool:flex">
+          {/* The chip sits on the used track so the remaining fill on the right stays visible. */}
           {resetsIn || credits ? (
-            <span className="ms-auto flex min-w-0 items-center gap-1.5 overflow-hidden rounded-sm bg-background/85 px-1.5 py-0.5 text-2xs whitespace-nowrap text-foreground tabular-nums">
+            <span className="me-auto flex min-w-0 items-center gap-1.5 overflow-hidden rounded-sm bg-background/85 px-1.5 py-0.5 text-2xs whitespace-nowrap text-foreground tabular-nums">
               {refillIn ?? ""}
               {credits ? (
                 <>
@@ -474,6 +475,18 @@ function SegmentTriggers({
                   </span>
                 </>
               ) : null}
+            </span>
+          ) : null}
+          {showAccountName ? (
+            <AccountName
+              account={account}
+              className="min-w-0 truncate font-medium text-foreground"
+            />
+          ) : null}
+          {/* A single-account bar repeats the headline percentage. */}
+          {showAccountName ? (
+            <span className="shrink-0 font-semibold text-foreground tabular-nums">
+              {remaining}%
             </span>
           ) : null}
         </div>
@@ -519,7 +532,7 @@ function LegendRow({
         <span className="relative">{index}</span>
       </span>
       <AccountName account={account} className="min-w-0 truncate font-medium text-foreground" />
-      <span className="shrink-0 font-semibold text-foreground tabular-nums">{gt`${{ used: 100 - remaining }}% used`}</span>
+      <span className="shrink-0 font-semibold text-foreground tabular-nums">{remaining}%</span>
       <span className="ms-auto flex shrink-0 items-center gap-1.5 text-2xs text-muted-foreground tabular-nums">
         {resetsIn ?? ""}
         {credits ? (

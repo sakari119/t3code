@@ -3,16 +3,15 @@ import { createQuotaHistoryAtomFamily } from "@t3tools/client-runtime/state/usag
 import { quotaGraphRange, quotaHistoryLines } from "@t3tools/shared/usageLimitHistory";
 import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
 import { useGT } from "gt-react-native";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { View } from "react-native";
-import { Circle, G, Line, Path, Svg } from "react-native-svg";
+import { Circle, ClipPath, Defs, G, Line, Path, Rect, Svg } from "react-native-svg";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { serverEnvironment } from "../../state/server";
 
 const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
-const HOUR = 60 * 60 * 1000;
 
 export function UsageQuotaHistory({
   pool,
@@ -44,7 +43,20 @@ export function UsageQuotaHistory({
   );
   const x = (at: number) => ((at - from) / (to - from)) * width;
   const y = (used: number) => 8 + (Math.max(0, Math.min(100, used)) / 100) * 154;
-  const lines = quotaHistoryLines(pool, histories, now, { hours, multiplier, horizonMs });
+  const lines = quotaHistoryLines(pool, histories, now, {
+    hours,
+    multiplier,
+    horizonMs,
+    fromMs: from,
+  });
+  const clipId = `quota-plot-${useId().replace(/:/g, "")}`;
+  const path = (points: readonly { readonly atMs: number; readonly usedPercent: number }[]) =>
+    points
+      .map(
+        (point, index) =>
+          `${index === 0 ? "M" : "L"}${x(point.atMs).toFixed(1)},${y(point.usedPercent).toFixed(1)}`,
+      )
+      .join(" ");
   const time = (at: number) =>
     new Intl.DateTimeFormat(undefined, {
       weekday: "short",
@@ -103,40 +115,63 @@ export function UsageQuotaHistory({
                 />
               ))}
               <Line x1={x(now)} x2={x(now)} y1={0} y2={170} stroke={color} opacity={0.5} />
-              {lines.map(({ member, points, forecast }, index) => {
-                let previous: number | null = null;
-                const path = points
-                  .filter((point) => point[0] >= from && point[0] <= now)
-                  .map(([at, used]) => {
-                    const command = previous === null || at - previous > HOUR ? "M" : "L";
-                    previous = at;
-                    return `${command}${x(at).toFixed(1)},${y(used).toFixed(1)}`;
-                  })
-                  .join(" ");
-                return (
-                  <G key={member.account.key} opacity={Math.max(0.4, 1 - index * 0.13)}>
-                    <Path d={path} stroke={color} strokeWidth={2} fill="none" />
+              <Defs>
+                <ClipPath id={clipId}>
+                  <Rect x={0} y={0} width={width} height={170} />
+                </ClipPath>
+              </Defs>
+              {lines.map(({ member, segments, resets, forecast }, index) => (
+                <G key={member.account.key} opacity={Math.max(0.4, 1 - index * 0.13)}>
+                  <G clipPath={`url(#${clipId})`}>
+                    {segments.map((segment) =>
+                      segment.kind === "gap" ? (
+                        <Path
+                          key={`gap:${segment.points[0]!.atMs}`}
+                          d={path(segment.points)}
+                          stroke={color}
+                          strokeWidth={1.5}
+                          strokeDasharray="1 4"
+                          strokeLinecap="round"
+                          opacity={0.6}
+                          fill="none"
+                        />
+                      ) : segment.points.length === 1 ? (
+                        <Circle
+                          key={`reading:${segment.points[0]!.atMs}`}
+                          cx={x(segment.points[0]!.atMs)}
+                          cy={y(segment.points[0]!.usedPercent)}
+                          r={1.5}
+                          fill={color}
+                        />
+                      ) : (
+                        <Path
+                          key={`reading:${segment.points[0]!.atMs}`}
+                          d={path(segment.points)}
+                          stroke={color}
+                          strokeWidth={2}
+                          strokeLinejoin="round"
+                          fill="none"
+                        />
+                      ),
+                    )}
                     {forecast ? (
                       <Path
-                        d={forecast.points
-                          .map(
-                            (point, index) =>
-                              `${index === 0 ? "M" : "L"}${x(point.atMs).toFixed(1)},${y(point.usedPercent).toFixed(1)}`,
-                          )
-                          .join(" ")}
+                        d={path(forecast.points)}
                         stroke={color}
                         strokeWidth={2}
-                        strokeDasharray="5 5"
+                        strokeDasharray="5 4"
                         fill="none"
                       />
                     ) : null}
-                    {forecast?.resets.map((at) => (
+                  </G>
+                  {[...resets, ...(forecast?.resets ?? [])]
+                    .filter((at) => at >= from && at <= to)
+                    .map((at) => (
                       <Path key={at} d={`M${x(at) - 3},174 l3,-5 l3,5 Z`} fill={color} />
                     ))}
-                    <Circle cx={x(now)} cy={y(member.window.usedPercent)} r={3} fill={color} />
-                  </G>
-                );
-              })}
+                  <Circle cx={x(now)} cy={y(member.window.usedPercent)} r={3} fill={color} />
+                </G>
+              ))}
             </Svg>
           ) : null}
         </View>
@@ -151,9 +186,15 @@ export function UsageQuotaHistory({
           {member.account.displayName ??
             member.account.email ??
             gt`Account ${{ number: index + 1 }}`}
-          {forecast
-            ? gt` · ${{ rate: forecast.ratePerHour.toFixed(1) }}%/h${{ empty: forecast.emptyAtMs === null ? "" : gt` · Empty ${{ time: time(forecast.emptyAtMs) }}` }}`
+          {forecast && forecast.drainPerHour !== null
+            ? gt` · Drain ${{ rate: forecast.drainPerHour.toFixed(1) }}%/h`
             : gt` · More history needed`}
+          {forecast && forecast.pacePerHour !== null
+            ? gt` · Window average ${{ rate: forecast.pacePerHour.toFixed(1) }}%/h`
+            : null}
+          {forecast && forecast.emptyAtMs !== null
+            ? gt` · Empty ${{ time: time(forecast.emptyAtMs) }}`
+            : null}
         </Text>
       ))}
     </View>
