@@ -4,6 +4,9 @@ This branch uses the stable upstream tag `v0.1.15` from `pingdotgg/t3code`, plus
 It preserves the upstream database migrations. The history service creates its own tables without a migration number.
 The previous `custom` branch remains available for reference.
 
+Native Windows builds omit the prepared bytecode cache to keep the packaged file count within the upstream limit.
+The runtime creates its own cache after launch.
+
 Translation catalogs conflict on almost every rebase. Resolve them by taking the upstream file and
 re-appending our keys (the English values are listed under "Resolving rebase conflicts").
 
