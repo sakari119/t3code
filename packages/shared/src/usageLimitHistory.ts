@@ -82,13 +82,13 @@ export function quotaGraphRange({
           ? 5 * HOUR_MS
           : DAY_MS;
   const durationMs = reportedMinutes > 0 ? reportedMinutes * 60_000 : fallback;
-  const horizonMs = durationMs / 2;
+  const horizonMs = durationMs;
   return {
     from: now - horizonMs,
     to: now + horizonMs,
     horizonMs,
     historyDays: Math.min(90, Math.max(14, Math.ceil(horizonMs / DAY_MS) + 1)),
-    hourlyLabels: durationMs <= DAY_MS,
+    hourlyLabels: 2 * horizonMs <= DAY_MS,
   };
 }
 
