@@ -53,6 +53,7 @@ import * as AntigravityUsage from "../provider/Drivers/AntigravityUsage.ts";
 import * as ProviderHostLive from "../provider/ProviderHostLive.ts";
 import { totalTokens, type UsageRecord } from "@t3tools/provider-core/server/usage";
 import * as UsageService from "./UsageService.ts";
+import * as UsageAttribution from "./UsageAttribution.ts";
 import * as MuseSdk from "../../../../packages/provider-muse/src/server/sdk.ts";
 import { MuseUsageHome } from "@t3tools/provider-muse/server";
 import { SCAN_CACHE_FILE_NAME } from "./usageScanCache.ts";
@@ -76,6 +77,13 @@ vi.mock("../../../../packages/provider-muse/src/server/sdk.ts", async (importOri
 const encodeUnknownJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const encodeUnknownJsonString = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 const decodeUnknownJsonString = Schema.decodeSync(Schema.fromJsonString(Schema.Unknown));
+const decodePersistedUsageKeys = Schema.decodeEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      entries: Schema.Array(Schema.Struct({ key: Schema.String })),
+    }),
+  ),
+);
 
 function claudeLine(
   id: number,
@@ -474,6 +482,139 @@ describe("Codex usage history", () => {
         ["fast", "ultrafast", "fast", "standard", "fast"],
       );
     }).pipe(Effect.provide(historyLayer)),
+  );
+});
+
+describe("thread usage attribution", () => {
+  it.effect("matches real transcripts to projects and native subagents across cached reads", () =>
+    Effect.gen(function* () {
+      const { home, transcript, settings } = yield* setup;
+      const agentPath = NodePath.join(
+        NodePath.dirname(transcript),
+        "session-1",
+        "subagents",
+        "agent-worker.jsonl",
+      );
+      yield* Effect.promise(async () => {
+        await NodeFSP.mkdir(NodePath.dirname(agentPath), { recursive: true });
+        await NodeFSP.writeFile(transcript, claudeLine(101, 10));
+        await NodeFSP.writeFile(agentPath, claudeLine(102, 30));
+        await NodeFSP.writeFile(
+          NodePath.join(NodePath.dirname(transcript), "child.jsonl"),
+          claudeLine(103, 20, "claude-fable-5", "child-session"),
+        );
+      });
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const now = "2026-08-01T10:00:00Z";
+        for (const [id, project] of [
+          ["parent", "one"],
+          ["child", "two"],
+        ]) {
+          yield* sql`INSERT INTO orchestration_v2_projection_threads ${sql.insert({
+            thread_id: id,
+            project_id: project,
+            title: id,
+            default_provider: "claudeAgent",
+            runtime_mode: "full-access",
+            interaction_mode: "default",
+            created_at: now,
+            updated_at: now,
+            payload_json: encodeUnknownJsonString(
+              id === "child"
+                ? { lineage: { parentThreadId: "parent", relationshipToParent: "subagent" } }
+                : {},
+            ),
+          })}`;
+          yield* sql`INSERT INTO orchestration_v2_projection_provider_threads ${sql.insert({
+            provider_thread_id: `pt-${id}`,
+            thread_id: id,
+            provider: "claudeAgent",
+            driver: "claudeAgent",
+            status: "idle",
+            updated_at: now,
+            payload_json: encodeUnknownJsonString({
+              nativeThreadRef: {
+                nativeId: id === "parent" ? "session-1" : "child-session",
+                strength: "strong",
+              },
+            }),
+          })}`;
+        }
+        yield* sql`INSERT INTO orchestration_v2_projection_subagents ${sql.insert({
+          subagent_id: "worker",
+          thread_id: "parent",
+          parent_node_id: "root",
+          provider: "claudeAgent",
+          driver: "claudeAgent",
+          origin: "provider_native",
+          status: "completed",
+          updated_at: now,
+          payload_json: encodeUnknownJsonString({
+            nativeTaskRef: { nativeId: "worker", strength: "strong" },
+            title: "Worker",
+          }),
+        })}`;
+        const service = yield* UsageService.make;
+        const global = yield* service.readSummary(WINDOW);
+        const grouped = yield* service.readSummary({ ...WINDOW, groupBySession: true });
+        assert.strictEqual(totalOutputTokens(global), 60);
+        assert.strictEqual(totalOutputTokens(grouped), 60);
+        assert.strictEqual(global.buckets.length, 1);
+        assert.strictEqual(grouped.buckets.length, 3);
+        assert.ok(grouped.buckets.every((bucket) => bucket.session?.transcriptPath));
+        assert.strictEqual(
+          (yield* service.readSummary({
+            ...WINDOW,
+            groupBySession: true,
+            ifRevision: global.revision,
+          })).notModified,
+          undefined,
+        );
+        assert.strictEqual(
+          (yield* service.readSummary({
+            ...WINDOW,
+            groupBySession: true,
+            ifRevision: grouped.revision,
+          })).notModified,
+          true,
+        );
+        const result = yield* Effect.gen(function* () {
+          const attribution = yield* UsageAttribution.UsageAttribution;
+          return yield* attribution.read(WINDOW);
+        }).pipe(
+          Effect.provide(
+            UsageAttribution.layer.pipe(
+              Layer.provide(Layer.succeed(UsageService.UsageService, service)),
+            ),
+          ),
+        );
+        assert.deepStrictEqual(
+          result.buckets
+            .map((bucket) => bucket.ownership)
+            .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))),
+          [
+            { kind: "assigned", subjectKey: "subagent:worker" },
+            { kind: "assigned", subjectKey: "thread:child" },
+            { kind: "assigned", subjectKey: "thread:parent" },
+          ],
+        );
+        assert.strictEqual(
+          result.subjects.find((subject) => subject.id === "child")?.projectId,
+          "two",
+        );
+        assert.ok(
+          result.links.some(
+            (link) =>
+              link.parentThreadId === "parent" &&
+              link.child.kind === "local" &&
+              link.child.subjectKey === "thread:child",
+          ),
+        );
+        assert.strictEqual(result.revision, undefined);
+        assert.deepStrictEqual((yield* service.readSummary(WINDOW)).buckets, global.buckets);
+      }).pipe(Effect.provide(layerService({ home, settings, prefix: "attribution" })));
+    }).pipe(Effect.scoped),
   );
 });
 
@@ -2912,7 +3053,12 @@ describe("UsageService", () => {
           assert.notInclude(persistedText, cursorSecret);
           assert.notInclude(persistedText, mcpSecret);
           assert.notInclude(persistedText, "--no-mcp");
-          assert.include(persistedText, piSessionDir);
+          const persisted = yield* decodePersistedUsageKeys(persistedText);
+          assert.isTrue(
+            persisted.entries.some(({ key }) =>
+              key.includes(encodeUnknownJsonString(piSessionDir)),
+            ),
+          );
           assert.include(persistedText, "sha256:");
 
           // Restart serves provisional directly from usage-summary-cache-v1.json with refreshing: true.

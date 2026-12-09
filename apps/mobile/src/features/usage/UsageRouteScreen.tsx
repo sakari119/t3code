@@ -58,7 +58,7 @@ import { UsageDailyChart } from "./UsageDailyChart";
 import { toggleUsageEnvironment } from "./usageEnvironmentSelection";
 import { useRefreshLimits } from "./UsageLimitsSection";
 import { UsageLimitsSection } from "./UsageLimitsPooled";
-import { UsageLimitHistorySection } from "./UsageLimitHistory";
+import { UsageAttributionTree } from "./UsageAttributionTree";
 import type { UsageChartMetric } from "./usageChartData";
 import { PROVIDER_LABEL, useProviderColors, useUsageMixColors } from "./usageProviders";
 
@@ -144,6 +144,7 @@ function UsageScreen(props: {
   // A workspace pane knows its width in the render that resizes it; measuring lags a frame.
   const width = useWorkspaceSettledContentWidth() ?? measuredWidth;
   const wide = width >= WIDE_WIDTH;
+  const [breakdown, setBreakdown] = useState<"project" | "model">("project");
   const [windowSelection, setWindowSelection] = useState(() => ({
     days: 30,
     window: makeWindow(30),
@@ -338,10 +339,6 @@ function UsageScreen(props: {
                     selectedEnvironmentIds={selectedEnvironmentIds}
                     wide={wide}
                   />
-                  <UsageLimitHistorySection
-                    now={limits.now}
-                    selectedEnvironmentIds={selectedEnvironmentIds}
-                  />
                 </>
               ) : (
                 <>
@@ -429,7 +426,25 @@ function UsageScreen(props: {
                           columns={width >= 900 ? 6 : wide ? 3 : 2}
                         />
                         <CostSection merged={merged} wide={wide} />
-                        <ModelsSection merged={merged} metric={metric} columns={wide ? 2 : 1} />
+                        <SegmentedControl
+                          selected={breakdown}
+                          onSelect={setBreakdown}
+                          options={[
+                            { value: "project", label: gt`Project` },
+                            { value: "model", label: gt`Model` },
+                          ]}
+                        />
+                        {breakdown === "project" ? (
+                          isFocused ? (
+                            <UsageAttributionTree
+                              input={window}
+                              environments={selectedEnvironments}
+                              metric={metric}
+                            />
+                          ) : null
+                        ) : (
+                          <ModelsSection merged={merged} metric={metric} columns={wide ? 2 : 1} />
+                        )}
                       </UsageUpdating>
                     </>
                   )}
@@ -808,6 +823,26 @@ function CostSection(props: { readonly merged: MergedUsage; readonly wide: boole
 
   return (
     <SettingsSection title={gt({ context: "section heading" })`Cost`}>
+      {props.merged.costQuality.providerReportedCostUsd === undefined ? null : (
+        <ShareBar
+          label={gt`Cost by source`}
+          segments={[
+            {
+              label: gt`By provider`,
+              value: props.merged.costQuality.providerReportedCostUsd,
+              color: colors.output,
+            },
+            {
+              label: gt`Inferred`,
+              value: Math.max(
+                0,
+                props.merged.costUsd - props.merged.costQuality.providerReportedCostUsd,
+              ),
+              color: colors.other,
+            },
+          ]}
+        />
+      )}
       <View className={props.wide ? "flex-row" : undefined}>
         <View className={props.wide ? "min-w-0 flex-1" : undefined}>
           <ShareBar label={gt`By type`} segments={byType} />

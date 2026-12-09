@@ -218,10 +218,11 @@ function PoolWindowCard(props: {
       <View layout={{ flexDirection: "row", gap: 4 }}>
         {pool.columns.map((member, index) => {
           if (!member.window) {
-            return <View key={member.account.key} layout={{ flex: 1, height: 28 }} />;
+            return <View key={member.account.key} layout={{ flex: 1, height: 64 }} />;
           }
           const { account, window } = member;
           const remaining = remainingPercent(window);
+          const timeLeft = paceRemainingPercent(window, now);
           const color = normalizeProviderAccentColor(account.accentColor) ?? props.color;
           const refillPercent = window.resetsAt
             ? Math.min(100 - remaining, member.refillPercent)
@@ -230,18 +231,21 @@ function PoolWindowCard(props: {
             <Pressable
               key={account.key}
               onPress={() => openAccount(account)}
-              layout={{ flex: 1, height: 28, overflow: "hidden" }}
+              layout={{ flex: 1, height: 64, overflow: "hidden" }}
               style={{ background: theme.subtle, cornerRadius: 6 }}
             >
               <View layout={{ ...FILL, flexDirection: "row" }} isUserInteractionEnabled={false}>
-                <View layout={{ flex: remaining }} style={{ background: color, opacity: 0.35 }} />
-                <View layout={{ flex: 100 - remaining - refillPercent }} />
+                <View
+                  layout={{ flex: 100 - remaining - refillPercent }}
+                  style={{ background: color, opacity: 0.35 }}
+                />
                 <View
                   layout={{ flex: refillPercent }}
                   style={{ background: color, opacity: 0.12 }}
                 />
+                <View layout={{ flex: remaining }} />
               </View>
-              <PaceTick timeLeft={paceRemainingPercent(window, now)} />
+              <PaceTick timeLeft={timeLeft === null ? null : 100 - timeLeft} />
               <View
                 layout={{ ...FILL, justifyContent: "center", alignItems: "center" }}
                 isUserInteractionEnabled={false}
@@ -293,7 +297,7 @@ function PoolWindowCard(props: {
                 {accountName(account, m)}
               </Text>
               <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
-                {`${remainingPercent(window)}%`}
+                {m(msg`${{ used: 100 - remainingPercent(window) }}% used`)}
               </Text>
               {reset ? (
                 <View layout={{ flexDirection: "row", alignItems: "center", gap: 4 }}>

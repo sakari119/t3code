@@ -62,8 +62,11 @@ export const UsageBucket = Schema.Struct({
   provider: UsageProviderKind,
   model: TrimmedNonEmptyString,
   sourcePath: Schema.optional(NonBlankString),
+  /** Present only for session grouping. Native subagents can share their parent's session ID. */
+  session: Schema.optional(Schema.Struct({ id: Schema.String, transcriptPath: Schema.String })),
   totals: UsageTokenTotals,
   costUsd: Schema.Number,
+  providerReportedCostUsd: Schema.optional(Schema.Number),
   cacheSavingsUsd: Schema.Number,
   categoryCostUsd: Schema.optional(UsageCategoryCost),
   fastCostUsd: Schema.optional(Schema.Number),
@@ -153,6 +156,7 @@ export const UsageSummaryInput = Schema.Struct({
   /** Reuse a completed scan covering this window when it finished within this many milliseconds. */
   maxStaleMs: Schema.optional(NonNegativeInt),
   modelFilter: Schema.optional(UsageModelFilter),
+  groupBySession: Schema.optional(Schema.Boolean),
   /** Revision from a previous summary; when matched, the server omits `buckets` and sets `notModified`. */
   ifRevision: Schema.optional(TrimmedNonEmptyString),
 });

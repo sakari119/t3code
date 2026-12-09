@@ -37,6 +37,7 @@ import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-con
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
 import { usageProviderKind, useProviderColors } from "./usageProviders";
+import { UsageQuotaHistory } from "./UsageQuotaHistory";
 
 const PACE_LABEL = {
   ahead: msg("Ahead of pace"),
@@ -159,13 +160,13 @@ function AccountSegment({
           </Defs>
           {refillPercent > 0 ? (
             <Rect
-              x={`${100 - Math.min(100 - remaining, refillPercent)}%`}
+              x={`${100 - remaining - Math.min(100 - remaining, refillPercent)}%`}
               width={`${Math.min(100 - remaining, refillPercent)}%`}
               height="100%"
               fill={`url(#${patternId})`}
             />
           ) : null}
-          <Rect width={`${remaining}%`} height="100%" fill={color} opacity={0.35} />
+          <Rect width={`${100 - remaining}%`} height="100%" fill={color} opacity={0.35} />
         </Svg>
       ) : null}
     </View>
@@ -246,7 +247,7 @@ function PoolWindowCard({
           return (
             <View
               key={member.account.key}
-              className={wide ? "h-9 min-w-0 flex-1" : "h-7 min-w-0 flex-1"}
+              className={wide ? "h-16 min-w-0 flex-1" : "h-12 min-w-0 flex-1"}
             />
           );
         const { account, window } = member;
@@ -264,9 +265,9 @@ function PoolWindowCard({
             }
             accessibilityHint={gt`Show account details`}
             onPress={() => openAccount(account)}
-            className={wide ? "h-9 min-w-0 flex-1 rounded-md" : "h-7 min-w-0 flex-1 rounded-md"}
+            className={wide ? "h-16 min-w-0 flex-1 rounded-md" : "h-12 min-w-0 flex-1 rounded-md"}
           >
-            <PaceGap timeLeft={timeLeft}>
+            <PaceGap timeLeft={timeLeft === null ? null : 100 - timeLeft}>
               <View className="absolute inset-0 rounded-md bg-subtle" />
               <View className="absolute inset-0 overflow-hidden rounded-md">
                 <AccountSegment
@@ -292,7 +293,7 @@ function PoolWindowCard({
                     </Text>
                   )}
                   <Text className="text-sm font-t3-bold tabular-nums text-foreground">
-                    {remainingPercent(window)}%
+                    {gt`${{ used: 100 - remainingPercent(window) }}% used`}
                   </Text>
                 </View>
                 {inlineReset && (resetsIn || credits) ? (
@@ -392,7 +393,7 @@ function PoolWindowCard({
               {accountName(account, m)}
             </Text>
             <Text className="text-sm font-t3-medium tabular-nums text-foreground">
-              {remainingPercent(window)}%
+              {gt`${{ used: 100 - remainingPercent(window) }}% used`}
             </Text>
             <View className="flex-row items-center gap-1">
               {resetsIn ? (
@@ -424,12 +425,15 @@ function PoolWindowCard({
   );
   if (wide) {
     return (
-      <View className="flex-row items-center gap-6 rounded-[24px] border-continuous bg-grouped-card p-4">
-        <View className="w-44 gap-1">{summary}</View>
-        <View className="min-w-0 flex-1 gap-1">
-          {bar}
-          {inlineLabels ? null : legend}
+      <View className="gap-4 rounded-[24px] border-continuous bg-grouped-card p-4">
+        <View className="flex-row items-center gap-6">
+          <View className="w-44 gap-1">{summary}</View>
+          <View className="min-w-0 flex-1 gap-1">
+            {bar}
+            {inlineLabels ? null : legend}
+          </View>
         </View>
+        <UsageQuotaHistory pool={pool} color={color} now={now} />
       </View>
     );
   }
@@ -438,6 +442,7 @@ function PoolWindowCard({
       {summary}
       {bar}
       {legend}
+      <UsageQuotaHistory pool={pool} color={color} now={now} />
     </View>
   );
 }

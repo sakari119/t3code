@@ -1,4 +1,11 @@
 // @effect-diagnostics globalDate:off -- Usage panels group by calendar day and hour in the viewer's zone.
+import type {
+  EnvironmentId,
+  ServerProvider,
+  UsageLimitHistory,
+  UsageLimitHistorySeries,
+} from "@t3tools/contracts";
+import type { LimitPoolWindow } from "./usageLimits.ts";
 /**
  * Pure math for usage-limit history panels (web and mobile).
  *
@@ -271,6 +278,100 @@ function recentRatePerHour(
   if (span < HOUR_MS) return null;
   const used = consumptionBetween(consumptionSlices(recent), fromMs, nowMs + 1);
   return (used / span) * HOUR_MS;
+}
+
+/** Continues the observed rate and repeats known window resets within a bounded horizon. */
+export function forecastQuota(
+  points: ReadonlyArray<LimitHistoryPoint>,
+  nowMs: number,
+  current: {
+    readonly usedPercent: number;
+    readonly resetsAtMs: number | null;
+    readonly windowDurationMins?: number;
+  },
+  options: { readonly hours: 1 | 3 | 6; readonly multiplier: number; readonly horizonMs: number },
+) {
+  const rate = options.multiplier === 0 ? 0 : recentRatePerHour(points, nowMs, options.hours);
+  if (rate === null) return null;
+  const ratePerHour = rate * options.multiplier;
+  const end = nowMs + Math.min(Math.max(0, options.horizonMs), 14 * DAY_MS);
+  const duration = (current.windowDurationMins ?? 0) * 60_000;
+  let reset = current.resetsAtMs !== null && current.resetsAtMs > nowMs ? current.resetsAtMs : null;
+  let used = Math.max(0, Math.min(100, current.usedPercent));
+  let cursor = nowMs;
+  let emptyAtMs: number | null = used >= 100 ? nowMs : null;
+  const forecast: ProjectionPoint[] = [{ atMs: cursor, usedPercent: used }];
+  const resets: number[] = [];
+  for (let step = 0; cursor < end && step < 14 * 48 + 100; step++) {
+    const next = Math.min(cursor + HOUR_MS / 2, reset ?? end, end);
+    if (ratePerHour > 0 && used < 100 && emptyAtMs === null) {
+      const empty = cursor + ((100 - used) / ratePerHour) * HOUR_MS;
+      if (empty <= next) emptyAtMs = empty;
+    }
+    used = Math.min(100, used + (ratePerHour * (next - cursor)) / HOUR_MS);
+    forecast.push({ atMs: next, usedPercent: used });
+    cursor = next;
+    if (reset !== null && cursor === reset) {
+      used = 0;
+      forecast.push({ atMs: cursor, usedPercent: 0 });
+      resets.push(cursor);
+      reset = duration > 0 ? reset + duration : null;
+    }
+  }
+  return { ratePerHour, points: forecast, resets, emptyAtMs };
+}
+
+export function quotaHistoryLines(
+  pool: LimitPoolWindow,
+  sources: readonly {
+    readonly environmentId: EnvironmentId;
+    readonly providers: readonly ServerProvider[];
+    readonly history: UsageLimitHistory | null;
+  }[],
+  now: number,
+  options: { readonly hours: 1 | 3 | 6; readonly multiplier: number; readonly horizonMs: number },
+) {
+  return pool.members.map((member) => {
+    let series: UsageLimitHistorySeries | undefined;
+    for (const { environmentId, providers, history } of sources) {
+      if (
+        !member.account.environments.some(
+          (environment) => environment.environmentId === environmentId,
+        )
+      )
+        continue;
+      const provider = providers.find(
+        (provider) =>
+          provider.driver === member.account.driver &&
+          (member.account.key === `${environmentId}:${provider.instanceId}` ||
+            (member.account.email !== undefined &&
+              member.account.email.toLowerCase() === provider.auth.email?.toLowerCase())),
+      );
+      const candidate = history?.series.find(
+        (entry) => entry.instanceId === provider?.instanceId && entry.windowId === member.window.id,
+      );
+      if (candidate && (candidate.points.at(-1)?.[0] ?? 0) > (series?.points.at(-1)?.[0] ?? 0))
+        series = candidate;
+    }
+    const points = series?.points ?? [];
+    const reset = member.window.resetsAt ? Date.parse(member.window.resetsAt) : Number.NaN;
+    return {
+      member,
+      points,
+      forecast: forecastQuota(
+        points,
+        now,
+        {
+          usedPercent: member.window.usedPercent,
+          resetsAtMs: Number.isFinite(reset) ? reset : null,
+          ...(member.window.windowDurationMins === undefined
+            ? {}
+            : { windowDurationMins: member.window.windowDurationMins }),
+        },
+        options,
+      ),
+    };
+  });
 }
 
 /**

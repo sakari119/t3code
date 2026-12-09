@@ -438,6 +438,7 @@ import {
   ProviderConsumeResetCreditInput,
   ProviderConsumeResetCreditResult,
 } from "./providerUsageLimits.ts";
+import { UsageAttribution } from "./usageAttribution.ts";
 import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
 import {
   UsageLimitHistory,
@@ -685,6 +686,7 @@ export const WS_METHODS = {
   serverReportClientActivity: "server.reportClientActivity",
   serverGetUsageSummary: "server.getUsageSummary",
   serverRefreshUsageRates: "server.refreshUsageRates",
+  serverGetUsageAttribution: "server.getUsageAttribution",
   serverGetUsageLimitHistory: "server.getUsageLimitHistory",
 
   workflowsSubscribe: "workflows.subscribe",
@@ -1312,6 +1314,12 @@ const WsServerPrepareTriageRpc = Rpc.make(WS_METHODS.serverPrepareTriage, {
 const WsServerGetUsageSummaryRpc = Rpc.make(WS_METHODS.serverGetUsageSummary, {
   payload: UsageSummaryInput,
   success: UsageSummary,
+  error: Schema.Union([EnvironmentAuthorizationError, UsageReadError]),
+});
+
+const WsServerGetUsageAttributionRpc = Rpc.make(WS_METHODS.serverGetUsageAttribution, {
+  payload: UsageSummaryInput,
+  success: UsageAttribution,
   error: Schema.Union([EnvironmentAuthorizationError, UsageReadError]),
 });
 
@@ -2787,6 +2795,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerPrepareTriageRpc,
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
+  WsServerGetUsageAttributionRpc,
   WsServerGetUsageLimitHistoryRpc,
   WsServerSignalProcessRpc,
   WsWorkflowsSubscribeRpc,

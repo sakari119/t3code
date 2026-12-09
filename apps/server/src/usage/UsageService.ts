@@ -988,6 +988,7 @@ export const make = Effect.gen(function* () {
       input.untilDay,
       input.resolution ?? "day",
       input.modelFilter ?? null,
+      input.groupBySession === true,
       persistedSummarySettings(settings),
     ]);
 
@@ -1586,6 +1587,7 @@ export const make = Effect.gen(function* () {
       input.sinceTime ?? null,
       input.untilTime ?? null,
       input.modelFilter ?? null,
+      input.groupBySession === true,
       settings,
       ratesVer,
       cacheVer,
@@ -1942,6 +1944,7 @@ export const make = Effect.gen(function* () {
       sinceDay: input.sinceDay,
       untilDay: input.untilDay,
       resolution: input.resolution ?? "day",
+      groupBySession: input.groupBySession === true,
       ...hourlyWindow,
       rates: scanRates,
       priceOverrides,
@@ -2048,6 +2051,7 @@ export const make = Effect.gen(function* () {
           settings.usagePriceOverrides,
           settings.usageModelAliases,
           input.modelFilter ?? null,
+          input.groupBySession === true,
         ])
       : "";
     const rollupDayFormatter = isDaily ? makeUsageDayFormatter(input.timeZone) : undefined;
@@ -2103,6 +2107,7 @@ export const make = Effect.gen(function* () {
       for (const file of filesByDir[index] ?? []) {
         const cached = activeCachedFiles.get(file);
         const canUseRollup =
+          !input.groupBySession &&
           isDaily &&
           cached !== undefined &&
           isIsolatedCachedFile(cached) &&
@@ -2178,7 +2183,7 @@ export const make = Effect.gen(function* () {
             eventOccurrences.set(key, occurrence);
             usageRecord = { ...record, dedupeKey: key + ":" + occurrence };
           }
-          if (aggregator.add(usageRecord, dir)) {
+          if (aggregator.add(usageRecord, dir, file.path)) {
             counted = true;
             if (record.sessionId.length > 0) sessionIds.add(record.sessionId);
           }
@@ -2343,6 +2348,7 @@ export const make = Effect.gen(function* () {
       input.awaitRefresh === true,
       provisional,
       input.modelFilter ?? null,
+      input.groupBySession === true,
       !provisional ? (input.maxStaleMs ?? 0) : 0,
     ]);
 
@@ -2405,6 +2411,7 @@ function computeUsageSummaryRevision(input: UsageSummaryInput, buckets: unknown)
         input.sinceTime ?? null,
         input.untilTime ?? null,
         input.modelFilter ?? null,
+        input.groupBySession === true,
         buckets,
       ]),
     )

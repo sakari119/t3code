@@ -1,6 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 
 import { resolveModelAliases, UsageAggregator } from "./usageAggregation.ts";
+import {
+  NodeId,
+  ProjectId,
+  ThreadId,
+  type UsageBucket,
+  type UsageSubject,
+} from "@t3tools/contracts";
+import { makeUsageOwnership } from "./usageOwnership.ts";
 import type { RateTable } from "./usagePricing.ts";
 import type { UsageRecord } from "@t3tools/provider-core/server/usage";
 
@@ -69,6 +77,103 @@ function aggregate(
   for (const item of records) aggregator.add(item);
   return aggregator.finish();
 }
+
+describe("session usage ownership", () => {
+  const parent: UsageSubject = {
+    kind: "thread",
+    id: ThreadId.make("parent"),
+    projectId: ProjectId.make("one"),
+    title: "Parent",
+  };
+  const child: UsageSubject = {
+    kind: "thread",
+    id: ThreadId.make("child"),
+    projectId: ProjectId.make("two"),
+    title: "Child",
+  };
+  const native: UsageSubject = {
+    kind: "subagent",
+    id: NodeId.make("native"),
+    threadId: parent.id,
+    projectId: parent.projectId,
+    title: "Native",
+  };
+  const options = { timeZone: "UTC", sinceDay: "2026-08-01", untilDay: "2026-08-31", rates };
+
+  it("partitions native agents and keeps canonical deduplication and pricing", () => {
+    const global = new UsageAggregator(options);
+    const grouped = new UsageAggregator({ ...options, groupBySession: true });
+    const inputs = [
+      { item: record({ dedupeKey: "main" }), path: "/sessions/parent.jsonl" },
+      {
+        item: record({ dedupeKey: "agent" }),
+        path: "/sessions/parent/subagents/agent-worker.jsonl",
+      },
+      {
+        item: record({
+          dedupeKey: "agent",
+          totals: { ...record().totals, outputTokens: 90, reasoningTokens: 40 },
+        }),
+        path: "/sessions/fork/subagents/agent-worker.jsonl",
+      },
+      {
+        item: record({ sessionId: "child-session", reportedCostUsd: 2 }),
+        path: "/sessions/child.jsonl",
+      },
+    ];
+    for (const { item, path } of inputs) {
+      global.add(item, "/sessions", path);
+      grouped.add(item, "/sessions", path);
+    }
+    const expected = global.finish();
+    const actual = grouped.finish();
+    expect(actual.duplicatesDropped).toBe(expected.duplicatesDropped);
+    const sum = (buckets: readonly UsageBucket[]) =>
+      buckets.reduce(
+        (total, bucket) => ({
+          cost: total.cost + bucket.costUsd,
+          output: total.output + bucket.totals.outputTokens,
+          records: total.records + bucket.records,
+        }),
+        { cost: 0, output: 0, records: 0 },
+      );
+    expect(sum(actual.buckets)).toEqual(sum(expected.buckets));
+    expect(
+      actual.buckets.reduce((total, bucket) => total + (bucket.providerReportedCostUsd ?? 0), 0),
+    ).toBe(2);
+    expect(actual.buckets).toHaveLength(3);
+    const ownership = makeUsageOwnership([
+      { provider: "claude", nativeId: "session-a", subject: parent },
+      {
+        provider: "claude",
+        nativeId: "worker",
+        nativeSubagent: true,
+        parentSessionIds: ["session-a"],
+        subject: native,
+      },
+      { provider: "claude", nativeId: "child-session", subject: child },
+    ]);
+    expect(actual.buckets.map(ownership.resolve)).toEqual([
+      { kind: "assigned", subjectKey: "thread:parent" },
+      { kind: "assigned", subjectKey: "subagent:native" },
+      { kind: "assigned", subjectKey: "thread:child" },
+    ]);
+  });
+
+  it("leaves ambiguous sessions and unknown native agents unassigned", () => {
+    const grouped = new UsageAggregator({ ...options, groupBySession: true });
+    grouped.add(record(), "/sessions", "C:\\sessions\\parent\\subagents\\agent-unknown.jsonl");
+    grouped.add(record(), "/sessions", "/sessions/parent.jsonl");
+    const ownership = makeUsageOwnership([
+      { provider: "claude", nativeId: "session-a", subject: parent },
+      { provider: "claude", nativeId: "session-a", subject: child },
+    ]);
+    expect(grouped.finish().buckets.map(ownership.resolve)).toEqual([
+      { kind: "unassigned", reason: "noMatch" },
+      { kind: "unassigned", reason: "ambiguous" },
+    ]);
+  });
+});
 
 describe("UsageAggregator", () => {
   it("splits a bucket's cost by category and speed", () => {

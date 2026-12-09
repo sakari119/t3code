@@ -39,6 +39,7 @@ import { UsageDailyChart } from "./UsageDailyChart.tsx";
 import { useProviderColors, useUsageMixColors } from "./usageColors.ts";
 import { toggleUsageEnvironment } from "./usageEnvironmentSelection.ts";
 import { PROVIDER_LABEL } from "./usageProviders.ts";
+import { UsageAttributionTree } from "./UsageAttributionTree.tsx";
 import { useSafeArea } from "../../ui/safeArea.ts";
 
 type UsageView = UsageChartMetric | "limits";
@@ -83,6 +84,7 @@ export function UsageScreen() {
   const windowOptions = WINDOW_OPTIONS.map((option) => ({ ...option, label: m(option.label) }));
   const insets = useSafeArea("left", "right", "bottom");
   const [view, setView] = useState<UsageView>("limits");
+  const [breakdown, setBreakdown] = useState<"project" | "model">("project");
   const [windowSelection, setWindowSelection] = useState(() => ({
     days: 30,
     window: makeWindow(30),
@@ -286,7 +288,27 @@ export function UsageScreen() {
       }
       add("totals", dim(<TotalsSection merged={merged} isPast24Hours={isPast24Hours} />));
       if (merged.costUsd > 0) add("cost", dim(<CostSection merged={merged} />));
-      if (merged.models.length > 0) {
+      add(
+        "breakdown",
+        <SegmentedControl
+          selected={breakdown}
+          onSelect={setBreakdown}
+          options={[
+            { value: "project", label: m(msg("Project")) },
+            { value: "model", label: m(msg("Model")) },
+          ]}
+        />,
+      );
+      if (breakdown === "project" && isFocused) {
+        add(
+          "projects",
+          <UsageAttributionTree
+            input={window}
+            environments={selectedEnvironments}
+            metric={metric}
+          />,
+        );
+      } else if (breakdown === "model" && merged.models.length > 0) {
         add("models", dim(<ModelsSection merged={merged} metric={metric} />));
       }
     }
@@ -763,6 +785,27 @@ function CostSection(props: { readonly merged: MergedUsage }) {
   const locale = useFormattingLocale();
   return (
     <SectionCard title={m(msg({ context: "section heading" })`Cost`)}>
+      {props.merged.costQuality.providerReportedCostUsd === undefined ? null : (
+        <CostShareBar
+          label={m(msg("Cost by source"))}
+          locale={locale}
+          segments={[
+            {
+              label: m(msg("By provider")),
+              value: props.merged.costQuality.providerReportedCostUsd,
+              color: colors.output,
+            },
+            {
+              label: m(msg("Inferred")),
+              value: Math.max(
+                0,
+                props.merged.costUsd - props.merged.costQuality.providerReportedCostUsd,
+              ),
+              color: colors.other,
+            },
+          ]}
+        />
+      )}
       <CostShareBar
         label={m(msg("By type"))}
         locale={locale}

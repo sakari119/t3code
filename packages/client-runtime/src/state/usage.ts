@@ -1,7 +1,7 @@
-import type { EnvironmentId, UsageModelFilter, UsageSummaryInput } from "@t3tools/contracts";
+import { EnvironmentId, UsageSummaryInput, type UsageModelFilter } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Schema from "effect/Schema";
-import type { AtomRegistry } from "effect/reactivity";
+import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -12,6 +12,68 @@ import { executeAtomQuery, runAtomCommand, squashAtomCommandFailure } from "./ru
 import type { createServerEnvironmentAtoms } from "./server.ts";
 
 const isEnvironmentRpcUnavailable = Schema.is(EnvironmentRpcUnavailableError);
+
+const decodeHistoryEnvironments = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Array(EnvironmentId)),
+);
+const LIMIT_HISTORY_INPUT = { days: 14 } as const;
+
+export function createQuotaHistoryAtomFamily(
+  server: Pick<
+    ReturnType<typeof createServerEnvironmentAtoms>,
+    "usageLimitHistory" | "configValueAtom"
+  >,
+) {
+  return Atom.family((key: string) =>
+    Atom.make((get) =>
+      decodeHistoryEnvironments(key).map((environmentId) => ({
+        environmentId,
+        providers: get(server.configValueAtom(environmentId))?.providers ?? [],
+        history: AsyncResult.getOrElse(
+          get(server.usageLimitHistory({ environmentId, input: LIMIT_HISTORY_INPUT })),
+          () => null,
+        ),
+      })),
+    ),
+  );
+}
+
+const decodeAttributionKey = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      input: UsageSummaryInput,
+      environments: Schema.Array(
+        Schema.Struct({ environmentId: EnvironmentId, label: Schema.String }),
+      ),
+    }),
+  ),
+);
+
+export function createUsageAttributionAtomFamily(
+  server: Pick<
+    ReturnType<typeof createServerEnvironmentAtoms>,
+    "usageAttribution" | "usageModelFilterAtom"
+  >,
+) {
+  return Atom.family((key: string) =>
+    Atom.make((get) => {
+      const { input, environments } = decodeAttributionKey(key);
+      return environments.map(({ environmentId, label }) => ({
+        environmentId,
+        label,
+        result: get(
+          server.usageAttribution({
+            environmentId,
+            input: {
+              ...usageSummaryInput(input, get(server.usageModelFilterAtom(environmentId))),
+              maxStaleMs: 60_000,
+            },
+          }),
+        ),
+      }));
+    }),
+  );
+}
 
 /** The Usage tab asks each environment with that environment's configured model filter. */
 export function usageSummaryInput(
@@ -83,7 +145,7 @@ export async function refreshUsage({
   registry: AtomRegistry.AtomRegistry;
   server: Pick<
     ReturnType<typeof createServerEnvironmentAtoms>,
-    "usageSummary" | "refreshUsageRates" | "usageModelFilterAtom"
+    "usageSummary" | "usageAttribution" | "refreshUsageRates" | "usageModelFilterAtom"
   >;
   presentations: Pick<ReturnType<typeof createEnvironmentPresentationAtoms>, "presentationAtom">;
   environmentIds: readonly EnvironmentId[];
@@ -91,9 +153,13 @@ export async function refreshUsage({
 }): Promise<void> {
   await Promise.all(
     environmentIds.map(async (environmentId) => {
+      const readInput = usageSummaryInput(
+        input,
+        registry.get(server.usageModelFilterAtom(environmentId)),
+      );
       const query = server.usageSummary({
         environmentId,
-        input: usageSummaryInput(input, registry.get(server.usageModelFilterAtom(environmentId))),
+        input: readInput,
       });
       const presentation = presentations.presentationAtom(environmentId);
       const controller = new AbortController();
@@ -118,6 +184,9 @@ export async function refreshUsage({
           reportFailure: false,
           signal: controller.signal,
         });
+        registry.refresh(
+          server.usageAttribution({ environmentId, input: { ...readInput, maxStaleMs: 60_000 } }),
+        );
       } finally {
         unsubscribe();
       }

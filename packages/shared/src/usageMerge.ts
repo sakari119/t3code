@@ -59,6 +59,7 @@ export interface HourlyTotals {
 }
 
 export interface CostQuality {
+  readonly providerReportedCostUsd?: number;
   readonly providerReportedShare: number;
   readonly modelPricedShare: number;
   readonly unpricedShare: number;
@@ -154,14 +155,32 @@ function bucketsForSource(summary: UsageSummary, source: UsageSource): readonly 
 }
 
 function bucketKey(bucket: UsageBucket): string {
-  return JSON.stringify([bucket.day, bucket.hourStart ?? null, bucket.provider, bucket.model]);
+  return JSON.stringify([
+    bucket.day,
+    bucket.hourStart ?? null,
+    bucket.provider,
+    bucket.model,
+    bucket.session === undefined
+      ? null
+      : [
+          bucket.session.id,
+          bucket.session.transcriptPath
+            .replaceAll("\\", "/")
+            .split("/")
+            .at(-1)
+            ?.replace(/\.zst$/, ""),
+        ],
+  ]);
 }
 
 function claimSources(
   environments: readonly EnvironmentUsage[],
   sourceKey: (fingerprint: UsageSourceFingerprint) => string,
 ): {
-  readonly ownerScanByFingerprint: ReadonlyMap<string, { readonly source: UsageSource }>;
+  readonly ownerScanByFingerprint: ReadonlyMap<
+    string,
+    { readonly source: UsageSource; readonly environment: Pick<EnvironmentUsage, "environmentId"> }
+  >;
   readonly supplementalBucketsByEnvironment: ReadonlyMap<EnvironmentId, ReadonlySet<UsageBucket>>;
   readonly sessionsByFingerprint: ReadonlyMap<string, number>;
   readonly duplicates: readonly string[];
@@ -245,7 +264,10 @@ function claimSources(
 
 function ownedContribution(
   environment: EnvironmentUsage,
-  ownerScanByFingerprint: ReadonlyMap<string, { readonly source: UsageSource }>,
+  ownerScanByFingerprint: ReadonlyMap<
+    string,
+    { readonly source: UsageSource; readonly environment: Pick<EnvironmentUsage, "environmentId"> }
+  >,
   supplementalBuckets: ReadonlySet<UsageBucket>,
   sessionsByFingerprint: ReadonlyMap<string, number>,
   sourceKey: (fingerprint: UsageSourceFingerprint) => string,
@@ -261,7 +283,8 @@ function ownedContribution(
     const key = sourceKey(source.fingerprint);
     // By source, not environment: one server can reach a directory through two
     // mounts, and only the winning reading may count.
-    if (ownerScanByFingerprint.get(key)?.source === source) {
+    const owner = ownerScanByFingerprint.get(key);
+    if (owner?.source === source && owner.environment.environmentId === environment.environmentId) {
       const provider = source.fingerprint.provider;
       ownedProviders.add(provider);
       ownedSources.add(`${provider}\u0000${source.fingerprint.resolvedHomePath}`);
@@ -282,6 +305,37 @@ function ownedContribution(
           : ownedSources.has(`${bucket.provider}\u0000${bucket.sourcePath}`)),
     ),
     sessionsByProvider,
+  };
+}
+
+/** Uses the same physical-source claims as the overview before thread rollups. */
+export function selectUsageContributions(
+  environments: readonly EnvironmentUsage[],
+  expectedVersion: number,
+) {
+  const compatible = environments.filter((environment) =>
+    isCompatibleUsageContractVersion(environment.summary.contractVersion, expectedVersion),
+  );
+  const sourceKey = sourceIdentity(
+    compatible.flatMap((environment) =>
+      environment.summary.sources.map((source) => source.fingerprint),
+    ),
+  );
+  const claims = claimSources(compatible, sourceKey);
+  return {
+    contributions: compatible.map((environment) => ({
+      environmentId: environment.environmentId,
+      buckets: new Set(
+        ownedContribution(
+          environment,
+          claims.ownerScanByFingerprint,
+          claims.supplementalBucketsByEnvironment.get(environment.environmentId) ?? new Set(),
+          claims.sessionsByFingerprint,
+          sourceKey,
+        ).buckets,
+      ),
+    })),
+    duplicates: claims.duplicates,
   };
 }
 
@@ -373,6 +427,8 @@ export function mergeUsage(
   let sessions = 0;
   let cacheSavingsUsd = 0;
   let providerReportedRecords = 0;
+  let providerReportedCostUsd = 0;
+  let hasCostSplit = true;
   let unpricedRecords = 0;
   const categoryCost = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
   const speedCost = { fast: 0, ultrafast: 0, premium: 0 };
@@ -440,6 +496,10 @@ export function mergeUsage(
       const tokens = bucketTokens(bucket);
 
       costUsd += bucket.costUsd;
+      if (bucket.providerReportedCostUsd !== undefined)
+        providerReportedCostUsd += bucket.providerReportedCostUsd;
+      else if (bucket.costSource === "providerReported") providerReportedCostUsd += bucket.costUsd;
+      else if (bucket.costSource !== "unpriced") hasCostSplit = false;
       cacheSavingsUsd += bucket.cacheSavingsUsd;
       uncachedInputTokens += bucket.totals.uncachedInputTokens;
       cachedInputTokens += bucket.totals.cachedInputTokens;
@@ -596,6 +656,7 @@ export function mergeUsage(
     daily,
     hourly,
     costQuality: {
+      ...(hasCostSplit ? { providerReportedCostUsd } : {}),
       providerReportedShare: records === 0 ? 0 : providerReportedRecords / records,
       unpricedShare: records === 0 ? 0 : unpricedRecords / records,
       modelPricedShare:

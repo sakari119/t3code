@@ -1,0 +1,214 @@
+import {
+  USAGE_CONTRACT_VERSION,
+  type EnvironmentId,
+  type UsageAttribution,
+  type UsageAttributedBucket,
+  type UsageProviderKind,
+  type UsageSubject,
+  usageSubjectKey,
+} from "@t3tools/contracts";
+import { isCompatibleUsageContractVersion, selectUsageContributions } from "./usageMerge.ts";
+
+export interface EnvironmentUsageAttribution {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+  readonly summary: UsageAttribution;
+}
+
+export interface AttributedUsageTotals {
+  readonly tokens: number;
+  readonly costUsd: number;
+  readonly unpricedTokens: number;
+  readonly records: number;
+}
+
+export interface UsageSubjectTotals {
+  readonly key: string;
+  readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
+  readonly subject: UsageSubject;
+  readonly direct: AttributedUsageTotals;
+  readonly inclusive: AttributedUsageTotals;
+  readonly linked: AttributedUsageTotals;
+  readonly children: readonly string[];
+  readonly missingChildren: number;
+}
+
+const zero = (): AttributedUsageTotals => ({
+  tokens: 0,
+  costUsd: 0,
+  unpricedTokens: 0,
+  records: 0,
+});
+const add = (a: AttributedUsageTotals, b: AttributedUsageTotals): AttributedUsageTotals => ({
+  tokens: a.tokens + b.tokens,
+  costUsd: a.costUsd + b.costUsd,
+  unpricedTokens: a.unpricedTokens + b.unpricedTokens,
+  records: a.records + b.records,
+});
+const bucketTotals = (bucket: UsageAttributedBucket): AttributedUsageTotals => ({
+  tokens:
+    bucket.totals.uncachedInputTokens +
+    bucket.totals.cachedInputTokens +
+    bucket.totals.cacheCreationTokens +
+    bucket.totals.outputTokens,
+  costUsd: bucket.costUsd,
+  unpricedTokens: bucket.unpricedTokens ?? 0,
+  records: bucket.records,
+});
+const scopedKey = (environmentId: EnvironmentId, key: string) =>
+  JSON.stringify([environmentId, key]);
+
+export function buildUsageAttribution(
+  environments: readonly EnvironmentUsageAttribution[],
+  hiddenProviders: ReadonlySet<UsageProviderKind> = new Set(),
+) {
+  const compatible = environments.filter((environment) =>
+    isCompatibleUsageContractVersion(environment.summary.contractVersion, USAGE_CONTRACT_VERSION),
+  );
+  const incompatibleEnvironmentIds = environments
+    .filter((environment) => !compatible.includes(environment))
+    .map((environment) => environment.environmentId);
+  const selected = compatible.map((environment) => ({
+    ...environment,
+    summary: {
+      ...environment.summary,
+      buckets: environment.summary.buckets.filter(
+        (bucket) => !hiddenProviders.has(bucket.provider),
+      ),
+      sources: environment.summary.sources.filter(
+        (source) => !hiddenProviders.has(source.fingerprint.provider),
+      ),
+    },
+  }));
+  const claims = selectUsageContributions(selected, USAGE_CONTRACT_VERSION);
+  const kept = new Map(
+    claims.contributions.map((contribution) => [contribution.environmentId, contribution.buckets]),
+  );
+  const subjects = new Map<string, UsageSubjectTotals>();
+  const edges = new Map<string, Set<string>>();
+  const missing = new Map<string, number>();
+  let unassigned = zero();
+  let total = zero();
+  for (const environment of selected) {
+    for (const subject of environment.summary.subjects) {
+      const key = scopedKey(environment.environmentId, usageSubjectKey(subject));
+      subjects.set(key, {
+        key,
+        environmentId: environment.environmentId,
+        environmentLabel: environment.label,
+        subject,
+        direct: zero(),
+        inclusive: zero(),
+        linked: zero(),
+        children: [],
+        missingChildren: 0,
+      });
+    }
+    for (const bucket of environment.summary.buckets) {
+      if (!kept.get(environment.environmentId)?.has(bucket)) continue;
+      const amount = bucketTotals(bucket);
+      total = add(total, amount);
+      const key =
+        bucket.ownership.kind === "assigned"
+          ? scopedKey(environment.environmentId, bucket.ownership.subjectKey)
+          : null;
+      const subject = key === null ? undefined : subjects.get(key);
+      if (subject === undefined) unassigned = add(unassigned, amount);
+      else subjects.set(subject.key, { ...subject, direct: add(subject.direct, amount) });
+    }
+  }
+  for (const environment of selected)
+    for (const link of environment.summary.links) {
+      const parent = scopedKey(environment.environmentId, `thread:${link.parentThreadId}`);
+      const child =
+        link.child.kind === "local"
+          ? scopedKey(environment.environmentId, link.child.subjectKey)
+          : scopedKey(link.child.environmentId, `thread:${link.child.threadId}`);
+      if (!subjects.has(child)) {
+        missing.set(parent, (missing.get(parent) ?? 0) + 1);
+        continue;
+      }
+      const children = edges.get(parent) ?? new Set();
+      children.add(child);
+      edges.set(parent, children);
+    }
+  for (const row of subjects.values()) {
+    const seen = new Set<string>();
+    const pending = [row.key];
+    let inclusive = zero();
+    let linked = zero();
+    let missingChildren = 0;
+    while (pending.length) {
+      const key = pending.pop();
+      if (key === undefined || seen.has(key)) continue;
+      seen.add(key);
+      const descendant = subjects.get(key);
+      if (!descendant) continue;
+      inclusive = add(inclusive, descendant.direct);
+      if (
+        descendant.environmentId !== row.environmentId ||
+        descendant.subject.projectId !== row.subject.projectId
+      )
+        linked = add(linked, descendant.direct);
+      missingChildren += missing.get(key) ?? 0;
+      pending.push(...(edges.get(key) ?? []));
+    }
+    subjects.set(row.key, {
+      ...row,
+      inclusive,
+      linked,
+      children: [...(edges.get(row.key) ?? [])],
+      missingChildren,
+    });
+  }
+  const projects = selected.flatMap((environment) => {
+    const titles = new Map(
+      environment.summary.projects.map((project) => [project.id, project.title]),
+    );
+    const grouped = new Map<
+      string,
+      {
+        key: string;
+        title: string;
+        environmentId: EnvironmentId;
+        environmentLabel: string;
+        totals: AttributedUsageTotals;
+        subjects: UsageSubjectTotals[];
+      }
+    >();
+    for (const row of subjects.values()) {
+      if (row.environmentId !== environment.environmentId) continue;
+      const key = scopedKey(row.environmentId, row.subject.projectId);
+      const project = grouped.get(key) ?? {
+        key,
+        title: titles.get(row.subject.projectId) ?? row.subject.projectId,
+        environmentId: row.environmentId,
+        environmentLabel: environment.label,
+        totals: zero(),
+        subjects: [],
+      };
+      project.totals = add(project.totals, row.direct);
+      project.subjects.push(row);
+      grouped.set(key, project);
+    }
+    return [...grouped.values()].filter((project) =>
+      project.subjects.some((row) => row.inclusive.records > 0),
+    );
+  });
+  const assigned = {
+    tokens: total.tokens - unassigned.tokens,
+    costUsd: total.costUsd - unassigned.costUsd,
+    unpricedTokens: total.unpricedTokens - unassigned.unpricedTokens,
+    records: total.records - unassigned.records,
+  };
+  return {
+    projects,
+    subjects,
+    total,
+    assigned,
+    unassigned,
+    duplicateSources: claims.duplicates,
+    incompatibleEnvironmentIds,
+  };
+}

@@ -86,7 +86,7 @@ import {
 import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { UsageAccessQuestion, type UsageAccessPrompt } from "./UsageAccessDialog";
 import { UsageLimitsSection } from "./UsageLimits";
-import { UsageLimitHistorySection } from "./UsageLimitHistory";
+import { UsageAttributionTree } from "./UsageAttributionTree";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
@@ -562,12 +562,6 @@ export function UsagePage() {
                   hiddenProviders={hiddenProviders}
                   now={limitsNow}
                 />
-                <UsageLimitHistorySection
-                  selectedEnvironmentIds={selectedEnvironmentIds}
-                  hiddenProviders={hiddenProviders}
-                  now={limitsNow}
-                  hour12={hour12}
-                />
               </>
             ) : shown === null ? (
               <UsageSkeleton />
@@ -660,7 +654,7 @@ function UsageOverview({
   const gt = useGT();
   const locale = useLocale();
   const m = useMessages();
-  const [breakdown, setBreakdown] = useState<"model" | "time">("model");
+  const [breakdown, setBreakdown] = useState<"project" | "model" | "time">("project");
   const shownHourly = shownWindow.resolution === "hour";
   const loading = usageLoading(showingKept, selectedEnvironments, refreshingUsage, hiddenProviders);
   // Copy the primitive; JSX reads of loading.partial would merge all derivations into one compiler cache
@@ -892,10 +886,28 @@ function UsageOverview({
         </dl>
       </section>
 
-      {merged.totalTokens > 0 ? (
+      {merged.totalTokens > 0 || merged.costUsd > 0 ? (
         <section
           className={cn("grid gap-x-12 gap-y-8 lg:grid-cols-2", figureClass(loadingPartial))}
         >
+          {merged.costQuality.providerReportedCostUsd === undefined ? null : (
+            <UsageShareBar
+              label={gt`Cost by source`}
+              format={(value) => formatUsd(value, locale)}
+              segments={[
+                {
+                  label: gt`By provider`,
+                  value: merged.costQuality.providerReportedCostUsd,
+                  color: "var(--foreground)",
+                },
+                {
+                  label: gt`Inferred`,
+                  value: Math.max(0, merged.costUsd - merged.costQuality.providerReportedCostUsd),
+                  color: "var(--muted-foreground)",
+                },
+              ]}
+            />
+          )}
           {metric === "tokens" ? (
             <UsageShareBar
               label={gt`Tokens by type`}
@@ -925,7 +937,7 @@ function UsageOverview({
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-sm font-medium text-foreground">
-            <T>Breakdown</T>
+            <T>Usage distribution</T>
           </h2>
           <ToggleGroup
             aria-label={gt`Usage breakdown`}
@@ -933,11 +945,12 @@ function UsageOverview({
             value={[breakdown]}
             onValueChange={(next) => {
               const value = next[0];
-              if (value === "model" || value === "time") setBreakdown(value);
+              if (value === "project" || value === "model" || value === "time") setBreakdown(value);
             }}
           >
             {(
               [
+                { value: "project", label: gt`Project` },
                 { value: "model", label: gt`Model` },
                 { value: "time", label: shownHourly ? gt`Hour` : gt`Day` },
               ] as const
@@ -949,7 +962,14 @@ function UsageOverview({
           </ToggleGroup>
         </div>
 
-        {breakdown === "model" ? (
+        {breakdown === "project" ? (
+          <UsageAttributionTree
+            input={shownWindow}
+            environments={selectedEnvironments}
+            metric={metric}
+            hiddenProviders={hiddenProviders}
+          />
+        ) : breakdown === "model" ? (
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-right text-xs text-muted-foreground">

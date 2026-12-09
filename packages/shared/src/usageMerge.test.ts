@@ -6,11 +6,16 @@ import {
   type UsageDay,
   type UsageProviderKind,
   UsageSummary,
+  EnvironmentId as EnvironmentIdSchema,
+  ProjectId,
+  ThreadId,
+  type UsageAttribution,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
 import { mergeUsage, type EnvironmentUsage } from "./usageMerge.ts";
+import { buildUsageAttribution } from "./usageAttribution.ts";
 
 const decodeSummary = Schema.decodeUnknownSync(UsageSummary);
 
@@ -81,18 +86,148 @@ function environment(id: string, usageSummary: UsageSummary): EnvironmentUsage {
   return { environmentId: id as EnvironmentId, label: id, summary: usageSummary };
 }
 
+describe("project usage rollups", () => {
+  const env = EnvironmentIdSchema.make("one");
+  const other = EnvironmentIdSchema.make("two");
+  const attribution = (): UsageAttribution => ({
+    ...summary([], [{ provider: "claude", hostId: "host", homePath: "/claude" }]),
+    buckets: [
+      { ...bucket({ costUsd: 10 }), ownership: { kind: "assigned", subjectKey: "thread:parent" } },
+      { ...bucket({ costUsd: 3 }), ownership: { kind: "assigned", subjectKey: "thread:child" } },
+      { ...bucket({ costUsd: 2 }), ownership: { kind: "unassigned", reason: "noMatch" } },
+    ],
+    subjects: [
+      {
+        kind: "thread",
+        id: ThreadId.make("parent"),
+        projectId: ProjectId.make("a"),
+        title: "Parent",
+      },
+      {
+        kind: "thread",
+        id: ThreadId.make("child"),
+        projectId: ProjectId.make("b"),
+        title: "Child",
+      },
+    ],
+    projects: [
+      { id: ProjectId.make("a"), title: "A" },
+      { id: ProjectId.make("b"), title: "B" },
+    ],
+    links: [
+      {
+        parentThreadId: ThreadId.make("parent"),
+        child: { kind: "local", subjectKey: "thread:child" },
+      },
+    ],
+  });
+
+  it("charges child projects once while parent threads include linked costs", () => {
+    const view = buildUsageAttribution([
+      { environmentId: env, label: "One", summary: attribution() },
+    ]);
+    expect(view.projects.map((project) => project.totals.costUsd)).toEqual([10, 3]);
+    const parent = [...view.subjects.values()].find((row) => row.subject.id === "parent");
+    expect(parent?.inclusive.costUsd).toBe(13);
+    expect(parent?.linked.costUsd).toBe(3);
+    const childOnly = attribution();
+    const linkedOnly = buildUsageAttribution([
+      {
+        environmentId: env,
+        label: "One",
+        summary: {
+          ...childOnly,
+          buckets: childOnly.buckets.filter(
+            (entry) =>
+              entry.ownership.kind === "assigned" && entry.ownership.subjectKey === "thread:child",
+          ),
+        },
+      },
+    ]);
+    expect(linkedOnly.projects.map((project) => project.totals.costUsd)).toEqual([0, 3]);
+    expect(view.unassigned.costUsd).toBe(2);
+    expect(
+      view.projects.reduce((sum, project) => sum + project.totals.costUsd, view.unassigned.costUsd),
+    ).toBe(view.total.costUsd);
+    // Output already includes reasoning.
+    const withReasoning = attribution();
+    const buckets = withReasoning.buckets.map((entry) => ({
+      ...entry,
+      totals: { ...entry.totals, reasoningTokens: 40 },
+    }));
+    expect(
+      buildUsageAttribution([
+        { environmentId: env, label: "One", summary: { ...withReasoning, buckets } },
+      ]).total.tokens,
+    ).toBe(view.total.tokens);
+  });
+
+  it("handles remote links, missing environments, cycles, and shared sources", () => {
+    const base = attribution();
+    const linked = {
+      ...base,
+      links: [
+        {
+          parentThreadId: ThreadId.make("parent"),
+          child: {
+            kind: "remote" as const,
+            environmentId: other,
+            threadId: ThreadId.make("child"),
+          },
+        },
+      ],
+    };
+    const single = buildUsageAttribution([{ environmentId: env, label: "One", summary: linked }]);
+    expect(
+      [...single.subjects.values()].find((row) => row.subject.id === "parent")?.missingChildren,
+    ).toBe(1);
+    const mirrored = buildUsageAttribution([
+      { environmentId: env, label: "One", summary: linked },
+      { environmentId: other, label: "Two", summary: base },
+    ]);
+    expect(mirrored.total.costUsd).toBe(15);
+    expect(mirrored.duplicateSources).toHaveLength(1);
+    const unsupported = buildUsageAttribution([
+      { environmentId: env, label: "One", summary: linked },
+      {
+        environmentId: other,
+        label: "Two",
+        summary: { ...base, contractVersion: USAGE_CONTRACT_VERSION + 1 },
+      },
+    ]);
+    expect(unsupported.incompatibleEnvironmentIds).toEqual([other]);
+    expect(
+      [...unsupported.subjects.values()].find((row) => row.subject.id === "parent")
+        ?.missingChildren,
+    ).toBe(1);
+    const cycle = {
+      ...base,
+      links: [
+        ...base.links,
+        {
+          parentThreadId: ThreadId.make("child"),
+          child: { kind: "local" as const, subjectKey: "thread:parent" },
+        },
+      ],
+    };
+    const cyclic = buildUsageAttribution([{ environmentId: env, label: "One", summary: cycle }]);
+    expect([...cyclic.subjects.values()].every((row) => row.inclusive.costUsd === 13)).toBe(true);
+  });
+});
+
 describe("mergeUsage", () => {
   it("counts a shared transcript directory once", () => {
     const shared = { provider: "claude" as const, hostId: "mac", homePath: "/home/theo/.claude" };
     const merged = mergeUsage(
       [
-        environment("env-a", summary([bucket()], [shared])),
-        environment("env-b", summary([bucket()], [shared])),
+        environment("env-a", summary([bucket({ providerReportedCostUsd: 4 })], [shared])),
+        environment("env-b", summary([bucket({ providerReportedCostUsd: 4 })], [shared])),
       ],
       USAGE_CONTRACT_VERSION,
     );
 
     expect(merged.costUsd).toBe(10);
+    expect(merged.costQuality.providerReportedCostUsd).toBe(4);
     expect(merged.records).toBe(5);
     expect(merged.sessions).toBe(1);
     expect(merged.duplicateSources).toHaveLength(1);

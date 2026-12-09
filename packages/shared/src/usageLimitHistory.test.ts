@@ -11,6 +11,7 @@ import {
   levelSlots,
   type LimitHistoryPoint,
   projectLimit,
+  forecastQuota,
   startOfLocalDay,
 } from "./usageLimitHistory.ts";
 
@@ -21,6 +22,46 @@ const MIN15 = 15 * 60 * 1000;
 const day0 = startOfLocalDay(new Date(2026, 10, 20, 12).getTime());
 const at = (day: number, hour: number, minute = 0) =>
   addLocalDays(day0, day) + hour * HOUR + minute * 60 * 1000;
+
+describe("quota forecast", () => {
+  it("uses observed consumption and resets without counting the reset as drain", () => {
+    const now = at(0, 12);
+    const points: LimitHistoryPoint[] = [
+      [now - 2 * HOUR, 40, now - HOUR],
+      [now - HOUR, 0, now + HOUR],
+      [now, 20, now + HOUR],
+    ];
+    const forecast = forecastQuota(
+      points,
+      now,
+      { usedPercent: 90, resetsAtMs: now + HOUR, windowDurationMins: 120 },
+      { hours: 3, multiplier: 1, horizonMs: 4 * HOUR },
+    );
+    expect(forecast?.ratePerHour).toBe(10);
+    expect(forecast?.emptyAtMs).toBe(now + HOUR);
+    expect(forecast?.resets).toEqual([now + HOUR, now + 3 * HOUR]);
+    expect(
+      forecast?.points
+        .filter((point) => point.atMs === now + HOUR)
+        .map((point) => point.usedPercent),
+    ).toEqual([100, 0]);
+  });
+
+  it("requires enough readings and supports a stop-now scenario", () => {
+    const now = at(0, 12);
+    const current = { usedPercent: 30, resetsAtMs: now + HOUR };
+    expect(
+      forecastQuota([], now, current, { hours: 6, multiplier: 1, horizonMs: 3 * HOUR }),
+    ).toBeNull();
+    const stopped = forecastQuota([], now, current, {
+      hours: 6,
+      multiplier: 0,
+      horizonMs: 3 * HOUR,
+    });
+    expect(stopped?.emptyAtMs).toBeNull();
+    expect(stopped?.points.at(-1)?.usedPercent).toBe(0);
+  });
+});
 
 describe("consumptionSlices", () => {
   it("counts increases and ignores flat readings", () => {
