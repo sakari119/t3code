@@ -60,6 +60,12 @@ describe("quota forecast", () => {
     });
     expect(stopped?.emptyAtMs).toBeNull();
     expect(stopped?.points.at(-1)?.usedPercent).toBe(0);
+    const monthly = forecastQuota([], now, current, {
+      hours: 6,
+      multiplier: 0,
+      horizonMs: 30 * 24 * HOUR,
+    });
+    expect(monthly?.points.at(-1)?.atMs).toBe(now + 30 * 24 * HOUR);
   });
 });
 

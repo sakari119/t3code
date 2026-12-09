@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createQuotaHistoryAtomFamily } from "@t3tools/client-runtime/state/usage";
-import { quotaHistoryLines } from "@t3tools/shared/usageLimitHistory";
+import { quotaGraphRange, quotaHistoryLines } from "@t3tools/shared/usageLimitHistory";
 import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
@@ -34,19 +34,28 @@ export function UsageQuotaHistory({
       ),
     ),
   ].sort();
-  const histories = useAtomValue(historyAtom(JSON.stringify(environmentIds)));
-  const horizon = pool.kind === "session" ? 12 * HOUR : 7 * 24 * HOUR;
-  const from = now - horizon;
-  const to = now + horizon;
+  const { from, to, horizonMs, historyDays, hourlyLabels } = quotaGraphRange({
+    kind: pool.kind,
+    windows: pool.members.map((member) => member.window),
+    now,
+  });
+  const histories = useAtomValue(
+    historyAtom(JSON.stringify({ environmentIds, days: historyDays })),
+  );
   const x = (at: number) => ((at - from) / (to - from)) * width;
   const y = (used: number) => 8 + (Math.max(0, Math.min(100, used)) / 100) * 154;
-  const lines = quotaHistoryLines(pool, histories, now, { hours, multiplier, horizonMs: horizon });
+  const lines = quotaHistoryLines(pool, histories, now, { hours, multiplier, horizonMs });
   const time = (at: number) =>
     new Intl.DateTimeFormat(undefined, {
       weekday: "short",
       hour: "numeric",
       minute: "2-digit",
     }).format(at);
+  const axisTime = (at: number) =>
+    new Intl.DateTimeFormat(
+      undefined,
+      hourlyLabels ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" },
+    ).format(at);
   return (
     <View className="gap-3 border-t border-border pt-4">
       <View className="flex-row items-center justify-between gap-3">
@@ -133,8 +142,8 @@ export function UsageQuotaHistory({
         </View>
         <View className="flex-row justify-between">
           <Text className="text-2xs text-foreground-muted">0%</Text>
-          <Text className="text-2xs text-foreground-muted">{time(from)}</Text>
-          <Text className="text-2xs text-foreground-muted">{time(to)}</Text>
+          <Text className="text-2xs text-foreground-muted">{axisTime(from)}</Text>
+          <Text className="text-2xs text-foreground-muted">{axisTime(to)}</Text>
         </View>
       </View>
       {lines.map(({ member, forecast }, index) => (

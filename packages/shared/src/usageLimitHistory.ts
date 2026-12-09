@@ -2,6 +2,7 @@
 import type {
   EnvironmentId,
   ServerProvider,
+  ServerProviderUsageWindow,
   UsageLimitHistory,
   UsageLimitHistorySeries,
 } from "@t3tools/contracts";
@@ -55,6 +56,41 @@ const DROP_NOISE_PERCENT = 1;
 const ROLLOVER_FLOOR_PERCENT = 5;
 /** Upper bound on projection steps (35 days of hours), so bad input cannot loop forever. */
 const MAX_PROJECTION_STEPS = 35 * 24 + 2;
+
+export function quotaGraphRange({
+  kind,
+  windows,
+  now,
+}: {
+  readonly kind: ServerProviderUsageWindow["kind"];
+  readonly windows: readonly Pick<ServerProviderUsageWindow, "windowDurationMins">[];
+  readonly now: number;
+}) {
+  const reportedMinutes = Math.max(
+    0,
+    ...windows.map((window) => {
+      const duration = window.windowDurationMins ?? 0;
+      return Number.isFinite(duration) && duration > 0 ? duration : 0;
+    }),
+  );
+  const fallback =
+    kind === "weekly"
+      ? 7 * DAY_MS
+      : kind === "monthly"
+        ? 30 * DAY_MS
+        : kind === "session"
+          ? 5 * HOUR_MS
+          : DAY_MS;
+  const durationMs = reportedMinutes > 0 ? reportedMinutes * 60_000 : fallback;
+  const horizonMs = durationMs / 2;
+  return {
+    from: now - horizonMs,
+    to: now + horizonMs,
+    horizonMs,
+    historyDays: Math.min(90, Math.max(14, Math.ceil(horizonMs / DAY_MS) + 1)),
+    hourlyLabels: durationMs <= DAY_MS,
+  };
+}
 
 export function startOfLocalDay(ms: number): number {
   const date = new Date(ms);
@@ -294,7 +330,7 @@ export function forecastQuota(
   const rate = options.multiplier === 0 ? 0 : recentRatePerHour(points, nowMs, options.hours);
   if (rate === null) return null;
   const ratePerHour = rate * options.multiplier;
-  const end = nowMs + Math.min(Math.max(0, options.horizonMs), 14 * DAY_MS);
+  const end = nowMs + Math.min(Math.max(0, options.horizonMs), 90 * DAY_MS);
   const duration = (current.windowDurationMins ?? 0) * 60_000;
   let reset = current.resetsAtMs !== null && current.resetsAtMs > nowMs ? current.resetsAtMs : null;
   let used = Math.max(0, Math.min(100, current.usedPercent));
@@ -302,7 +338,7 @@ export function forecastQuota(
   let emptyAtMs: number | null = used >= 100 ? nowMs : null;
   const forecast: ProjectionPoint[] = [{ atMs: cursor, usedPercent: used }];
   const resets: number[] = [];
-  for (let step = 0; cursor < end && step < 14 * 48 + 100; step++) {
+  for (let step = 0; cursor < end && step < 90 * 48 + 100; step++) {
     const next = Math.min(cursor + HOUR_MS / 2, reset ?? end, end);
     if (ratePerHour > 0 && used < 100 && emptyAtMs === null) {
       const empty = cursor + ((100 - used) / ratePerHour) * HOUR_MS;

@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createQuotaHistoryAtomFamily } from "@t3tools/client-runtime/state/usage";
-import { quotaHistoryLines } from "@t3tools/shared/usageLimitHistory";
+import { quotaGraphRange, quotaHistoryLines } from "@t3tools/shared/usageLimitHistory";
 import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
 import { useGT } from "gt-react";
 import { useLayoutEffect, useState } from "react";
@@ -48,10 +48,14 @@ export function UsageQuotaHistory({
       ),
     ),
   ].sort();
-  const histories = useAtomValue(historyAtom(JSON.stringify(environmentIds)));
-  const horizon = pool.kind === "session" ? 12 * HOUR : 7 * 24 * HOUR;
-  const from = now - horizon;
-  const to = now + horizon;
+  const { from, to, horizonMs, historyDays, hourlyLabels } = quotaGraphRange({
+    kind: pool.kind,
+    windows: pool.members.map((member) => member.window),
+    now,
+  });
+  const histories = useAtomValue(
+    historyAtom(JSON.stringify({ environmentIds, days: historyDays })),
+  );
   const x = (at: number) => 36 + ((at - from) / (to - from)) * (plotWidth - 56);
   const y = (used: number) => 18 + (Math.max(0, Math.min(100, used)) / 100) * 160;
   const time = (at: number) =>
@@ -63,7 +67,7 @@ export function UsageQuotaHistory({
   const lines = quotaHistoryLines(pool, histories, now, {
     hours,
     multiplier,
-    horizonMs: horizon,
+    horizonMs,
   }).map(({ member, points, forecast }, index) => {
     let previous: number | null = null;
     const path = points
@@ -192,7 +196,9 @@ export function UsageQuotaHistory({
           >
             {new Intl.DateTimeFormat(
               undefined,
-              pool.kind === "session" ? { hour: "numeric" } : { month: "short", day: "numeric" },
+              hourlyLabels
+                ? { hour: "numeric", minute: "2-digit" }
+                : { month: "short", day: "numeric" },
             ).format(at)}
           </text>
         ))}

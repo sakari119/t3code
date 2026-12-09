@@ -14,9 +14,10 @@ import type { createServerEnvironmentAtoms } from "./server.ts";
 const isEnvironmentRpcUnavailable = Schema.is(EnvironmentRpcUnavailableError);
 
 const decodeHistoryEnvironments = Schema.decodeUnknownSync(
-  Schema.fromJsonString(Schema.Array(EnvironmentId)),
+  Schema.fromJsonString(
+    Schema.Struct({ environmentIds: Schema.Array(EnvironmentId), days: Schema.Int }),
+  ),
 );
-const LIMIT_HISTORY_INPUT = { days: 14 } as const;
 
 export function createQuotaHistoryAtomFamily(
   server: Pick<
@@ -25,16 +26,17 @@ export function createQuotaHistoryAtomFamily(
   >,
 ) {
   return Atom.family((key: string) =>
-    Atom.make((get) =>
-      decodeHistoryEnvironments(key).map((environmentId) => ({
+    Atom.make((get) => {
+      const { environmentIds, days } = decodeHistoryEnvironments(key);
+      return environmentIds.map((environmentId) => ({
         environmentId,
         providers: get(server.configValueAtom(environmentId))?.providers ?? [],
         history: AsyncResult.getOrElse(
-          get(server.usageLimitHistory({ environmentId, input: LIMIT_HISTORY_INPUT })),
+          get(server.usageLimitHistory({ environmentId, input: { days } })),
           () => null,
         ),
-      })),
-    ),
+      }));
+    }),
   );
 }
 
