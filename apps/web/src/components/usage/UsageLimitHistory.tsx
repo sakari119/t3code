@@ -223,7 +223,7 @@ function ProviderLimitHistory({
         ))}
       </div>
 
-      <PanelTitle>{gt("Limit level")}</PanelTitle>
+      <PanelTitle>{gt`Limit level`}</PanelTitle>
       <LevelChart
         points={points}
         dayStartMs={selected.dayStartMs}
@@ -234,22 +234,15 @@ function ProviderLimitHistory({
       {projection && projection.method !== "none" && selected.dayStartMs === today ? (
         <p className="mt-2 text-xs text-muted-foreground">
           {projection.runsOutAtMs !== null
-            ? gt("At your usual pace, this limit runs out around {time}.", {
-                time: timeLabel(projection.runsOutAtMs),
-              })
+            ? gt`At your usual pace, this limit runs out around ${{ time: timeLabel(projection.runsOutAtMs) }}.`
             : projection.resetsAtMs !== null
-              ? gt("At your usual pace, about {percent} used when it resets {time}.", {
-                  percent: formatPercent(projection.percentAtEnd),
-                  time: timeLabel(projection.resetsAtMs),
-                })
-              : gt("At your usual pace, about {percent} used in a day.", {
-                  percent: formatPercent(projection.percentAtEnd),
-                })}
+              ? gt`At your usual pace, about ${{ percent: formatPercent(projection.percentAtEnd) }} used when it resets ${{ time: timeLabel(projection.resetsAtMs) }}.`
+              : gt`At your usual pace, about ${{ percent: formatPercent(projection.percentAtEnd) }} used in a day.`}
         </p>
       ) : null}
 
       <div className="mt-5 flex items-baseline justify-between">
-        <PanelTitle>{gt("Daily usage")}</PanelTitle>
+        <PanelTitle>{gt`Daily usage`}</PanelTitle>
         <span className="text-lg font-semibold tabular-nums">
           {formatPercent(selected.percent)}
         </span>
@@ -264,16 +257,14 @@ function ProviderLimitHistory({
       />
       <div className="mt-1 flex gap-4 text-xs text-muted-foreground">
         {average !== null ? (
-          <span>{gt("Average: {percent}", { percent: formatPercent(average) })}</span>
+          <span>{gt`Average: ${{ percent: formatPercent(average) }}`}</span>
         ) : null}
         {lastWeekAverage !== null ? (
-          <span>
-            {gt("Last week's average: {percent}", { percent: formatPercent(lastWeekAverage) })}
-          </span>
+          <span>{gt`Last week's average: ${{ percent: formatPercent(lastWeekAverage) }}`}</span>
         ) : null}
       </div>
 
-      <PanelTitle className="mt-5">{gt("Hourly usage")}</PanelTitle>
+      <PanelTitle className="mt-5">{gt`Hourly usage`}</PanelTitle>
       <HourlyChart values={hourlyUsage(points, selected.dayStartMs)} color={color} />
     </section>
   );
@@ -338,7 +329,7 @@ function LevelChart({
         preserveAspectRatio="none"
         className="h-28 w-full"
         role="img"
-        aria-label={gt("Limit level")}
+        aria-label={gt`Limit level`}
       >
         <line x1={0} x2={width} y1={0.5} y2={0.5} className="stroke-border" strokeDasharray="4 4" />
         {slots
@@ -396,7 +387,7 @@ function DailyChart({
         preserveAspectRatio="none"
         className="h-28 w-full"
         role="img"
-        aria-label={gt("Daily usage")}
+        aria-label={gt`Daily usage`}
       >
         {previousWeek.map((day, index) =>
           day.hasData ? (
@@ -457,7 +448,7 @@ function HourlyChart({ values, color }: { readonly values: number[]; readonly co
         preserveAspectRatio="none"
         className="h-20 w-full"
         role="img"
-        aria-label={gt("Hourly usage")}
+        aria-label={gt`Hourly usage`}
       >
         {values
           .map((value, hour) => ({ hour, value }))

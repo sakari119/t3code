@@ -51,3 +51,7 @@ node_modules/
 .pnpm-store/
 
 /packages/ssh/.ssh-launcher-test-*/
+
+/Agent_Test_Output/
+/Outputs/
+/artifacts/

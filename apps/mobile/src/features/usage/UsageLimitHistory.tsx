@@ -195,34 +195,27 @@ function ProviderLimitHistory({
         ))}
       </View>
 
-      <Text className="text-sm text-foreground-muted">{gt("Limit level")}</Text>
+      <Text className="text-sm text-foreground-muted">{gt`Limit level`}</Text>
       <LevelChart
         points={points}
         dayStartMs={selected.dayStartMs}
         projection={isToday ? projection : null}
         now={now}
         color={color}
-        label={gt("Limit level")}
+        label={gt`Limit level`}
       />
       {projection && projection.method !== "none" && isToday ? (
         <Text className="text-xs text-foreground-muted">
           {projection.runsOutAtMs !== null
-            ? gt("At your usual pace, this limit runs out around {time}.", {
-                time: timeLabel(projection.runsOutAtMs),
-              })
+            ? gt`At your usual pace, this limit runs out around ${{ time: timeLabel(projection.runsOutAtMs) }}.`
             : projection.resetsAtMs !== null
-              ? gt("At your usual pace, about {percent} used when it resets {time}.", {
-                  percent: formatPercent(projection.percentAtEnd),
-                  time: timeLabel(projection.resetsAtMs),
-                })
-              : gt("At your usual pace, about {percent} used in a day.", {
-                  percent: formatPercent(projection.percentAtEnd),
-                })}
+              ? gt`At your usual pace, about ${{ percent: formatPercent(projection.percentAtEnd) }} used when it resets ${{ time: timeLabel(projection.resetsAtMs) }}.`
+              : gt`At your usual pace, about ${{ percent: formatPercent(projection.percentAtEnd) }} used in a day.`}
         </Text>
       ) : null}
 
       <View className="mt-2 flex-row items-baseline justify-between">
-        <Text className="text-sm text-foreground-muted">{gt("Daily usage")}</Text>
+        <Text className="text-sm text-foreground-muted">{gt`Daily usage`}</Text>
         <Text className="text-lg font-t3-medium text-foreground">
           {formatPercent(selected.percent)}
         </Text>
@@ -233,26 +226,26 @@ function ProviderLimitHistory({
         average={average}
         selectedDayStartMs={selected.dayStartMs}
         color={color}
-        label={gt("Daily usage")}
+        label={gt`Daily usage`}
       />
       <View className="flex-row flex-wrap gap-x-4">
         {average !== null ? (
           <Text className="text-xs text-foreground-muted">
-            {gt("Average: {percent}", { percent: formatPercent(average) })}
+            {gt`Average: ${{ percent: formatPercent(average) }}`}
           </Text>
         ) : null}
         {lastWeekAverage !== null ? (
           <Text className="text-xs text-foreground-muted">
-            {gt("Last week's average: {percent}", { percent: formatPercent(lastWeekAverage) })}
+            {gt`Last week's average: ${{ percent: formatPercent(lastWeekAverage) }}`}
           </Text>
         ) : null}
       </View>
 
-      <Text className="mt-2 text-sm text-foreground-muted">{gt("Hourly usage")}</Text>
+      <Text className="mt-2 text-sm text-foreground-muted">{gt`Hourly usage`}</Text>
       <HourlyChart
         values={hourlyUsage(points, selected.dayStartMs)}
         color={color}
-        label={gt("Hourly usage")}
+        label={gt`Hourly usage`}
       />
     </View>
   );

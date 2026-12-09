@@ -1,9 +1,8 @@
-# Custom patches on `custom`
+# Custom patches on `custom-0.1.15`
 
-This branch is the latest **stable** upstream release of `pingdotgg/t3code` (a `vX.Y.Z` tag, no
-nightly or preview suffix) plus the commits listed here. The C10 build thread rebases `custom` onto
-each new stable tag; nightly and preview tags never trigger a build. Feature commits from the A7 dev
-thread start with `custom:`; build commits from C10 start with `codex | `.
+This branch uses the stable upstream tag `v0.1.15` from `pingdotgg/t3code`, plus the usage features below.
+It preserves the upstream database migrations. The history service creates its own tables without a migration number.
+The previous `custom` branch remains available for reference.
 
 Translation catalogs conflict on almost every rebase. Resolve them by taking the upstream file and
 re-appending our keys (the English values are listed under "Resolving rebase conflicts").
