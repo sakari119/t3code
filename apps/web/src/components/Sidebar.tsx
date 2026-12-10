@@ -1,3 +1,5 @@
+import { ListFilterIcon } from "lucide-react";
+import { Menu, MenuTrigger, MenuPopup, MenuCheckboxItem } from "./ui/menu";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { m } from "../i18n/messages";
@@ -3597,6 +3599,67 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   </ComboboxPopup>
                 </Combobox>
               }
+              filters={
+                compactChatList ? (
+                  <Menu>
+                    <MenuTrigger
+                      render={
+                        <Button
+                          size="icon-xs"
+                          variant="ghost-muted"
+                          aria-label={gt`Thread filters`}
+                        />
+                      }
+                    >
+                      <ListFilterIcon />
+                    </MenuTrigger>
+                    <MenuPopup align="end">
+                      <MenuCheckboxItem
+                        checked={includeRemoteChats}
+                        onCheckedChange={(checked) =>
+                          updateClientSettings({
+                            workspaceInterface: {
+                              ...workspaceInterface,
+                              includeRemoteChats: checked,
+                            },
+                          })
+                        }
+                        closeOnClick={false}
+                      >
+                        <T>Other computers</T>
+                      </MenuCheckboxItem>
+                      <MenuCheckboxItem
+                        checked={includeSettledChats}
+                        onCheckedChange={(checked) =>
+                          updateClientSettings({
+                            workspaceInterface: {
+                              ...workspaceInterface,
+                              includeSettledChats: checked,
+                            },
+                          })
+                        }
+                        closeOnClick={false}
+                      >
+                        <T>Settled</T>
+                      </MenuCheckboxItem>
+                      <MenuCheckboxItem
+                        checked={includeSnoozedChats}
+                        onCheckedChange={(checked) =>
+                          updateClientSettings({
+                            workspaceInterface: {
+                              ...workspaceInterface,
+                              includeSnoozedChats: checked,
+                            },
+                          })
+                        }
+                        closeOnClick={false}
+                      >
+                        <T>Snoozed</T>
+                      </MenuCheckboxItem>
+                    </MenuPopup>
+                  </Menu>
+                ) : null
+              }
               onNewThread={handleNewThreadClick}
               newThreadDisabled={projects.length === 0}
               newThreadShortcutLabel={newThreadShortcutLabel}
@@ -3621,55 +3684,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
-            {compactChatList ? (
-              <div className="flex flex-wrap gap-x-2 px-2 pb-1 text-xs text-muted-foreground">
-                <label className="flex cursor-pointer items-center gap-1">
-                  <input
-                    type="checkbox"
-                    checked={includeRemoteChats}
-                    onChange={(event) =>
-                      updateClientSettings({
-                        workspaceInterface: {
-                          ...workspaceInterface,
-                          includeRemoteChats: event.target.checked,
-                        },
-                      })
-                    }
-                  />
-                  <T>Other computers</T>
-                </label>
-                <label className="flex cursor-pointer items-center gap-1">
-                  <input
-                    type="checkbox"
-                    checked={includeSettledChats}
-                    onChange={(event) =>
-                      updateClientSettings({
-                        workspaceInterface: {
-                          ...workspaceInterface,
-                          includeSettledChats: event.target.checked,
-                        },
-                      })
-                    }
-                  />
-                  <T>Settled</T>
-                </label>
-                <label className="flex cursor-pointer items-center gap-1">
-                  <input
-                    type="checkbox"
-                    checked={includeSnoozedChats}
-                    onChange={(event) =>
-                      updateClientSettings({
-                        workspaceInterface: {
-                          ...workspaceInterface,
-                          includeSnoozedChats: event.target.checked,
-                        },
-                      })
-                    }
-                  />
-                  <T>Snoozed</T>
-                </label>
-              </div>
-            ) : null}
           </SidebarGroup>
         }
       >

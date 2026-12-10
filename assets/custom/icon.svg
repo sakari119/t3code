@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <rect width="1024" height="1024" rx="220" fill="#27234d"/>
-  <path d="M710 310H480c-130 0-210 78-210 202s80 202 210 202h230V604H490c-68 0-105-33-105-92s37-92 105-92h220Z" fill="#eeeaff"/>
-  <path d="M200 370v280M824 370v280" stroke="#a7f3d0" stroke-width="32" stroke-linecap="round"/>
+  <path d="M1097 1232H685V0H447V1232H36V1434H1097Z" transform="translate(176 685) scale(0.268555 -0.268555)" fill="#eeeaff"/>
+  <path d="M123 53V271Q263 160 439 160Q582 160 667.5 225.0Q753 290 753 401Q753 645 380 645H269V831H375Q706 831 706 1061Q706 1273 448 1273Q304 1273 177 1170V1376Q323 1458 522 1458Q713 1458 828.0 1362.0Q943 1266 943 1116Q943 833 655 752V748Q810 733 900.0 639.5Q990 546 990 406Q990 213 845.0 94.5Q700 -24 463 -24Q250 -24 123 53Z" transform="translate(479.467 685) scale(0.268555 -0.268555)" fill="#eeeaff"/>
+  <path d="M818 1081 544 1034 736 805 594 707 446 967 298 707 155 805 348 1034 73 1081 130 1241 387 1138 355 1434H537L505 1138L762 1241Z" transform="translate(622 506) scale(0.170898 -0.170898)" fill="#a7f3d0" stroke="black" stroke-width="36" vector-effect="non-scaling-stroke" paint-order="stroke fill" stroke-linejoin="round"/>
 </svg>

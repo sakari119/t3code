@@ -24800,5 +24800,9 @@
   "15e589f086a19704": "T3 Custom home",
   "cd0b01ee17fa5ea1": "T3 Custom Android APK",
   "f371816be3510742": "Use T3 Custom on Android",
-  "92305c2f4189766a": "Scan with your phone to download the Android APK."
+  "92305c2f4189766a": "Scan with your phone to download the Android APK.",
+  "e8659d4f4be1279a": "Thread filters",
+  "78408ebbe83d2499": "Show fewer chats",
+  "2e26d8b35c0a32f6": ["Show ", ["count"], " more chats"],
+  "bdbfc8a8c7720f76": [["rate"], "% per hour"]
 }

@@ -1,3 +1,4 @@
+import { ChartNoAxesColumnIcon } from "lucide-react";
 import { DISTRIBUTION } from "@t3tools/shared/distribution";
 import { ArrowLeftIcon, ArrowRightIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -310,11 +311,18 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
                     <ProviderQuotaRings environmentId={primaryEnvironmentId} mode="windows" />
                   )}
                 </div>
-                <button
-                  type="button"
-                  className="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
-                  onClick={handleUsageClick}
-                >{gt`Usage`}</button>
+                <SharedTooltipTrigger
+                  label={gt`Usage`}
+                  render={
+                    <SidebarMenuButton
+                      aria-label={gt`Usage`}
+                      onClick={handleUsageClick}
+                      size="icon"
+                    >
+                      <ChartNoAxesColumnIcon />
+                    </SidebarMenuButton>
+                  }
+                />
               </div>
             </SidebarMenuItem>
           ) : null}

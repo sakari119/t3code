@@ -1,19 +1,23 @@
+import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import { remainingPercent, type LimitPool } from "@t3tools/shared/usageLimits";
 import { quotaPoolTotals } from "@t3tools/shared/usageLimitHistory";
-import { useGT, useLocale } from "gt-react";
+import { useGT, useLocale, useMessages } from "gt-react";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 export function ProviderQuotaRing({
   pool,
+  now,
   mode = "plans",
 }: {
   readonly pool: LimitPool;
+  readonly now: number;
   readonly mode?: "plans" | "windows";
 }) {
   const gt = useGT();
+  const m = useMessages();
   const locale = useLocale();
   const remainingShare = (window: LimitPool["windows"][number]) => {
     const totals = quotaPoolTotals(window);
@@ -45,6 +49,9 @@ export function ProviderQuotaRing({
           {window.members.map((member, index) => (
             <p key={member.account.key} className="text-xs text-muted-foreground">
               {gt`Plan ${{ index: index + 1 }}: ${{ plan: member.account.plan ?? member.account.displayName ?? name }} · ${{ remaining: format(remainingPercent(member.window)) }} remaining`}
+              {formatResetsIn(member.window, now, m)
+                ? ` · ${formatResetsIn(member.window, now, m)}`
+                : null}
             </p>
           ))}
           {window.columns.some((column) => column.window === null) ? (
@@ -56,7 +63,7 @@ export function ProviderQuotaRing({
         <Link
           to="/usage"
           aria-label={label}
-          className="relative flex size-9 shrink-0 items-center justify-center rounded-full outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="relative flex size-6 shrink-0 items-center justify-center rounded-full outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           data-provider-quota-ring
         >
           <svg viewBox="0 0 40 40" className="absolute inset-0 size-full -rotate-90" aria-hidden>
@@ -149,7 +156,7 @@ export function ProviderQuotaRing({
           <ProviderInstanceIcon
             driverKind={pool.driver}
             displayName={name}
-            iconClassName="size-3.5"
+            iconClassName="size-3"
           />
         </Link>
       }

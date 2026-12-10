@@ -44,7 +44,12 @@ function EnvironmentQuotaRings({
   return (
     <div className="flex shrink-0 items-center gap-1" data-provider-quota-rings>
       {pools.map((pool) => (
-        <ProviderQuotaRing key={pool.driver} pool={pool} mode={mode} />
+        <ProviderQuotaRing
+          key={pool.driver}
+          pool={pool}
+          mode={mode}
+          now={Date.parse(`${minute}:00Z`)}
+        />
       ))}
     </div>
   );

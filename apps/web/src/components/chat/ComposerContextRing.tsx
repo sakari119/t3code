@@ -17,7 +17,7 @@ export function ComposerContextRing({ usage }: { usage: ContextWindowSnapshot | 
     <SharedTooltipTrigger
       render={
         <span
-          className="relative flex size-8 shrink-0 items-center justify-center text-3xs tabular-nums"
+          className="relative flex size-5 shrink-0 items-center justify-center"
           role="img"
           aria-label={label}
         />
@@ -25,7 +25,7 @@ export function ComposerContextRing({ usage }: { usage: ContextWindowSnapshot | 
       label={label}
     >
       <svg
-        className="absolute inset-0 size-8 -rotate-90"
+        className="absolute inset-0 size-5 -rotate-90"
         viewBox="0 0 32 32"
         fill="none"
         aria-hidden="true"
@@ -41,7 +41,6 @@ export function ComposerContextRing({ usage }: { usage: ContextWindowSnapshot | 
           strokeDasharray={`${percent ?? 0} 100`}
         />
       </svg>
-      {percent === null ? "?" : `${percent}%`}
     </SharedTooltipTrigger>
   );
 }

@@ -5,6 +5,7 @@ import {
   quotaGraphRange,
   quotaHistoryLines,
   quotaPoolHistory,
+  smoothQuotaReading,
   quotaPoolTotals,
 } from "@t3tools/shared/usageLimitHistory";
 import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
@@ -42,9 +43,9 @@ export function UsageQuotaHistory({
 }) {
   const gt = useGT();
   const [width, setWidth] = useState(0);
-  const [hours, setHours] = useState<1 | 3 | 6>(6);
+  const [hours, setHours] = useState<1 | 3 | 6 | 12 | 24>(6);
   const [multiplier, setMultiplier] = useState(1);
-  const [showPace, setShowPace] = useState(false);
+  const [showPace, setShowPace] = useState(true);
   const environmentIds = [
     ...new Set(
       pool.members.flatMap((member) =>
@@ -73,6 +74,12 @@ export function UsageQuotaHistory({
   const combined = quotaPoolHistory(individualLines, from, to);
   const lines = pool.members.slice(0, 1).map((member) => ({
     ...combined,
+    segments: combined.segments.map((segment) =>
+      segment.kind === "reading"
+        ? { ...segment, points: smoothQuotaReading(segment.points) }
+        : segment,
+    ),
+
     member: { ...member, window: { ...member.window, usedPercent: used } },
   }));
   const clipId = `quota-plot-${useId().replace(/:/g, "")}`;
@@ -108,7 +115,7 @@ export function UsageQuotaHistory({
         <SegmentedControl
           selected={hours}
           onSelect={setHours}
-          options={([1, 3, 6] as const).map((value) => ({ value, label: `${value}h` }))}
+          options={([1, 3, 6, 12, 24] as const).map((value) => ({ value, label: `${value}h` }))}
         />
       </View>
       <Text className="text-xs text-foreground-muted">{gt`Future usage`}</Text>

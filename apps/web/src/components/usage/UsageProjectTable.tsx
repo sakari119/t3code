@@ -1,3 +1,4 @@
+import { Button } from "../ui/button";
 import { useState } from "react";
 import { ChevronRightIcon, MessageSquareIcon } from "lucide-react";
 import { T, useGT, useLocale } from "gt-react";
@@ -19,6 +20,7 @@ export function UsageProjectTable({
   const locale = useLocale();
   const knownProjects = useProjects();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const [showAll, setShowAll] = useState<ReadonlySet<string>>(new Set());
   const value = (totals: AttributedUsageTotals) =>
     metric === "tokens" ? totals.tokens : totals.costUsd;
   const projects = [...view.projects].sort((a, b) => value(b.totals) - value(a.totals));
@@ -86,6 +88,8 @@ export function UsageProjectTable({
           });
         }
         const open = expanded.has(project.key);
+        const allChats = showAll.has(project.key);
+        const projectTotal = value(project.totals);
         return (
           <tbody key={project.key} className="text-muted-foreground">
             <tr className="border-b border-border/50 hover:bg-muted/50">
@@ -130,6 +134,7 @@ export function UsageProjectTable({
             {open
               ? [...chats]
                   .sort(([, a], [, b]) => value(b.totals) - value(a.totals))
+                  .slice(0, allChats ? chats.size : 10)
                   .map(([id, chat]) => (
                     <tr key={id} className="border-b border-border/30 bg-muted/20">
                       <td />
@@ -138,11 +143,43 @@ export function UsageProjectTable({
                           <MessageSquareIcon className="size-3 shrink-0" />
                           <span>{chat.title}</span>
                         </span>
+                        {projectTotal > 0 && value(chat.totals) > 0 ? (
+                          <div aria-hidden className="mt-1.5 h-0.5 max-w-48">
+                            <div
+                              className="h-full rounded-full bg-foreground/60"
+                              style={{ width: `${(value(chat.totals) / projectTotal) * 100}%` }}
+                            />
+                          </div>
+                        ) : null}
                       </td>
                       {cells(chat.totals, value(view.total))}
                     </tr>
                   ))
               : null}
+            {open && chats.size > 10 ? (
+              <tr>
+                <td />
+                <td colSpan={4} className="py-2 pl-5">
+                  <Button
+                    variant="ghost-muted"
+                    size="xs"
+                    aria-expanded={allChats}
+                    onClick={() =>
+                      setShowAll((previous) => {
+                        const next = new Set(previous);
+                        if (next.has(project.key)) next.delete(project.key);
+                        else next.add(project.key);
+                        return next;
+                      })
+                    }
+                  >
+                    {allChats
+                      ? gt`Show fewer chats`
+                      : gt`Show ${{ count: chats.size - 10 }} more chats`}
+                  </Button>
+                </td>
+              </tr>
+            ) : null}
             {open && projectId ? (
               <tr>
                 <td colSpan={5} className="pt-3">

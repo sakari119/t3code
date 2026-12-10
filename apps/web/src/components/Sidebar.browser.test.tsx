@@ -1130,6 +1130,7 @@ it("defaults to compact local rows and keeps work in place when its status chang
   ]);
   await screen.rerender(view());
   expect(rowOrder()).toEqual(order);
-  await screen.getByRole("checkbox", { name: "Other computers", exact: true }).click();
+  await screen.getByRole("button", { name: "Thread filters" }).click();
+  await screen.getByRole("menuitemcheckbox", { name: "Other computers", exact: true }).click();
   await expect.element(screen.getByText(away.title, { exact: true })).toBeVisible();
 });

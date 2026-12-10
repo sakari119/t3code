@@ -582,7 +582,11 @@ export function forecastQuota(
   points: ReadonlyArray<LimitHistoryPoint>,
   nowMs: number,
   current: QuotaReading & { readonly windowDurationMins?: number },
-  options: { readonly hours: 1 | 3 | 6; readonly multiplier: number; readonly horizonMs: number },
+  options: {
+    readonly hours: 1 | 3 | 6 | 12 | 24;
+    readonly multiplier: number;
+    readonly horizonMs: number;
+  },
 ) {
   const drainPerHour = quotaDrainPerHour(points, nowMs, options.hours);
   const pacePerHour = quotaWindowPacePerHour(current, current.windowDurationMins, nowMs);
@@ -629,7 +633,7 @@ export function quotaHistoryLines(
   }[],
   now: number,
   options: {
-    readonly hours: 1 | 3 | 6;
+    readonly hours: 1 | 3 | 6 | 12 | 24;
     readonly multiplier: number;
     readonly horizonMs: number;
     readonly fromMs: number;
@@ -754,4 +758,35 @@ export function projectLimit(
     points: projected,
     method: profile ? "profile" : "recent",
   };
+}
+
+export function smoothQuotaReading(points: readonly ProjectionPoint[]): readonly ProjectionPoint[] {
+  const halfHour = 30 * 60 * 1000;
+  const smoothed: ProjectionPoint[] = [];
+  let cursor = 0;
+  for (const [index, point] of points.entries()) {
+    const previous = points[index - 1];
+    const next = points[index + 1];
+    if (!previous || !next || previous.atMs === point.atMs || next.atMs === point.atMs) {
+      smoothed.push(point);
+      continue;
+    }
+    while (cursor < index && points[cursor]!.atMs < point.atMs - halfHour) cursor++;
+    let sum = point.usedPercent;
+    let count = 1;
+    for (let i = index - 1; i >= cursor; i--) {
+      const sample = points[i]!;
+      if (sample.atMs === points[i + 1]?.atMs) break;
+      sum += sample.usedPercent;
+      count++;
+    }
+    for (let i = index + 1; i < points.length; i++) {
+      const sample = points[i]!;
+      if (sample.atMs - point.atMs > halfHour || sample.atMs === points[i - 1]?.atMs) break;
+      sum += sample.usedPercent;
+      count++;
+    }
+    smoothed.push({ ...point, usedPercent: sum / count });
+  }
+  return smoothed;
 }

@@ -76,7 +76,7 @@ export const PanelLayoutControls = memo(function PanelLayoutControls({
         aria-hidden="true"
       >
         <rect x="3" y="3" width="18" height="18" rx="2" />
-        <rect x="6" y="6" width="6" height="5" rx="1" />
+        <rect x="12" y="6" width="6" height="5" rx="1" />
       </svg>
     </Toggle>
   );

@@ -1,5 +1,4 @@
 import { copySnapshot } from "./copySnapshot";
-import { ComposerContextRing } from "./ComposerContextRing";
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
@@ -76,7 +75,6 @@ import {
 import { splitTransferredFiles } from "./workspaceFileDrop";
 import { createModelSelection, normalizeModelSlug } from "@t3tools/shared/model";
 import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
-import { ProviderQuotaRings } from "../usage/ProviderQuotaRings";
 import {
   memo,
   use,
@@ -2910,6 +2908,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerControls = (
     <RuntimeModeLimitsTargetContext value={runtimeModeLimitsFor}>
       <ComposerControlsBar
+        contextWindow={props.contextWindow ?? null}
         environmentId={environmentId}
         workspaceCwd={gitCwd}
         routeKind={typeof composerDraftTarget === "string" ? "draft" : routeKind}
@@ -4643,12 +4642,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   >
                     {composerControls}
                   </div>
-                  {!dictationTakesFooter ? (
-                    <ComposerContextRing usage={props.contextWindow ?? null} />
-                  ) : null}
-                  {!dictationTakesFooter ? (
-                    <ProviderQuotaRings environmentId={environmentId} />
-                  ) : null}
                   <ComposerFooterPrimaryActions
                     // Stop state belongs to one thread; the composer stays mounted across threads.
                     key={`${environmentId}:${activeThreadId ?? "new"}`}
