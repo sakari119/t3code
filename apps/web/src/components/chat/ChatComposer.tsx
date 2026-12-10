@@ -74,6 +74,7 @@ import {
 import { splitTransferredFiles } from "./workspaceFileDrop";
 import { createModelSelection, normalizeModelSlug } from "@t3tools/shared/model";
 import { USAGE_LIMITS_COMMAND } from "@t3tools/shared/usageLimits";
+import { ProviderQuotaRings } from "../usage/ProviderQuotaRings";
 import {
   memo,
   use,
@@ -4634,6 +4635,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                   >
                     {composerControls}
                   </div>
+                  {!dictationTakesFooter ? (
+                    <ProviderQuotaRings environmentId={environmentId} />
+                  ) : null}
                   <ComposerFooterPrimaryActions
                     // Stop state belongs to one thread; the composer stays mounted across threads.
                     key={`${environmentId}:${activeThreadId ?? "new"}`}

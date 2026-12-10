@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from "react";
 import { T, useGT, useLocale, useMessages } from "gt-react";
+import { useUsageInterfaceOption } from "./usageInterface";
 import type {
   UsageDetails,
   UsageDetailsAmount,
@@ -261,6 +262,10 @@ function UsageMetricSection({
   const gt = useGT();
   const locale = useLocale();
   const amount = details.total;
+  const showProviders = useUsageInterfaceOption("providerBreakdown");
+  const showAgents = useUsageInterfaceOption("agentBreakdown");
+  const showReasoning = useUsageInterfaceOption("reasoningBreakdown");
+  const showModels = useUsageInterfaceOption("modelBreakdown");
   const m = useMessages();
   const total = valueOf(amount, metric);
   const labels: Record<UsagePartKey, string> = {
@@ -299,19 +304,22 @@ function UsageMetricSection({
       </div>
       <UsageTypeLegend amount={amount} metric={metric} />
       <UsageBarRow label={gt`Total`} parts={typeParts(amount)} metric={metric} scaleTotal={total} />
-      {details.providers.map((row) => (
-        <UsageBarRow
-          key={row.key}
-          label={row.provider ? PROVIDER_PRESENTATION[row.provider].label : row.label}
-          parts={typeParts(
-            row.totals,
-            row.provider ? PROVIDER_PRESENTATION[row.provider].color : undefined,
-          )}
-          metric={metric}
-          scaleTotal={total}
-        />
-      ))}
-      {details.agentTiers.some((tier) => tier.depth !== 0 && tier.totals.records > 0) ? (
+      {showProviders
+        ? details.providers.map((row) => (
+            <UsageBarRow
+              key={row.key}
+              label={row.provider ? PROVIDER_PRESENTATION[row.provider].label : row.label}
+              parts={typeParts(
+                row.totals,
+                row.provider ? PROVIDER_PRESENTATION[row.provider].color : undefined,
+              )}
+              metric={metric}
+              scaleTotal={total}
+            />
+          ))
+        : null}
+      {showAgents &&
+      details.agentTiers.some((tier) => tier.depth !== 0 && tier.totals.records > 0) ? (
         <UsageGroupRow
           label={gt`Agents`}
           rows={roles}
@@ -320,7 +328,7 @@ function UsageMetricSection({
           colors={details.agentTiers.map((tier) => usageGrayShade(tier.depth))}
         />
       ) : null}
-      {details.reasoningEfforts.length > 1 ? (
+      {showReasoning && details.reasoningEfforts.length > 1 ? (
         <UsageGroupRow
           label={gt`Reasoning`}
           rows={details.reasoningEfforts}
@@ -328,7 +336,7 @@ function UsageMetricSection({
           scaleTotal={total}
         />
       ) : null}
-      {details.models.length > 1 ? (
+      {showModels && details.models.length > 1 ? (
         <UsageGroupRow
           label={gt`Models`}
           rows={details.models}
@@ -350,11 +358,13 @@ export function UsageDetailsBars({
 }) {
   const gt = useGT();
   const locale = useLocale();
+  const showCost = useUsageInterfaceOption("costBreakdown");
+  const showTokens = useUsageInterfaceOption("tokenBreakdown");
   return (
     <div className="min-w-0" data-usage-details>
-      <UsageMetricSection details={details} metric="cost" />
-      <div className="my-3 border-t border-border" />
-      <UsageMetricSection details={details} metric="tokens" />
+      {showCost ? <UsageMetricSection details={details} metric="cost" /> : null}
+      {showCost && showTokens ? <div className="my-3 border-t border-border" /> : null}
+      {showTokens ? <UsageMetricSection details={details} metric="tokens" /> : null}
       {details.total.tokenTypes.reasoningTokens > 0 && !compact ? (
         <p className="mt-2 text-3xs text-muted-foreground">{gt`${{ tokens: formatTokens(details.total.tokenTypes.reasoningTokens, locale) }} reasoning tokens included in output`}</p>
       ) : null}

@@ -1,4 +1,5 @@
 import { HOSTED_APP_CHANNEL } from "~/branding";
+import { USAGE_INTERFACE_OPTIONS } from "../usage/usageInterfaceOptions";
 import { isElectron } from "~/env";
 import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
 import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@t3tools/contracts";
@@ -272,6 +273,18 @@ const SOURCE_CONTROL_HOST_TERMS = sourceControlClients.definitions
   .join(" ");
 
 const SETTINGS_SEARCH_ITEMS = [
+  ...USAGE_INTERFACE_OPTIONS.map((option) => ({
+    id: `usage-interface-${option.id}` as const,
+    title: option.label,
+    to: "/settings/appearance" as const,
+    searchTerms: [msg("usage quota interface show hide toggle")],
+  })),
+  {
+    id: "usage-interface-thread-details",
+    title: msg("Chat token and cost breakdown"),
+    to: "/settings/appearance",
+    searchTerms: [msg("usage thread details show hide toggle")],
+  },
   {
     id: "storage-worktree-keep-when",
     targetId: "storage-worktrees",

@@ -14,6 +14,7 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { serverEnvironment } from "../../state/server";
 import { useUsageDetails, useUsageDetailsView } from "../../state/usageDetails";
 import { PROVIDER_ORDER, PROVIDER_PRESENTATION } from "./usageProviders";
+import { useUsageInterfaceOption } from "./usageInterface";
 
 function ResetWindowSummary({
   window,
@@ -95,6 +96,13 @@ function ResetEnvironmentSummary({
 
 /** Mounted only while the shared hover card is open. */
 export function UsageTooltipSummary({ selection }: { readonly selection: UsageDetailsSelection }) {
+  const enabled = useUsageInterfaceOption(
+    selection.kind === "project" ? "projectTooltips" : "chatTooltips",
+  );
+  return enabled ? <UsageTooltipContent selection={selection} /> : null;
+}
+
+function UsageTooltipContent({ selection }: { readonly selection: UsageDetailsSelection }) {
   const gt = useGT();
   const locale = useLocale();
   const state = useUsageDetails(selection);

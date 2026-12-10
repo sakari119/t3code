@@ -41,6 +41,7 @@ import { Alert, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { PaceIcon, ResetCreditDialog, barColor, usePaceMark, useResetCredit } from "./UsageLimits";
 import { UsageQuotaHistory } from "./UsageQuotaHistory";
+import { useUsageInterfaceOption } from "./usageInterface";
 import {
   collectExternalUsageLinks,
   collectLimitNotices,
@@ -613,6 +614,7 @@ function PoolWindowCard({
   readonly description?: string | undefined;
 }) {
   const totals = quotaPoolTotals(pool);
+  const showForecasts = useUsageInterfaceOption("quotaForecasts");
   const gt = useGT();
   const m = useMessages();
   const nextRefill = pool.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
@@ -648,7 +650,7 @@ function PoolWindowCard({
         ) : null}
       </div>
       <PoolBar pool={pool} color={color} now={now} />
-      <UsageQuotaHistory pool={pool} color={color} now={now} />
+      {showForecasts ? <UsageQuotaHistory pool={pool} color={color} now={now} /> : null}
       {description ? (
         <p className="text-xs text-muted-foreground md:col-span-2">{description}</p>
       ) : null}

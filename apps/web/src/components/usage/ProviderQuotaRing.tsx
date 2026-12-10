@@ -1,0 +1,112 @@
+import { Link } from "@tanstack/react-router";
+import { remainingPercent, type LimitPool } from "@t3tools/shared/usageLimits";
+import { quotaPoolTotals } from "@t3tools/shared/usageLimitHistory";
+import { useGT, useLocale } from "gt-react";
+import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
+import { providerClients } from "../settings/providerDriverMeta";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+
+export function ProviderQuotaRing({ pool }: { readonly pool: LimitPool }) {
+  const gt = useGT();
+  const locale = useLocale();
+  const remainingShare = (window: LimitPool["windows"][number]) => {
+    const totals = quotaPoolTotals(window);
+    return totals.capacity > 0 ? totals.remaining / totals.capacity : 0;
+  };
+  const window = [...pool.windows].sort((a, b) => remainingShare(a) - remainingShare(b))[0];
+  if (!window || window.members.length === 0) return null;
+  const name = providerClients.get(pool.driver)?.label ?? String(pool.driver);
+  const format = (value: number) =>
+    new Intl.NumberFormat(locale, { maximumFractionDigits: 0, style: "percent" }).format(
+      value / 100,
+    );
+  const remaining = Math.max(0, Math.min(100, remainingShare(window) * 100));
+  const label = gt`${{ provider: name }}: ${{ remaining: format(remaining) }} remaining · ${{ window: window.label }}`;
+  const sector = 100 / window.members.length;
+  return (
+    <SharedTooltipTrigger
+      side="top"
+      label={
+        <div className="space-y-1">
+          <p>{label}</p>
+          {window.members.map((member, index) => (
+            <p key={member.account.key} className="text-xs text-muted-foreground">
+              {gt`Plan ${{ index: index + 1 }}: ${{ plan: member.account.plan ?? member.account.displayName ?? name }} · ${{ remaining: format(remainingPercent(member.window)) }} remaining`}
+            </p>
+          ))}
+          {window.columns.some((column) => column.window === null) ? (
+            <p className="text-xs text-warning">{gt`Some plan limits are unavailable.`}</p>
+          ) : null}
+        </div>
+      }
+      render={
+        <Link
+          to="/usage"
+          aria-label={label}
+          className="relative flex size-9 shrink-0 items-center justify-center rounded-full outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          data-provider-quota-ring
+        >
+          <svg viewBox="0 0 40 40" className="absolute inset-0 size-full -rotate-90" aria-hidden>
+            <circle
+              cx="20"
+              cy="20"
+              r="18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              className="text-muted-foreground/20"
+            />
+            <circle
+              cx="20"
+              cy="20"
+              r="18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              pathLength="100"
+              strokeDasharray={`${remaining} ${100 - remaining}`}
+              className="text-foreground/80"
+            />
+            {window.members.map((member, index) => {
+              const width = Math.max(0, sector - Math.min(2, sector * 0.15));
+              const fill = (width * remainingPercent(member.window)) / 100;
+              return (
+                <g key={member.account.key}>
+                  <circle
+                    cx="20"
+                    cy="20"
+                    r="14"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    pathLength="100"
+                    strokeDasharray={`${width} ${100 - width}`}
+                    strokeDashoffset={-sector * index}
+                    className="text-muted-foreground/20"
+                  />
+                  <circle
+                    cx="20"
+                    cy="20"
+                    r="14"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    pathLength="100"
+                    strokeDasharray={`${fill} ${100 - fill}`}
+                    strokeDashoffset={-sector * index}
+                    className="text-foreground/60"
+                  />
+                </g>
+              );
+            })}
+          </svg>
+          <ProviderInstanceIcon
+            driverKind={pool.driver}
+            displayName={name}
+            iconClassName="size-3.5"
+          />
+        </Link>
+      }
+    />
+  );
+}

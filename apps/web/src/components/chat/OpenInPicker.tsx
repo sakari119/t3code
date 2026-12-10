@@ -22,7 +22,8 @@ import {
   useRemoteOpenState,
 } from "../../remoteOpen";
 import { useEnvironment } from "../../state/environments";
-import { ChevronDownIcon, SquareArrowOutUpRightIcon } from "lucide-react";
+import { ChevronDownIcon, FolderOpenIcon, SquareArrowOutUpRightIcon } from "lucide-react";
+import { Button } from "../ui/button";
 
 import { Group, GroupSeparator } from "../ui/group";
 import {
@@ -89,7 +90,7 @@ export const OpenInPicker = memo(function OpenInPicker({
   availableEditors: ReadonlyArray<EditorId>;
   openInCwd: string | null;
   openInCwdIsFile?: boolean;
-  presentation?: "toolbar" | "menu";
+  presentation?: "toolbar" | "menu" | "file-manager";
   compact?: boolean;
   enableShortcut?: boolean;
   displayMode?: "toolbar" | "panel";
@@ -133,7 +134,7 @@ export const OpenInPicker = memo(function OpenInPicker({
       const opened = await openRemoteEditorUrl(url);
       if (!opened) return false;
       markRemoteHintSeen();
-      setPreferredEditor(editor);
+      if (presentation !== "file-manager") setPreferredEditor(editor);
       return true;
     }
     if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
@@ -145,7 +146,7 @@ export const OpenInPicker = memo(function OpenInPicker({
         ...(fileManagerAction === "reveal" && editor === "file-manager" ? { reveal: true } : {}),
       },
     });
-    setPreferredEditor(editor);
+    if (presentation !== "file-manager") setPreferredEditor(editor);
     return (await result)._tag === "Success";
   };
 
@@ -156,6 +157,33 @@ export const OpenInPicker = memo(function OpenInPicker({
 
   const backgroundThread = use(BackgroundThreadContext);
   const options = resolveOpenInOptions(navigator.platform, effectiveEditors, messages);
+  if (presentation === "file-manager") {
+    const label = gt`Open in file explorer`;
+    return (
+      <SharedTooltipTrigger
+        label={label}
+        side="bottom"
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={label}
+            disabled={
+              !openInCwd ||
+              !canOpenEditor ||
+              !effectiveEditors.includes("file-manager") ||
+              isEditorUnavailable("file-manager")
+            }
+            onClick={() => {
+              void openInEditor("file-manager");
+            }}
+          >
+            <FolderOpenIcon className="size-4" />
+          </Button>
+        }
+      />
+    );
+  }
   const primaryOption = options.find(({ value }) => value === preferredEditor) ?? null;
   const primaryLabel = isPanel
     ? primaryOption

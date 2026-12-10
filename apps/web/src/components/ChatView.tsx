@@ -262,6 +262,8 @@ import {
   useEnvironmentSettings,
 } from "../hooks/useSettings";
 import { useNowMinute } from "../hooks/useNowMinute";
+import { useUsageInterfaceOption } from "./usage/usageInterface";
+import { OpenInPicker } from "./chat/OpenInPicker";
 import { usePanelAnimationSettings, usePanelPresence } from "../panelAnimations";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useWorktreeRepositoryChoices } from "../hooks/useWorktreeRepositoryChoices";
@@ -741,6 +743,7 @@ export default function ChatView(props: ChatViewProps) {
     return ids;
   })();
   const settings = useEnvironmentSettings(environmentId);
+  const showFileExplorerButton = useUsageInterfaceOption("explorerButton");
   const clientSettingsHydrated = useClientSettingsHydrated();
   const timestampFormat = settings.timestampFormat;
   const navigate = useNavigate();
@@ -3785,6 +3788,16 @@ export default function ChatView(props: ChatViewProps) {
     />
   ) : null;
   const panelToggleControlProps = {
+    fileExplorerControl: showFileExplorerButton ? (
+      <OpenInPicker
+        environmentId={environmentId}
+        keybindings={keybindings}
+        availableEditors={availableEditors}
+        openInCwd={gitCwd}
+        presentation="file-manager"
+        enableShortcut={false}
+      />
+    ) : null,
     terminalAvailable: activeProject !== null,
     terminalOpen: terminalUiState.terminalOpen,
     terminalShortcutLabel: shortcutLabelForCommand(keybindings, "terminal.toggle"),

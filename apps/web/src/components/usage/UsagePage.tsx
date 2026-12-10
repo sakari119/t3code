@@ -87,6 +87,7 @@ import { WorkspacePageContainer } from "../WorkspacePageContainer";
 import { UsageAccessQuestion, type UsageAccessPrompt } from "./UsageAccessDialog";
 import { UsageLimitsSection } from "./UsageLimits";
 import { UsageAttributionTree } from "./UsageAttributionTree";
+import { useUsageInterfaceOption } from "./usageInterface";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
 import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
@@ -655,6 +656,8 @@ function UsageOverview({
   const locale = useLocale();
   const m = useMessages();
   const [breakdown, setBreakdown] = useState<"project" | "model" | "time">("project");
+  const showProjectDistribution = useUsageInterfaceOption("projectDistribution");
+  const shownBreakdown = breakdown === "project" && !showProjectDistribution ? "model" : breakdown;
   const shownHourly = shownWindow.resolution === "hour";
   const loading = usageLoading(showingKept, selectedEnvironments, refreshingUsage, hiddenProviders);
   // Copy the primitive; JSX reads of loading.partial would merge all derivations into one compiler cache
@@ -942,7 +945,7 @@ function UsageOverview({
           <ToggleGroup
             aria-label={gt`Usage breakdown`}
             variant="segmented"
-            value={[breakdown]}
+            value={[shownBreakdown]}
             onValueChange={(next) => {
               const value = next[0];
               if (value === "project" || value === "model" || value === "time") setBreakdown(value);
@@ -954,22 +957,24 @@ function UsageOverview({
                 { value: "model", label: gt`Model` },
                 { value: "time", label: shownHourly ? gt`Hour` : gt`Day` },
               ] as const
-            ).map((option) => (
-              <Toggle key={option.value} value={option.value}>
-                {option.label}
-              </Toggle>
-            ))}
+            )
+              .filter((option) => option.value !== "project" || showProjectDistribution)
+              .map((option) => (
+                <Toggle key={option.value} value={option.value}>
+                  {option.label}
+                </Toggle>
+              ))}
           </ToggleGroup>
         </div>
 
-        {breakdown === "project" ? (
+        {shownBreakdown === "project" ? (
           <UsageAttributionTree
             input={shownWindow}
             environments={selectedEnvironments}
             metric={metric}
             hiddenProviders={hiddenProviders}
           />
-        ) : breakdown === "model" ? (
+        ) : shownBreakdown === "model" ? (
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-border text-right text-xs text-muted-foreground">
