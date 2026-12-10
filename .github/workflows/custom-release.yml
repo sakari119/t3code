@@ -1,0 +1,178 @@
+name: T3 Custom release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "New version, for example 0.1.15-custom.202612101600"
+        required: true
+        type: string
+      desktop:
+        description: "Build Windows installer (disable only when C10 supplies the same commit/version)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+concurrency:
+  group: t3-custom-release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+  T3CODE_TELEMETRY_CHANNEL: dev
+
+jobs:
+  validate:
+    if: github.repository == 'sakari119/t3code' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      code: ${{ steps.version.outputs.code }}
+    steps:
+      - id: version
+        shell: bash
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-custom\.[0-9]{12}$ ]] || exit 1
+          echo "code=$(date -u +%s | awk '{print int($1/60)}')" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: validate
+    if: inputs.desktop
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: ./.github/actions/setup-ci-deps
+      - name: Build independent Windows installer
+        shell: pwsh
+        env:
+          T3CODE_DESKTOP_UPDATE_REPOSITORY: sakari119/t3code
+          T3CODE_DESKTOP_REUSE_RESOURCE_MONITOR: "false"
+        run: |
+          $env:TEMP = Join-Path $env:RUNNER_TEMP 't3-custom-stage'
+          $env:TMP = $env:TEMP
+          $env:TMPDIR = $env:TEMP
+          New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
+          node scripts/build-desktop-artifact.ts --platform win --target nsis --arch x64 --build-version $env:VERSION --output-dir Agent_Test_Output/release/windows --keep-stage --verbose
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-windows-desktop-artifact.ts --app-dir Agent_Test_Output/release/windows/win-unpacked --arch x64 --build-version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build Windows server archive
+        shell: pwsh
+        run: |
+          node scripts/update-release-package-versions.ts $env:VERSION
+          node apps/server/scripts/cli.ts build-exe --verbose
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $monitor = Join-Path $env:RUNNER_TEMP 'monitor/win32-x64'
+          New-Item -ItemType Directory -Path $monitor -Force | Out-Null
+          Copy-Item native/resource-monitor/target/x86_64-pc-windows-msvc/release/t3-resource-monitor.exe $monitor
+          node scripts/build-cli-archive.ts --platform win --arch x64 --version $env:VERSION --resource-monitor-dir (Split-Path $monitor) --output-dir Agent_Test_Output/release/windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/smoke-cli-archive.ts --archive Agent_Test_Output/release/windows/t3-$env:VERSION-win32-x64.zip --expect-version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: custom-windows
+          path: |
+            Agent_Test_Output/release/windows/*.exe
+            Agent_Test_Output/release/windows/*.zip
+            Agent_Test_Output/release/windows/*.blockmap
+            Agent_Test_Output/release/windows/latest.yml
+          if-no-files-found: error
+
+  android:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      APP_VARIANT: production
+      T3CODE_MOBILE_VERSION: ${{ inputs.version }}
+      T3CODE_ANDROID_VERSION_CODE: ${{ needs.validate.outputs.code }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: ./.github/actions/setup-ci-deps
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build signed APK
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          T3CUSTOM_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          T3CUSTOM_ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          export T3CUSTOM_ANDROID_KEYSTORE="$RUNNER_TEMP/android-release.p12"
+          trap 'rm -f "$T3CUSTOM_ANDROID_KEYSTORE"' EXIT
+          (umask 077 && printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$T3CUSTOM_ANDROID_KEYSTORE")
+          cd apps/mobile
+          vp exec expo prebuild --platform android --no-install
+          cd android
+          ./gradlew assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+          cd ../../..
+          mkdir -p Agent_Test_Output/release/android
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "Agent_Test_Output/release/android/T3-Custom-$VERSION-android.apk"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify --verbose --print-certs "Agent_Test_Output/release/android/T3-Custom-$VERSION-android.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: custom-android
+          path: Agent_Test_Output/release/android/*.apk
+          if-no-files-found: error
+
+  linux:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: ./.github/actions/setup-ci-deps
+      - name: Build Linux server archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y patchelf
+          vp test run apps/desktop/src/app/DesktopCliCommand.test.ts apps/desktop/src/app/DesktopCliShim.test.ts apps/server/src/os-jank.test.ts apps/server/src/cli/update.test.ts
+          node scripts/update-release-package-versions.ts "$VERSION"
+          vp run --filter @t3tools/web build
+          node apps/server/scripts/cli.ts build --verbose
+          node scripts/apply-web-brand-assets.ts production apps/server/dist/client
+          node apps/server/scripts/cli.ts build-exe --verbose
+          cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target x86_64-unknown-linux-gnu
+          mkdir -p "$RUNNER_TEMP/monitor/linux-x64"
+          cp native/resource-monitor/target/x86_64-unknown-linux-gnu/release/t3-resource-monitor "$RUNNER_TEMP/monitor/linux-x64/"
+          node scripts/build-cli-archive.ts --platform linux --arch x64 --version "$VERSION" --resource-monitor-dir "$RUNNER_TEMP/monitor" --output-dir Agent_Test_Output/release/linux
+          node scripts/smoke-cli-archive.ts --archive Agent_Test_Output/release/linux/*.tar.gz --expect-version "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: custom-linux
+          path: Agent_Test_Output/release/linux/*.tar.gz
+          if-no-files-found: error
+
+  draft:
+    needs: [validate, desktop, android, linux]
+    if: always() && needs.validate.result == 'success' && (needs.desktop.result == 'success' || needs.desktop.result == 'skipped') && needs.android.result == 'success' && needs.linux.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: custom-*
+          path: Agent_Test_Output/release/assets
+          merge-multiple: true
+      - name: Prepare draft and update manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_CODE: ${{ needs.validate.outputs.code }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/custom-release-manifest.py Agent_Test_Output/release/assets
+          printf '%s\n' 'Unofficial fork based on T3 Code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc.' '' 'Windows: install the NSIS executable. Future updates use this repository.' 'Android: install the APK. Future updates require Android installation confirmation.' '' 'Windows builds are unsigned. Android APKs use the persistent T3 Custom signing key.' > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "T3 Custom $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release upload "v$VERSION" Agent_Test_Output/release/assets/*

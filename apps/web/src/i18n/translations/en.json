@@ -15929,7 +15929,6 @@
     ["path"],
     " runs first in a new terminal. Remove it to use T3 Code's."
   ],
-  "003d296d65c98d09": "Run T3 Code's CLI as `t3` from any terminal.",
   "497204e7b2dfae2d": ["Installed at ", ["path"], ". Open a new terminal to use it."],
   "08a21c563e58a6e1": [
     "Installed at ",
@@ -20973,7 +20972,6 @@
   "5d79960ab601b701": "Choose shortcut",
   "2fbd421139ce3c29": "Go back",
   "c4828c33d09ed09c": "Go forward",
-  "18600b36873c0a35": "T3 Code home",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -22873,5 +22871,7 @@
   "e831cf2bcab3f956": "Some usage is unavailable or unpriced.",
   "667914cd0c4e3917": [["window"], ": ", ["remaining"], " remaining"],
   "418dfef57fb18edf": "Composer provider quota rings",
-  "55d9b0b5645a19cd": "Sidebar provider quota rings"
+  "55d9b0b5645a19cd": "Sidebar provider quota rings",
+  "961e65145170666e": "Run T3 Custom's CLI as `t3-custom` from any terminal.",
+  "15e589f086a19704": "T3 Custom home"
 }

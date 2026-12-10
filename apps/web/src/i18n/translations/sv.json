@@ -16045,7 +16045,6 @@
     ["path"],
     " körs först i en ny terminal. Ta bort den för att använda T3 Codes."
   ],
-  "003d296d65c98d09": "Kör T3 Codes CLI som `t3` från valfri terminal.",
   "497204e7b2dfae2d": ["Installerad i ", ["path"], ". Öppna en ny terminal för att använda den."],
   "08a21c563e58a6e1": [
     "Installerad i ",
@@ -21130,7 +21129,6 @@
   "5d79960ab601b701": "Välj kortkommando",
   "2fbd421139ce3c29": "Gå tillbaka",
   "c4828c33d09ed09c": "Gå framåt",
-  "18600b36873c0a35": "T3 Code start",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -23008,5 +23006,7 @@
   "e831cf2bcab3f956": "Some usage is unavailable or unpriced.",
   "667914cd0c4e3917": [["window"], ": ", ["remaining"], " remaining"],
   "418dfef57fb18edf": "Composer provider quota rings",
-  "55d9b0b5645a19cd": "Sidebar provider quota rings"
+  "55d9b0b5645a19cd": "Sidebar provider quota rings",
+  "961e65145170666e": "Run T3 Custom's CLI as `t3-custom` from any terminal.",
+  "15e589f086a19704": "T3 Custom home"
 }

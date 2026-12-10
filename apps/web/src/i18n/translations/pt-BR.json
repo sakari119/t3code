@@ -16159,7 +16159,6 @@
     ["path"],
     " roda primeiro em um novo terminal. Remova-o para usar o do T3 Code."
   ],
-  "003d296d65c98d09": "Execute o CLI do T3 Code como `t3` em qualquer terminal.",
   "497204e7b2dfae2d": ["Instalado em ", ["path"], ". Abra um novo terminal para usá-lo."],
   "08a21c563e58a6e1": [
     "Instalado em ",
@@ -21261,7 +21260,6 @@
   "5d79960ab601b701": "Escolher atalho",
   "2fbd421139ce3c29": "Voltar",
   "c4828c33d09ed09c": "Avançar",
-  "18600b36873c0a35": "Início do T3 Code",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -23175,5 +23173,7 @@
   "e831cf2bcab3f956": "Some usage is unavailable or unpriced.",
   "667914cd0c4e3917": [["window"], ": ", ["remaining"], " remaining"],
   "418dfef57fb18edf": "Composer provider quota rings",
-  "55d9b0b5645a19cd": "Sidebar provider quota rings"
+  "55d9b0b5645a19cd": "Sidebar provider quota rings",
+  "961e65145170666e": "Run T3 Custom's CLI as `t3-custom` from any terminal.",
+  "15e589f086a19704": "T3 Custom home"
 }

@@ -1,3 +1,4 @@
+import { checkGithubApkUpdate, isGithubApkUpdateAvailable } from "./github-apk-updates";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import * as Updates from "expo-updates";
 // Metro namespace imports evaluate unrelated React Native getters, including unavailable native modules.
@@ -92,7 +93,10 @@ let appUpdateCheckInFlight: AppUpdateCheckInFlight | undefined;
 
 /** Expo's development launcher reports updates as enabled even though its OTA APIs reject. */
 export function isAppUpdateCheckAvailable(client: Pick<AppUpdateClient, "isEnabled"> = Updates) {
-  return client.isEnabled && !(typeof __DEV__ !== "undefined" && __DEV__);
+  return (
+    ((client === Updates && isGithubApkUpdateAvailable()) || client.isEnabled) &&
+    !(typeof __DEV__ !== "undefined" && __DEV__)
+  );
 }
 
 export function registerHiddenUpdateTap(count: number): {
@@ -115,6 +119,20 @@ export function registerHiddenUpdateTap(count: number): {
 export async function runAppUpdateCheck(options: AppUpdateCheckOptions = {}): Promise<void> {
   const client = options.client ?? Updates;
   if (!isAppUpdateCheckAvailable(client)) return;
+  if (client === Updates && isGithubApkUpdateAvailable()) {
+    const checked = await settlePromise(() =>
+      checkGithubApkUpdate({
+        immediate: options.applyMode === "immediate",
+        beforeInstall: (options.environment ?? defaultAppUpdateEnvironment).flushPendingWrites,
+        onStateChange: options.onStateChange,
+      }),
+    );
+    if (checked._tag === "Failure") {
+      reportUpdateFailure(checked, m(msg("Could not check for updates.")), options.onFailure);
+      options.onStateChange?.("idle");
+    }
+    return;
+  }
 
   if (appUpdateCheckInFlight) {
     await observeAppUpdateCheck(appUpdateCheckInFlight, options);

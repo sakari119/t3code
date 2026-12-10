@@ -1,3 +1,4 @@
+import { DISTRIBUTION } from "@t3tools/shared/distribution";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -85,9 +86,10 @@ export const make = Effect.gen(function* () {
     return commitHash;
   });
 
-  const userDataPath = DesktopUserData.resolveUserDataPath(environment).pipe(
-    Effect.provide(userDataContext),
-  );
+  const userDataPath = DesktopUserData.resolveUserDataPath({
+    ...environment,
+    profileName: DISTRIBUTION.electronProfile,
+  }).pipe(Effect.provide(userDataContext));
 
   const configure = Effect.gen(function* () {
     const commitHash = yield* resolveAboutCommitHash;

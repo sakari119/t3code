@@ -1,0 +1,119 @@
+package expo.modules.t3nativecontrols
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
+import java.net.URL
+import java.security.MessageDigest
+import javax.net.ssl.HttpsURLConnection
+
+internal object T3CustomApkUpdates {
+  private const val MAX_BYTES = 1073741824L
+  private fun version(info: android.content.pm.PackageInfo): Long =
+    if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+
+  @Suppress("DEPRECATION")
+  private fun signatures(info: android.content.pm.PackageInfo): Set<String> {
+    val certificates = if (Build.VERSION.SDK_INT >= 28) {
+      info.signingInfo?.apkContentsSigners
+    } else info.signatures
+    return certificates.orEmpty().map { digest(it.toByteArray()) }.toSet()
+  }
+
+  private fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256")
+    .digest(bytes).joinToString("") { "%02x".format(it) }
+
+  private fun hash(file: File): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use { input ->
+      val buffer = ByteArray(65536)
+      while (true) {
+        val count = input.read(buffer)
+        if (count < 0) break
+        digest.update(buffer, 0, count)
+      }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun validate(context: Context, file: File, sha256: String, code: Long) {
+    require(hash(file) == sha256) { "The APK checksum does not match the release." }
+    val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+    val candidate = context.packageManager.getPackageArchiveInfo(file.path, flags)
+      ?: error("The APK is not valid.")
+    val installed = context.packageManager.getPackageInfo(context.packageName, flags)
+    require(candidate.packageName == context.packageName) { "The APK belongs to another app." }
+    require(version(candidate) == code && code > version(installed)) { "The APK version is not newer." }
+    val trusted = signatures(installed)
+    require(trusted.isNotEmpty() && signatures(candidate) == trusted) { "The APK signing certificate does not match this app." }
+  }
+
+  fun prepare(context: Context, url: String, sha256: String, code: Long, size: Long): String {
+    require(context.packageName == "com.sakari119.t3custom") { "APK updates require the production app." }
+    require(Regex("[a-f0-9]{64}").matches(sha256) && code > 0 && size in 1..MAX_BYTES) { "The update metadata is not valid." }
+    val parsed = URL(url)
+    require(parsed.protocol == "https" && parsed.host == "github.com" &&
+      parsed.path.startsWith("/sakari119/t3code/releases/download/") && parsed.path.endsWith(".apk") &&
+      parsed.userInfo == null && parsed.port == -1) { "The update must come from the app release repository." }
+    val directory = File(context.cacheDir, "sakari-updates").apply { mkdirs() }
+    val file = File(directory, "$sha256.apk")
+    if (file.isFile && file.length() == size) {
+      validate(context, file, sha256, code)
+      return file.path
+    }
+    val temporary = File(directory, "$sha256.part")
+    val connection = parsed.openConnection() as HttpsURLConnection
+    connection.connectTimeout = 30000
+    connection.readTimeout = 60000
+    try {
+      require(connection.responseCode == 200) { "The APK download failed." }
+      require(connection.url.protocol == "https") { "The APK download requires HTTPS." }
+      connection.inputStream.buffered().use { input ->
+        temporary.outputStream().buffered().use { output ->
+          val buffer = ByteArray(65536)
+          var total = 0L
+          while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= size) { "The APK exceeds the release size." }
+            output.write(buffer, 0, count)
+          }
+          require(total == size) { "The APK download is incomplete." }
+        }
+      }
+      validate(context, temporary, sha256, code)
+      check(temporary.renameTo(file)) { "Could not store the verified APK." }
+      directory.listFiles()?.filter { it != file && it.extension == "apk" }?.forEach { it.delete() }
+      return file.path
+    } finally {
+      connection.disconnect()
+      temporary.delete()
+    }
+  }
+
+  fun install(context: Context, path: String, sha256: String, code: Long): Boolean {
+    val file = File(path).canonicalFile
+    val directory = File(context.cacheDir, "sakari-updates").canonicalFile
+    require(file.parentFile == directory && file.name == "$sha256.apk") { "The update file is outside the app cache." }
+    validate(context, file, sha256, code)
+    if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+      context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      })
+      return false
+    }
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.FileSystemFileProvider", file)
+    context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+      setDataAndType(uri, "application/vnd.android.package-archive")
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    })
+    return true
+  }
+}

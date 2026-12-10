@@ -14950,7 +14950,6 @@
     ["path"],
     " 的另一个 t3 会优先运行。请将其移除以使用 T3 Code 的版本。"
   ],
-  "003d296d65c98d09": "在任意终端通过 `t3` 运行 T3 Code 的 CLI。",
   "497204e7b2dfae2d": ["已安装在 ", ["path"], "。打开新终端即可使用。"],
   "08a21c563e58a6e1": [
     "已安装在 ",
@@ -19839,7 +19838,6 @@
   "5d79960ab601b701": "选择快捷键",
   "2fbd421139ce3c29": "后退",
   "c4828c33d09ed09c": "前进",
-  "18600b36873c0a35": "T3 Code 首页",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -21601,5 +21599,7 @@
   "e831cf2bcab3f956": "Some usage is unavailable or unpriced.",
   "667914cd0c4e3917": [["window"], ": ", ["remaining"], " remaining"],
   "418dfef57fb18edf": "Composer provider quota rings",
-  "55d9b0b5645a19cd": "Sidebar provider quota rings"
+  "55d9b0b5645a19cd": "Sidebar provider quota rings",
+  "961e65145170666e": "Run T3 Custom's CLI as `t3-custom` from any terminal.",
+  "15e589f086a19704": "T3 Custom home"
 }

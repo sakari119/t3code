@@ -21,6 +21,7 @@ jobs:
   # their dependents. Pushes to main still run every Linux job. Detection fails
   # open: if the diff cannot be resolved, everything runs.
   changes:
+    if: github.repository == 'pingdotgg/t3code'
     name: Changes
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 5

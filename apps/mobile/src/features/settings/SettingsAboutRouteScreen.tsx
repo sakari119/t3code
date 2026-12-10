@@ -138,6 +138,16 @@ function AppSettingsSection() {
       />
       <SettingsRow icon="doc.text" label={gt`Legal`} fullScreenTarget="SettingsLegal" />
       {updateCheckAvailable ? (
+        <SettingsRow
+          icon="arrow.down.circle"
+          label={gt`Check for updates`}
+          disabled={busy}
+          onPress={() => {
+            void checkForUpdate();
+          }}
+        />
+      ) : null}
+      {updateCheckAvailable ? (
         <Pressable
           accessibilityLabel={gt`Version ${{ version: versionLabel }}`}
           accessibilityRole="text"

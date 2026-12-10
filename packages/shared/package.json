@@ -754,7 +754,8 @@
     "./turnFoldReplies": {
       "types": "./src/turnFoldReplies.ts",
       "import": "./src/turnFoldReplies.ts"
-    }
+    },
+    "./distribution": "./src/distribution.ts"
   },
   "scripts": {
     "typecheck": "effect-tsgo tsrs --noEmit",

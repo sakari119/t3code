@@ -15309,7 +15309,6 @@
     ["path"],
     " にある別の t3 が先に実行されます。T3 Code の t3 を使うには、それを削除してください。"
   ],
-  "003d296d65c98d09": "T3 Code の CLI を、どのターミナルからでも `t3` として実行できるようにします。",
   "497204e7b2dfae2d": [
     ["path"],
     " にインストールしました。使うには新しいターミナルを開いてください。"
@@ -20344,7 +20343,6 @@
   "5d79960ab601b701": "ショートカットを選択",
   "2fbd421139ce3c29": "戻る",
   "c4828c33d09ed09c": "進む",
-  "18600b36873c0a35": "T3 Code ホーム",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -22149,5 +22147,7 @@
   "e831cf2bcab3f956": "Some usage is unavailable or unpriced.",
   "667914cd0c4e3917": [["window"], ": ", ["remaining"], " remaining"],
   "418dfef57fb18edf": "Composer provider quota rings",
-  "55d9b0b5645a19cd": "Sidebar provider quota rings"
+  "55d9b0b5645a19cd": "Sidebar provider quota rings",
+  "961e65145170666e": "Run T3 Custom's CLI as `t3-custom` from any terminal.",
+  "15e589f086a19704": "T3 Custom home"
 }
