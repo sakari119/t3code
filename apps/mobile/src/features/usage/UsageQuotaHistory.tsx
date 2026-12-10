@@ -5,7 +5,18 @@ import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
 import { useGT } from "gt-react-native";
 import { useId, useState } from "react";
 import { View } from "react-native";
-import { Circle, ClipPath, Defs, G, Line, Path, Rect, Svg } from "react-native-svg";
+import {
+  Circle,
+  ClipPath,
+  Defs,
+  G,
+  Line,
+  LinearGradient,
+  Path,
+  Rect,
+  Stop,
+  Svg,
+} from "react-native-svg";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
@@ -50,6 +61,7 @@ export function UsageQuotaHistory({
     fromMs: from,
   });
   const clipId = `quota-plot-${useId().replace(/:/g, "")}`;
+  const gradientId = `${clipId}-fill`;
   const path = (points: readonly { readonly atMs: number; readonly usedPercent: number }[]) =>
     points
       .map(
@@ -57,6 +69,12 @@ export function UsageQuotaHistory({
           `${index === 0 ? "M" : "L"}${x(point.atMs).toFixed(1)},${y(point.usedPercent).toFixed(1)}`,
       )
       .join(" ");
+  const area = (points: Parameters<typeof path>[0]) => {
+    const first = points[0];
+    const last = points.at(-1);
+    if (!first || !last) return "";
+    return `${path(points)} L${x(last.atMs).toFixed(1)},${y(100)} L${x(first.atMs).toFixed(1)},${y(100)} Z`;
+  };
   const time = (at: number) =>
     new Intl.DateTimeFormat(undefined, {
       weekday: "short",
@@ -116,6 +134,17 @@ export function UsageQuotaHistory({
               ))}
               <Line x1={x(now)} x2={x(now)} y1={0} y2={170} stroke={color} opacity={0.5} />
               <Defs>
+                <LinearGradient
+                  id={gradientId}
+                  x1={0}
+                  x2={0}
+                  y1={y(0)}
+                  y2={y(100)}
+                  gradientUnits="userSpaceOnUse"
+                >
+                  <Stop offset="0%" stopColor={color} stopOpacity={0.28} />
+                  <Stop offset="100%" stopColor={color} stopOpacity={0.015} />
+                </LinearGradient>
                 <ClipPath id={clipId}>
                   <Rect x={0} y={0} width={width} height={170} />
                 </ClipPath>
@@ -123,6 +152,15 @@ export function UsageQuotaHistory({
               {lines.map(({ member, segments, resets, forecast }, index) => (
                 <G key={member.account.key} opacity={Math.max(0.4, 1 - index * 0.13)}>
                   <G clipPath={`url(#${clipId})`}>
+                    <G fill={`url(#${gradientId})`} stroke="none" pointerEvents="none">
+                      {segments.map((segment) => (
+                        <Path
+                          key={`fill:${segment.kind}:${segment.points[0]!.atMs}`}
+                          d={area(segment.points)}
+                        />
+                      ))}
+                      {forecast ? <Path d={area(forecast.points)} opacity={0.5} /> : null}
+                    </G>
                     {segments.map((segment) =>
                       segment.kind === "gap" ? (
                         <Path

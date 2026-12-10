@@ -66,6 +66,12 @@ export function UsageQuotaHistory({
           `${index === 0 ? "M" : "L"}${x(point.atMs).toFixed(1)},${y(point.usedPercent).toFixed(1)}`,
       )
       .join(" ");
+  const area = (points: Parameters<typeof path>[0]) => {
+    const first = points[0];
+    const last = points.at(-1);
+    if (!first || !last) return "";
+    return `${path(points)} L${x(last.atMs).toFixed(1)},${y(100)} L${x(first.atMs).toFixed(1)},${y(100)} Z`;
+  };
   const time = (at: number) =>
     new Intl.DateTimeFormat(undefined, {
       weekday: "short",
@@ -73,6 +79,7 @@ export function UsageQuotaHistory({
       minute: "2-digit",
     }).format(at);
   const clipId = `quota-plot-${useId().replace(/:/g, "")}`;
+  const gradientId = `${clipId}-fill`;
   const lines = quotaHistoryLines(pool, histories, now, {
     hours,
     multiplier,
@@ -156,6 +163,17 @@ export function UsageQuotaHistory({
           fontSize={10}
         >{gt`Now`}</text>
         <defs>
+          <linearGradient
+            id={gradientId}
+            x1={0}
+            x2={0}
+            y1={y(0)}
+            y2={y(100)}
+            gradientUnits="userSpaceOnUse"
+          >
+            <stop offset="0%" stopColor={color} stopOpacity={0.28} />
+            <stop offset="100%" stopColor={color} stopOpacity={0.015} />
+          </linearGradient>
           <clipPath id={clipId}>
             <rect x={left} y={0} width={right - left} height={196} />
           </clipPath>
@@ -171,6 +189,15 @@ export function UsageQuotaHistory({
           >
             <title>{name}</title>
             <g clipPath={`url(#${clipId})`}>
+              <g fill={`url(#${gradientId})`} stroke="none" pointerEvents="none">
+                {segments.map((segment) => (
+                  <path
+                    key={`fill:${segment.kind}:${segment.points[0]!.atMs}`}
+                    d={area(segment.points)}
+                  />
+                ))}
+                {forecast ? <path d={area(forecast.points)} opacity={0.5} /> : null}
+              </g>
               {segments.map((segment) =>
                 segment.kind === "gap" ? (
                   <path
