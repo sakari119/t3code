@@ -23,6 +23,9 @@ The application identifier is `com.sakari119.t3custom`.
 GitHub Actions reads `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, and `ANDROID_KEY_ALIAS` from encrypted repository secrets.
 Keep an offline backup of the signing key and its password. A lost key prevents upgrades to existing installations.
 Never commit a signing key or password.
+The initial Windows setup stores the key and protected password under `~/.t3-custom-signing`.
+`android-password.dpapi` requires the same Windows account to decrypt it.
+Export a portable backup before you replace that account or computer.
 
 Windows builds remain unsigned until a Windows signing certificate is configured.
 The installer can show a Windows reputation warning.

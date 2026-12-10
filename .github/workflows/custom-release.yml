@@ -65,7 +65,7 @@ jobs:
         shell: pwsh
         run: |
           node scripts/update-release-package-versions.ts $env:VERSION
-          node apps/server/scripts/cli.ts build-exe --verbose
+          node apps/server/scripts/cli.ts build-exe --target win-x64 --verbose
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -102,8 +102,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-          cache: gradle
-          cache-dependency-path: pnpm-lock.yaml
       - name: Build signed APK
         shell: bash
         env:
@@ -146,7 +144,7 @@ jobs:
           vp run --filter @t3tools/web build
           node apps/server/scripts/cli.ts build --verbose
           node scripts/apply-web-brand-assets.ts production apps/server/dist/client
-          node apps/server/scripts/cli.ts build-exe --verbose
+          node apps/server/scripts/cli.ts build-exe --target linux-x64 --verbose
           cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target x86_64-unknown-linux-gnu
           mkdir -p "$RUNNER_TEMP/monitor/linux-x64"
           cp native/resource-monitor/target/x86_64-unknown-linux-gnu/release/t3-resource-monitor "$RUNNER_TEMP/monitor/linux-x64/"
