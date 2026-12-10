@@ -55,9 +55,9 @@ function BarRow({
   const message = (part: Part) =>
     gt`${{ segment: part.label }}: ${{ value: format(part.value) }} · Bar total ${{ total: format(total) }}`;
   return (
-    <View className="gap-1 py-2">
+    <View className="gap-1">
       <View className="flex-row items-center gap-2">
-        <Text className="w-20 text-[10px] text-foreground-muted" numberOfLines={1}>
+        <Text className="w-20 text-[10px] leading-3 text-foreground-muted" numberOfLines={1}>
           {label}
         </Text>
         <View className="h-2 flex-1 flex-row gap-0.5 overflow-hidden rounded-full bg-foreground/10">

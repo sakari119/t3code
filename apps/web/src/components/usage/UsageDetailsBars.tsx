@@ -203,7 +203,7 @@ function UsageBarRow({
   readonly scaleTotal: number;
 }) {
   return (
-    <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-2 py-1.5 text-3xs">
+    <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-2 text-3xs">
       <SharedTooltipTrigger
         label={label}
         render={<span className="truncate leading-3 text-muted-foreground" />}

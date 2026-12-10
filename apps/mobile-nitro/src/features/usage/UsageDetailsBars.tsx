@@ -61,9 +61,15 @@ function BarRow({
       msg`${{ segment: part.label }}: ${{ value: format(part.value) }} · Bar total ${{ total: format(total) }}`,
     );
   return (
-    <View layout={{ gap: 4, paddingTop: 8, paddingBottom: 8 }}>
-      <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Text layout={{ width: 80 }} fontSize={10} color={theme.secondary} numberOfLines={1}>
+    <View layout={{ gap: 4 }}>
+      <View layout={{ height: 12, flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Text
+          layout={{ width: 80 }}
+          fontSize={10}
+          lineHeight={12}
+          color={theme.secondary}
+          numberOfLines={1}
+        >
           {label}
         </Text>
         <View
