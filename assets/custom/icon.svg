@@ -1,11 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="bevel" x2="100%" y2="100%">
-      <stop stop-color="#343437"/>
-      <stop offset=".56" stop-color="#807761"/>
-      <stop offset=".84" stop-color="#d7bf78"/>
-      <stop offset="1" stop-color="#fff0b9"/>
-    </linearGradient>
     <clipPath id="face"><rect width="1024" height="1024" rx="220"/></clipPath>
   </defs>
   <g clip-path="url(#face)">
@@ -22,8 +16,6 @@
       <path fill="#ece4cd" d="M94 78h1v1h-1zM92 80h1v1h-1zM94 80h1v1h-1zM90 82h1v1h-1zM92 82h1v1h-1zM94 82h1v1h-1zM95 83h1v1h-1zM88 84h1v1h-1zM90 84h1v1h-1zM92 84h1v1h-1zM94 84h1v1h-1zM93 85h1v1h-1zM95 85h1v1h-1zM86 86h1v1h-1zM90 86h1v1h-1zM92 86h1v1h-1zM94 86h1v1h-1zM91 87h1v1h-1zM93 87h1v1h-1zM95 87h1v1h-1zM84 88h1v1h-1zM86 88h1v1h-1zM88 88h1v1h-1zM90 88h1v1h-1zM92 88h4v1h-4zM89 89h1v1h-1zM91 89h1v1h-1zM93 89h1v1h-1zM95 89h1v1h-1zM82 90h1v1h-1zM84 90h1v1h-1zM86 90h1v1h-1zM88 90h1v1h-1zM90 90h3v1h-3zM94 90h2v1h-2zM87 91h1v1h-1zM89 91h1v1h-1zM91 91h1v1h-1zM93 91h1v1h-1zM95 91h1v1h-1zM80 92h1v1h-1zM82 92h1v1h-1zM84 92h1v1h-1zM86 92h1v1h-1zM88 92h3v1h-3zM92 92h4v1h-4zM85 93h1v1h-1zM87 93h1v1h-1zM89 93h1v1h-1zM91 93h1v1h-1zM93 93h1v1h-1zM95 93h1v1h-1zM78 94h1v1h-1zM82 94h1v1h-1zM84 94h1v1h-1zM86 94h1v1h-1zM88 94h1v1h-1zM90 94h6v1h-6zM83 95h1v1h-1zM85 95h1v1h-1zM87 95h1v1h-1zM89 95h1v1h-1zM91 95h1v1h-1zM93 95h3v1h-3z"/>
     </g>
   </g>
-  <rect x="8" y="8" width="1008" height="1008" rx="212" fill="none" stroke="url(#bevel)" stroke-width="16"/>
-  <rect x="21" y="21" width="982" height="982" rx="199" fill="none" stroke="#15181f" stroke-opacity=".26" stroke-width="5"/>
   <defs>
     <mask id="asterisk-cutout" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
       <rect width="1024" height="1024" fill="white"/>
@@ -32,8 +24,8 @@
   </defs>
   <g transform="translate(512 512) scale(1.28) translate(-465.5 -492.4)">
     <g mask="url(#asterisk-cutout)">
-      <path d="M1097 1232H685V0H447V1232H36V1434H1097Z" transform="translate(176 685) scale(0.268555 -0.268555)" fill="#ffffff"/>
-      <path d="M123 53V271Q263 160 439 160Q582 160 667.5 225.0Q753 290 753 401Q753 645 380 645H269V831H375Q706 831 706 1061Q706 1273 448 1273Q304 1273 177 1170V1376Q323 1458 522 1458Q713 1458 828.0 1362.0Q943 1266 943 1116Q943 833 655 752V748Q810 733 900.0 639.5Q990 546 990 406Q990 213 845.0 94.5Q700 -24 463 -24Q250 -24 123 53Z" transform="translate(479.467 685) scale(0.268555 -0.268555)" fill="#ffffff"/>
+      <path d="M1097 1232H685V0H447V1232H36V1434H1097Z" transform="translate(176 685) scale(0.268555 -0.268555)" fill="#ffffff" stroke="#ffffff" stroke-width="72" stroke-linejoin="round"/>
+      <path d="M123 53V271Q263 160 439 160Q582 160 667.5 225.0Q753 290 753 401Q753 645 380 645H269V831H375Q706 831 706 1061Q706 1273 448 1273Q304 1273 177 1170V1376Q323 1458 522 1458Q713 1458 828.0 1362.0Q943 1266 943 1116Q943 833 655 752V748Q810 733 900.0 639.5Q990 546 990 406Q990 213 845.0 94.5Q700 -24 463 -24Q250 -24 123 53Z" transform="translate(479.467 685) scale(0.268555 -0.268555)" fill="#ffffff" stroke="#ffffff" stroke-width="72" stroke-linejoin="round"/>
     </g>
     <path d="M818 1081 544 1034 736 805 594 707 446 967 298 707 155 805 348 1034 73 1081 130 1241 387 1138 355 1434H537L505 1138L762 1241Z" transform="translate(576.262 541.15) scale(0.256347 -0.256347)" fill="#ffffff"/>
   </g>
