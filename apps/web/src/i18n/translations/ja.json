@@ -12555,7 +12555,6 @@
   ],
   "7f07dbeb56cf7789": ["プロジェクトを再確認できませんでした。", ["error"]],
   "37594e7aadec2c39": "スマートフォン",
-  "a561dea696a57dbd": "iPhone と Android 向けの T3 Code アプリ",
   "d555ef79e7e50037": "T3 Connect を確認",
   "13cf23e550bff7c3": "T3 Connect はオンですが、アプリからこのコンピューターに接続できません。",
   "2a87380f9cfca8b4": "サインインしました。アプリから接続できるよう、このコンピューターを共有してください。",
@@ -12658,8 +12657,6 @@
     },
     " の履歴から"
   ],
-  "0070a15f6b693068": "スマートフォンで T3 Code を使う",
-  "37c66042ce1906da": "スマートフォンでスキャンしてアプリを入手してください。",
   "1b4364ef89b07f35": "T3 Connect を確認できませんでした。",
   "7b10d40dd15938e5": "スマートフォンからこのコンピューターに接続できます。同じアカウントでアプリにサインインしてください。",
   "8330812e7b81f020": "このコンピューターでは T3 Connect がオンです。同じアカウントでアプリにサインインしてください。",
@@ -22149,5 +22146,8 @@
   "418dfef57fb18edf": "Composer provider quota rings",
   "55d9b0b5645a19cd": "Sidebar provider quota rings",
   "961e65145170666e": "Run T3 Custom's CLI as `t3-custom` from any terminal.",
-  "15e589f086a19704": "T3 Custom home"
+  "15e589f086a19704": "T3 Custom home",
+  "cd0b01ee17fa5ea1": "T3 Custom Android APK",
+  "f371816be3510742": "Use T3 Custom on Android",
+  "92305c2f4189766a": "Scan with your phone to download the Android APK."
 }

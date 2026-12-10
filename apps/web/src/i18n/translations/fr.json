@@ -13180,7 +13180,6 @@
   ],
   "7f07dbeb56cf7789": ["Impossible de vérifier à nouveau les projets. ", ["error"]],
   "37594e7aadec2c39": "Téléphone",
-  "a561dea696a57dbd": "App T3 Code pour iPhone et Android",
   "d555ef79e7e50037": "Vérifier T3 Connect",
   "13cf23e550bff7c3": "T3 Connect est activé, mais l’app ne parvient pas à joindre cet ordinateur.",
   "2a87380f9cfca8b4": "Connecté. Partagez cet ordinateur pour que l’app puisse le joindre.",
@@ -13288,8 +13287,6 @@
       "v": "v"
     }
   ],
-  "0070a15f6b693068": "Utilisez T3 Code sur votre téléphone",
-  "37c66042ce1906da": "Scannez avec votre téléphone pour obtenir l’app.",
   "1b4364ef89b07f35": "Impossible de vérifier T3 Connect.",
   "7b10d40dd15938e5": "Votre téléphone peut joindre cet ordinateur. Connectez-vous à l’app avec le même compte.",
   "8330812e7b81f020": "T3 Connect est activé pour cet ordinateur. Connectez-vous à l’app avec le même compte.",
@@ -23270,5 +23267,8 @@
   "418dfef57fb18edf": "Composer provider quota rings",
   "55d9b0b5645a19cd": "Sidebar provider quota rings",
   "961e65145170666e": "Run T3 Custom's CLI as `t3-custom` from any terminal.",
-  "15e589f086a19704": "T3 Custom home"
+  "15e589f086a19704": "T3 Custom home",
+  "cd0b01ee17fa5ea1": "T3 Custom Android APK",
+  "f371816be3510742": "Use T3 Custom on Android",
+  "92305c2f4189766a": "Scan with your phone to download the Android APK."
 }

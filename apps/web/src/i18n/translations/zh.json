@@ -12117,7 +12117,6 @@
   ],
   "7f07dbeb56cf7789": ["无法再次检查项目。", ["error"]],
   "37594e7aadec2c39": "手机",
-  "a561dea696a57dbd": "适用于 iPhone 和 Android 的 T3 Code 应用",
   "d555ef79e7e50037": "检查 T3 Connect",
   "13cf23e550bff7c3": "T3 Connect 已开启，但应用无法访问这台电脑。",
   "2a87380f9cfca8b4": "已登录。请共享这台电脑，以便应用访问。",
@@ -12222,8 +12221,6 @@
     },
     " 历史记录"
   ],
-  "0070a15f6b693068": "在手机上使用 T3 Code",
-  "37c66042ce1906da": "用手机扫码获取应用。",
   "1b4364ef89b07f35": "无法检查 T3 Connect。",
   "7b10d40dd15938e5": "你的手机可以访问这台电脑。请在应用中登录同一账号。",
   "8330812e7b81f020": "这台电脑已开启 T3 Connect。请在应用中登录同一账号。",
@@ -21601,5 +21598,8 @@
   "418dfef57fb18edf": "Composer provider quota rings",
   "55d9b0b5645a19cd": "Sidebar provider quota rings",
   "961e65145170666e": "Run T3 Custom's CLI as `t3-custom` from any terminal.",
-  "15e589f086a19704": "T3 Custom home"
+  "15e589f086a19704": "T3 Custom home",
+  "cd0b01ee17fa5ea1": "T3 Custom Android APK",
+  "f371816be3510742": "Use T3 Custom on Android",
+  "92305c2f4189766a": "Scan with your phone to download the Android APK."
 }
