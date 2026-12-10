@@ -4,6 +4,8 @@ import {
   quotaGraphDays,
   quotaGraphRange,
   quotaHistoryLines,
+  quotaPoolHistory,
+  quotaPoolTotals,
 } from "@t3tools/shared/usageLimitHistory";
 import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
 import { useGT } from "gt-react";
@@ -12,6 +14,7 @@ import { useId, useLayoutEffect, useState } from "react";
 import { serverEnvironment } from "../../state/server";
 import { observeResize } from "../../lib/observeResize";
 import { Button } from "../ui/button";
+import { Toggle } from "../ui/toggle";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 
 const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
@@ -28,6 +31,7 @@ export function UsageQuotaHistory({
   const gt = useGT();
   const [hours, setHours] = useState<1 | 3 | 6>(6);
   const [multiplier, setMultiplier] = useState(1);
+  const [showPace, setShowPace] = useState(false);
   const [plot, setPlot] = useState<SVGSVGElement | null>(null);
   const [plotWidth, setPlotWidth] = useState(700);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps SVG coordinates and text sizes in CSS pixels as the container resizes
@@ -62,8 +66,9 @@ export function UsageQuotaHistory({
   const left = 36;
   const right = plotWidth - 20;
   const days = quotaGraphDays(from, to);
+  const { capacity, used } = quotaPoolTotals(pool);
   const x = (at: number) => left + ((at - from) / (to - from)) * (right - left);
-  const y = (used: number) => 18 + (Math.max(0, Math.min(100, used)) / 100) * 160;
+  const y = (used: number) => 18 + (Math.max(0, Math.min(capacity, used)) / capacity) * 160;
   const path = (points: readonly { readonly atMs: number; readonly usedPercent: number }[]) =>
     points
       .map(
@@ -75,7 +80,7 @@ export function UsageQuotaHistory({
     const first = points[0];
     const last = points.at(-1);
     if (!first || !last) return "";
-    return `${path(points)} L${x(last.atMs).toFixed(1)},${y(100)} L${x(first.atMs).toFixed(1)},${y(100)} Z`;
+    return `${path(points)} L${x(last.atMs).toFixed(1)},${y(capacity)} L${x(first.atMs).toFixed(1)},${y(capacity)} Z`;
   };
   const time = (at: number) =>
     new Intl.DateTimeFormat(undefined, {
@@ -85,18 +90,21 @@ export function UsageQuotaHistory({
     }).format(at);
   const clipId = `quota-plot-${useId().replace(/:/g, "")}`;
   const gradientId = `${clipId}-fill`;
-  const lines = quotaHistoryLines(pool, histories, now, {
+  const individualLines = quotaHistoryLines(pool, histories, now, {
     hours,
     multiplier,
     horizonMs,
     fromMs: from,
-  }).map((line, index) => ({
-    ...line,
-    index,
+  });
+  const combined = quotaPoolHistory(individualLines, from, to);
+  const lines = pool.members.slice(0, 1).map((member) => ({
+    ...combined,
+    member: { ...member, window: { ...member.window, usedPercent: used } },
+    index: 0,
     name:
-      line.member.account.displayName ??
-      line.member.account.email ??
-      gt`Account ${{ number: index + 1 }}`,
+      pool.members.length > 1
+        ? gt`Total`
+        : (member.account.displayName ?? member.account.email ?? gt`Account ${{ number: 1 }}`),
   }));
   return (
     <div className="min-w-0 space-y-3 border-t border-border/60 pt-4 md:col-span-2">
@@ -136,6 +144,14 @@ export function UsageQuotaHistory({
               </SelectPopup>
             </Select>
           </div>
+          <Toggle
+            size="compact"
+            pressed={showPace}
+            onPressedChange={setShowPace}
+            aria-label={gt`Pace line`}
+          >
+            {gt`Pace line`}
+          </Toggle>
         </div>
       </div>
       <svg
@@ -153,7 +169,7 @@ export function UsageQuotaHistory({
                   x={x(Math.max(from, day.startMs))}
                   y={y(0)}
                   width={x(Math.min(to, day.endMs)) - x(Math.max(from, day.startMs))}
-                  height={y(100) - y(0)}
+                  height={y(capacity) - y(0)}
                   fill="var(--muted-foreground)"
                   fillOpacity={0.07}
                 />
@@ -163,7 +179,7 @@ export function UsageQuotaHistory({
                   x1={x(day.startMs)}
                   x2={x(day.startMs)}
                   y1={y(0)}
-                  y2={y(100)}
+                  y2={y(capacity)}
                   stroke="var(--border)"
                   strokeOpacity={0.55}
                 />
@@ -171,7 +187,7 @@ export function UsageQuotaHistory({
             </g>
           ))}
         </g>
-        {[0, 50, 100].map((used) => (
+        {[0, capacity / 2, capacity].map((used) => (
           <g key={used}>
             <line x1={36} x2={plotWidth - 20} y1={y(used)} y2={y(used)} stroke="var(--border)" />
             <text
@@ -181,7 +197,7 @@ export function UsageQuotaHistory({
               fill="var(--muted-foreground)"
               fontSize={10}
             >
-              {100 - used}%
+              {capacity - used}%
             </text>
           </g>
         ))}
@@ -199,7 +215,7 @@ export function UsageQuotaHistory({
             x1={0}
             x2={0}
             y1={y(0)}
-            y2={y(100)}
+            y2={y(capacity)}
             gradientUnits="userSpaceOnUse"
           >
             <stop offset="0%" stopColor={color} stopOpacity={0.28} />
@@ -209,6 +225,21 @@ export function UsageQuotaHistory({
             <rect x={left} y={0} width={right - left} height={196} />
           </clipPath>
         </defs>
+        {showPace ? (
+          <g
+            clipPath={`url(#${clipId})`}
+            fill="none"
+            stroke="var(--color-zinc-25)"
+            strokeOpacity={0.22}
+            strokeWidth={1}
+            pointerEvents="none"
+            aria-hidden="true"
+          >
+            {lines.map(({ member, pace }) => (
+              <path key={member.account.key} d={path(pace)} />
+            ))}
+          </g>
+        ) : null}
         {lines.map(({ member, segments, resets, forecast, name, index }) => (
           <g
             key={member.account.key}

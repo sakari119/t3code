@@ -15,6 +15,8 @@ import {
   quotaDrainPerHour,
   quotaHistorySegments,
   startOfLocalDay,
+  sumQuotaSeries,
+  quotaPacePoints,
 } from "./usageLimitHistory.ts";
 
 const HOUR = 60 * 60 * 1000;
@@ -26,6 +28,41 @@ const at = (day: number, hour: number, minute = 0) =>
   addLocalDays(day0, day) + hour * HOUR + minute * 60 * 1000;
 
 describe("quota forecast", () => {
+  it("adds subscriptions at shared times and preserves each reset", () => {
+    const first = [
+      { atMs: 0, usedPercent: 20 },
+      { atMs: 10, usedPercent: 40 },
+      { atMs: 10, usedPercent: 0 },
+      { atMs: 20, usedPercent: 20 },
+    ];
+    const second = [
+      { atMs: 0, usedPercent: 50 },
+      { atMs: 5, usedPercent: 60 },
+      { atMs: 20, usedPercent: 90 },
+    ];
+    expect(sumQuotaSeries([first, second])).toEqual([
+      { atMs: 0, usedPercent: 70 },
+      { atMs: 5, usedPercent: 90 },
+      { atMs: 10, usedPercent: 110 },
+      { atMs: 10, usedPercent: 70 },
+      { atMs: 20, usedPercent: 110 },
+    ]);
+    expect(sumQuotaSeries([first, []])).toEqual([]);
+    expect(sumQuotaSeries([first, second.slice(1)])[0]).toEqual({ atMs: 5, usedPercent: 90 });
+    expect(
+      quotaPacePoints(
+        { windowDurationMins: 120, resetsAt: new Date(2 * HOUR).toISOString() },
+        0,
+        3 * HOUR,
+      ),
+    ).toEqual([
+      { atMs: 0, usedPercent: 0 },
+      { atMs: 2 * HOUR, usedPercent: 100 },
+      { atMs: 2 * HOUR, usedPercent: 0 },
+      { atMs: 3 * HOUR, usedPercent: 50 },
+    ]);
+  });
+
   it("uses observed consumption and resets without counting the reset as drain", () => {
     const now = at(0, 12);
     const points: LimitHistoryPoint[] = [

@@ -116,6 +116,139 @@ export function quotaGraphDays(fromMs: number, toMs: number) {
   return days;
 }
 
+export function quotaPacePoints(
+  window: Pick<ServerProviderUsageWindow, "resetsAt" | "windowDurationMins">,
+  fromMs: number,
+  toMs: number,
+): ProjectionPoint[] {
+  const duration = (window.windowDurationMins ?? 0) * 60_000;
+  const reset = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
+  if (!Number.isFinite(reset) || duration <= 0 || toMs <= fromMs) return [];
+  let start = reset + Math.floor((fromMs - reset) / duration) * duration;
+  const points = [{ atMs: fromMs, usedPercent: ((fromMs - start) / duration) * 100 }];
+  for (let boundary = start + duration; boundary <= toMs; boundary += duration) {
+    points.push({ atMs: boundary, usedPercent: 100 }, { atMs: boundary, usedPercent: 0 });
+    start = boundary;
+  }
+  if (start < toMs) points.push({ atMs: toMs, usedPercent: ((toMs - start) / duration) * 100 });
+  return points;
+}
+
+export function sumQuotaSeries(series: readonly (readonly ProjectionPoint[])[]): ProjectionPoint[] {
+  if (series.length === 0 || series.some((points) => points.length === 0)) return [];
+  const from = Math.max(...series.map((points) => points[0]!.atMs));
+  const to = Math.min(...series.map((points) => points.at(-1)!.atMs));
+  if (from > to) return [];
+  const times = [
+    ...new Set([from, to, ...series.flatMap((points) => points.map((point) => point.atMs))]),
+  ]
+    .filter((at) => at >= from && at <= to)
+    .sort((a, b) => a - b);
+  const sample = (points: readonly ProjectionPoint[], at: number, after: boolean) => {
+    let low = 0;
+    let high = points.length;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (points[middle]!.atMs < at) low = middle + 1;
+      else high = middle;
+    }
+    const next = points[low]!;
+    if (next.atMs === at) {
+      if (after) while (low + 1 < points.length && points[low + 1]!.atMs === at) low += 1;
+      return points[low]!.usedPercent;
+    }
+    const previous = points[low - 1]!;
+    return (
+      previous.usedPercent +
+      ((next.usedPercent - previous.usedPercent) * (at - previous.atMs)) /
+        (next.atMs - previous.atMs)
+    );
+  };
+  return times.flatMap((atMs) => {
+    const before = series.reduce((total, points) => total + sample(points, atMs, false), 0);
+    const after = series.reduce((total, points) => total + sample(points, atMs, true), 0);
+    return before === after
+      ? [{ atMs, usedPercent: after }]
+      : [
+          { atMs, usedPercent: before },
+          { atMs, usedPercent: after },
+        ];
+  });
+}
+
+export function quotaPoolTotals(pool: LimitPoolWindow) {
+  const capacity = pool.members.length * 100;
+  const used = pool.members.reduce(
+    (sum, member) => sum + Math.max(0, Math.min(100, member.window.usedPercent)),
+    0,
+  );
+  return { capacity, used, remaining: Math.round(capacity - used) };
+}
+
+export function quotaPoolHistory(
+  lines: ReturnType<typeof quotaHistoryLines>,
+  from: number,
+  to: number,
+) {
+  const single = lines[0];
+  if (lines.length === 1 && single)
+    return {
+      segments: single.segments,
+      resets: single.resets,
+      forecast: single.forecast,
+      pace: quotaPacePoints(single.member.window, from, to),
+    };
+  const points = sumQuotaSeries(
+    lines.map((line) => line.segments.flatMap((segment) => segment.points)),
+  );
+  const segments: { kind: "reading" | "gap"; points: ProjectionPoint[] }[] = [];
+  for (let index = 1; index < points.length; index += 1) {
+    const previous = points[index - 1]!;
+    const next = points[index]!;
+    const midpoint = (previous.atMs + next.atMs) / 2;
+    const kind =
+      previous.atMs !== next.atMs &&
+      lines.some((line) =>
+        line.segments.some(
+          (segment) =>
+            segment.kind === "gap" &&
+            segment.points[0]!.atMs < midpoint &&
+            segment.points.at(-1)!.atMs > midpoint,
+        ),
+      )
+        ? "gap"
+        : "reading";
+    const last = segments.at(-1);
+    if (last?.kind === kind) last.points.push(next);
+    else segments.push({ kind, points: [previous, next] });
+  }
+  if (segments.length === 0 && points.length > 0) segments.push({ kind: "reading", points });
+  const forecasts = lines.map((line) => line.forecast);
+  const forecastPoints = sumQuotaSeries(forecasts.map((forecast) => forecast?.points ?? []));
+  const sumRate = (key: "drainPerHour" | "pacePerHour") =>
+    forecasts.every((forecast) => forecast?.[key] != null)
+      ? forecasts.reduce((sum, forecast) => sum + (forecast?.[key] ?? 0), 0)
+      : null;
+  const capacity = lines.length * 100;
+  return {
+    segments,
+    resets: [...new Set(lines.flatMap((line) => line.resets))].sort((a, b) => a - b),
+    pace: sumQuotaSeries(lines.map((line) => quotaPacePoints(line.member.window, from, to))),
+    forecast:
+      forecastPoints.length === 0
+        ? null
+        : {
+            points: forecastPoints,
+            resets: [...new Set(forecasts.flatMap((forecast) => forecast?.resets ?? []))].sort(
+              (a, b) => a - b,
+            ),
+            drainPerHour: sumRate("drainPerHour"),
+            pacePerHour: sumRate("pacePerHour"),
+            emptyAtMs: forecastPoints.find((point) => point.usedPercent >= capacity)?.atMs ?? null,
+          },
+  };
+}
+
 function localHourOf(ms: number): number {
   return new Date(ms).getHours();
 }

@@ -13102,17 +13102,6 @@
     ["remaining"],
     "%"
   ],
-  "10dd7f02db88e9bd": [
-    "Segmento ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", queda un ",
-    ["remaining"],
-    "%, queda un ",
-    ["timeLeft"],
-    "% de la ventana"
-  ],
   "94cdb67e3a37baf6": "Mostrar detalles de la cuenta",
   "4dc2eff55b627972": [
     "Segmento ",
@@ -13946,5 +13935,8 @@
   "f961eef1a104feb5": [" · Empty ", ["time"]],
   "b0fc53899026963b": " · More history needed",
   "790c836e87c027e7": [" · Drain ", ["rate"], "%/h"],
-  "9ca3855eac31e955": [" · Window average ", ["rate"], "%/h"]
+  "9ca3855eac31e955": [" · Window average ", ["rate"], "%/h"],
+  "7fdea13c787cc4a3": ["of ", ["capacity"], "%"],
+  "bc2694b12b40e83b": "Pace line",
+  "e050f4aa371e7fb9": "Total"
 }

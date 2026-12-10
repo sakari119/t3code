@@ -12316,17 +12316,6 @@
   "a4620bf76d66be52": "허용",
   "25c7d7571a5d3ccf": "허용 안 함",
   "ab1e5c251a7e98be": ["구간 ", ["index"], ", ", ["account"], ", ", ["remaining"], "% 남음"],
-  "10dd7f02db88e9bd": [
-    "구간 ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["remaining"],
-    "% 남음, 기간 ",
-    ["timeLeft"],
-    "% 남음"
-  ],
   "94cdb67e3a37baf6": "계정 세부 정보 표시",
   "4dc2eff55b627972": [
     "구간 ",
@@ -13094,5 +13083,8 @@
   "f961eef1a104feb5": [" · Empty ", ["time"]],
   "b0fc53899026963b": " · More history needed",
   "790c836e87c027e7": [" · Drain ", ["rate"], "%/h"],
-  "9ca3855eac31e955": [" · Window average ", ["rate"], "%/h"]
+  "9ca3855eac31e955": [" · Window average ", ["rate"], "%/h"],
+  "7fdea13c787cc4a3": ["of ", ["capacity"], "%"],
+  "bc2694b12b40e83b": "Pace line",
+  "e050f4aa371e7fb9": "Total"
 }

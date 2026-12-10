@@ -1,3 +1,4 @@
+import { quotaPoolTotals } from "@t3tools/shared/usageLimitHistory";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { minuteTick } from "@t3tools/client-runtime/clock";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
@@ -163,12 +164,13 @@ function PoolWindowCard(props: {
   readonly description?: string;
 }) {
   const { pool, now } = props;
+  const totals = quotaPoolTotals(pool);
   const theme = useTheme();
   const m = useMessages();
   const navigation = useNavigation<StackNavigationProp<UsageRoutes>>();
   const nextRefill = pool.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
   const refill = nextRefill
-    ? refillLabel(nextRefill.member.window, now, nextRefill.restoresPercent, m)
+    ? refillLabel(nextRefill.member.window, now, Math.round(nextRefill.member.refillPercent), m)
     : null;
   const openAccount = (account: LimitAccount) =>
     navigation.push("UsageAccount", {
@@ -192,10 +194,11 @@ function PoolWindowCard(props: {
           )}
           <View layout={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
             <Text fontSize={30} fontWeight="bold" color={theme.foreground}>
-              {`${pool.remainingPercent}%`}
+              {`${totals.remaining}%`}
             </Text>
             <Text fontSize={14} color={theme.secondary}>
               {m(msg({ context: "follows a bold percentage, as in 40% left" })`left`)}
+              {totals.capacity > 100 ? ` ${m(msg`of ${{ capacity: totals.capacity }}%`)}` : ""}
             </Text>
           </View>
         </View>
@@ -215,13 +218,15 @@ function PoolWindowCard(props: {
           {refill}
         </Text>
       ) : null}
-      <View layout={{ flexDirection: "row", gap: 4 }}>
+      <View layout={{ gap: 4 }}>
         {pool.columns.map((member, index) => {
           if (!member.window) {
-            return <View key={member.account.key} layout={{ flex: 1, height: 28 }} />;
+            return <View key={member.account.key} layout={{ height: 28 }} />;
           }
           const { account, window } = member;
           const remaining = remainingPercent(window);
+          const credits = account.limits.resetCredits?.availableCount ?? 0;
+          const reset = resetLabels(window, now, m);
           const timeLeft = paceRemainingPercent(window, now);
           const color = normalizeProviderAccentColor(account.accentColor) ?? props.color;
           const refillPercent = window.resetsAt
@@ -231,7 +236,7 @@ function PoolWindowCard(props: {
             <Pressable
               key={account.key}
               onPress={() => openAccount(account)}
-              layout={{ flex: 1, height: 28, overflow: "hidden" }}
+              layout={{ height: 28, overflow: "hidden" }}
               style={{ background: theme.subtle, cornerRadius: 6 }}
             >
               <View layout={{ ...FILL, flexDirection: "row" }} isUserInteractionEnabled={false}>
@@ -245,74 +250,62 @@ function PoolWindowCard(props: {
               </View>
               <PaceTick timeLeft={timeLeft === null ? null : 100 - timeLeft} />
               <View
-                layout={{ ...FILL, justifyContent: "center", alignItems: "center" }}
+                layout={{
+                  ...FILL,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  paddingLeft: 8,
+                  paddingRight: 8,
+                }}
                 isUserInteractionEnabled={false}
               >
-                <Text fontSize={12} fontWeight="medium" color={theme.foreground}>
-                  {String(index + 1)}
-                </Text>
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
-      <View>
-        {pool.columns.map(({ account, window }, index) => {
-          if (!window) return null;
-          const color = normalizeProviderAccentColor(account.accentColor) ?? props.color;
-          const credits = account.limits.resetCredits?.availableCount ?? 0;
-          const reset = resetLabels(window, now, m);
-          return (
-            <Pressable
-              key={account.key}
-              onPress={() => openAccount(account)}
-              layout={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8 }}
-            >
-              <View
-                layout={{
-                  width: 20,
-                  height: 20,
-                  justifyContent: "center",
-                  alignItems: "center",
-                  overflow: "hidden",
-                }}
-                style={{ background: theme.subtle, cornerRadius: 6 }}
-              >
-                <View layout={FILL} style={{ background: color, opacity: 0.35 }} />
-                <Text fontSize={12} fontWeight="medium" color={theme.foreground}>
-                  {String(index + 1)}
-                </Text>
-              </View>
-              {account.email ? <AccountChip email={account.email} /> : null}
-              <Text
-                fontSize={14}
-                fontWeight="medium"
-                color={theme.foreground}
-                numberOfLines={1}
-                iosRenderer="label"
-                layout={{ flex: 1 }}
-              >
-                {accountName(account, m)}
-              </Text>
-              <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
-                {`${remainingPercent(window)}%`}
-              </Text>
-              {reset ? (
-                <View layout={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <Icon name="arrow.clockwise" size={12} color={theme.secondary} />
-                  <Text fontSize={12} color={theme.secondary}>
-                    {reset.compact}
-                  </Text>
-                </View>
-              ) : null}
-              {credits ? (
-                <View layout={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <Icon name="ticket" size={13} color={theme.foreground} />
+                <View
+                  layout={{
+                    width: 20,
+                    height: 20,
+                    justifyContent: "center",
+                    alignItems: "center",
+                    overflow: "hidden",
+                  }}
+                  style={{ background: theme.subtle, cornerRadius: 6 }}
+                >
+                  <View layout={FILL} style={{ background: color, opacity: 0.35 }} />
                   <Text fontSize={12} fontWeight="medium" color={theme.foreground}>
-                    {String(credits)}
+                    {String(index + 1)}
                   </Text>
                 </View>
-              ) : null}
+                {account.email ? <AccountChip email={account.email} /> : null}
+                <Text
+                  fontSize={14}
+                  fontWeight="medium"
+                  color={theme.foreground}
+                  numberOfLines={1}
+                  iosRenderer="label"
+                  layout={{ flex: 1 }}
+                >
+                  {accountName(account, m)}
+                </Text>
+                <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
+                  {`${remainingPercent(window)}%`}
+                </Text>
+                {reset ? (
+                  <View layout={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                    <Icon name="arrow.clockwise" size={12} color={theme.secondary} />
+                    <Text fontSize={12} color={theme.secondary}>
+                      {reset.compact}
+                    </Text>
+                  </View>
+                ) : null}
+                {credits ? (
+                  <View layout={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                    <Icon name="ticket" size={13} color={theme.foreground} />
+                    <Text fontSize={12} fontWeight="medium" color={theme.foreground}>
+                      {String(credits)}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
             </Pressable>
           );
         })}

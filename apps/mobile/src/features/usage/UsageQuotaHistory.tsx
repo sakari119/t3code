@@ -4,6 +4,8 @@ import {
   quotaGraphDays,
   quotaGraphRange,
   quotaHistoryLines,
+  quotaPoolHistory,
+  quotaPoolTotals,
 } from "@t3tools/shared/usageLimitHistory";
 import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
 import { useGT } from "gt-react-native";
@@ -24,6 +26,7 @@ import {
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
+import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { serverEnvironment } from "../../state/server";
 
 const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
@@ -41,6 +44,7 @@ export function UsageQuotaHistory({
   const [width, setWidth] = useState(0);
   const [hours, setHours] = useState<1 | 3 | 6>(6);
   const [multiplier, setMultiplier] = useState(1);
+  const [showPace, setShowPace] = useState(false);
   const environmentIds = [
     ...new Set(
       pool.members.flatMap((member) =>
@@ -56,15 +60,21 @@ export function UsageQuotaHistory({
   const histories = useAtomValue(
     historyAtom(JSON.stringify({ environmentIds, days: historyDays })),
   );
+  const { capacity, used } = quotaPoolTotals(pool);
   const x = (at: number) => ((at - from) / (to - from)) * width;
-  const y = (used: number) => 8 + (Math.max(0, Math.min(100, used)) / 100) * 154;
+  const y = (used: number) => 8 + (Math.max(0, Math.min(capacity, used)) / capacity) * 154;
   const days = quotaGraphDays(from, to);
-  const lines = quotaHistoryLines(pool, histories, now, {
+  const individualLines = quotaHistoryLines(pool, histories, now, {
     hours,
     multiplier,
     horizonMs,
     fromMs: from,
   });
+  const combined = quotaPoolHistory(individualLines, from, to);
+  const lines = pool.members.slice(0, 1).map((member) => ({
+    ...combined,
+    member: { ...member, window: { ...member.window, usedPercent: used } },
+  }));
   const clipId = `quota-plot-${useId().replace(/:/g, "")}`;
   const gradientId = `${clipId}-fill`;
   const path = (points: readonly { readonly atMs: number; readonly usedPercent: number }[]) =>
@@ -78,7 +88,7 @@ export function UsageQuotaHistory({
     const first = points[0];
     const last = points.at(-1);
     if (!first || !last) return "";
-    return `${path(points)} L${x(last.atMs).toFixed(1)},${y(100)} L${x(first.atMs).toFixed(1)},${y(100)} Z`;
+    return `${path(points)} L${x(last.atMs).toFixed(1)},${y(capacity)} L${x(first.atMs).toFixed(1)},${y(capacity)} Z`;
   };
   const time = (at: number) =>
     new Intl.DateTimeFormat(undefined, {
@@ -113,8 +123,16 @@ export function UsageQuotaHistory({
         ]}
       />
       <View className="gap-1">
+        <View className="flex-row items-center justify-between">
+          <Text className="text-xs text-foreground-muted">{gt`Pace line`}</Text>
+          <ThemedSwitch
+            value={showPace}
+            onValueChange={setShowPace}
+            accessibilityLabel={gt`Pace line`}
+          />
+        </View>
         <View className="flex-row justify-between">
-          <Text className="text-2xs text-foreground-muted">100%</Text>
+          <Text className="text-2xs text-foreground-muted">{capacity}%</Text>
           <Text className="text-2xs text-foreground-muted">{gt`Now`}</Text>
           <Text className="text-2xs text-foreground-muted">{gt`Forecast`}</Text>
         </View>
@@ -134,7 +152,7 @@ export function UsageQuotaHistory({
                         x={x(Math.max(from, day.startMs))}
                         y={y(0)}
                         width={x(Math.min(to, day.endMs)) - x(Math.max(from, day.startMs))}
-                        height={y(100) - y(0)}
+                        height={y(capacity) - y(0)}
                         fill={color}
                         fillOpacity={0.055}
                       />
@@ -144,7 +162,7 @@ export function UsageQuotaHistory({
                         x1={x(day.startMs)}
                         x2={x(day.startMs)}
                         y1={y(0)}
-                        y2={y(100)}
+                        y2={y(capacity)}
                         stroke={color}
                         opacity={0.1}
                       />
@@ -152,7 +170,7 @@ export function UsageQuotaHistory({
                   </G>
                 ))}
               </G>
-              {[0, 50, 100].map((used) => (
+              {[0, capacity / 2, capacity].map((used) => (
                 <Line
                   key={used}
                   x1={0}
@@ -170,7 +188,7 @@ export function UsageQuotaHistory({
                   x1={0}
                   x2={0}
                   y1={y(0)}
-                  y2={y(100)}
+                  y2={y(capacity)}
                   gradientUnits="userSpaceOnUse"
                 >
                   <Stop offset="0%" stopColor={color} stopOpacity={0.28} />
@@ -180,6 +198,20 @@ export function UsageQuotaHistory({
                   <Rect x={0} y={0} width={width} height={170} />
                 </ClipPath>
               </Defs>
+              {showPace ? (
+                <G
+                  clipPath={`url(#${clipId})`}
+                  fill="none"
+                  stroke="white"
+                  strokeOpacity={0.22}
+                  strokeWidth={1}
+                  pointerEvents="none"
+                >
+                  {lines.map(({ member, pace }) => (
+                    <Path key={member.account.key} d={path(pace)} />
+                  ))}
+                </G>
+              ) : null}
               {lines.map(({ member, segments, resets, forecast }, index) => (
                 <G key={member.account.key} opacity={Math.max(0.4, 1 - index * 0.13)}>
                   <G clipPath={`url(#${clipId})`}>
@@ -252,9 +284,11 @@ export function UsageQuotaHistory({
       </View>
       {lines.map(({ member, forecast }, index) => (
         <Text key={member.account.key} className="text-xs text-foreground-muted">
-          {member.account.displayName ??
-            member.account.email ??
-            gt`Account ${{ number: index + 1 }}`}
+          {pool.members.length > 1
+            ? gt`Total`
+            : (member.account.displayName ??
+              member.account.email ??
+              gt`Account ${{ number: index + 1 }}`)}
           {forecast && forecast.drainPerHour !== null
             ? gt` · Drain ${{ rate: forecast.drainPerHour.toFixed(1) }}%/h`
             : gt` · More history needed`}

@@ -21520,5 +21520,7 @@
   "a50c9a0c9e4ff667": "No readings",
   "285174a84a0dc4bb": ["Reset: ", ["time"]],
   "790c836e87c027e7": [" · Drain ", ["rate"], "%/h"],
-  "9ca3855eac31e955": [" · Window average ", ["rate"], "%/h"]
+  "9ca3855eac31e955": [" · Window average ", ["rate"], "%/h"],
+  "7fdea13c787cc4a3": ["of ", ["capacity"], "%"],
+  "bc2694b12b40e83b": "Pace line"
 }
