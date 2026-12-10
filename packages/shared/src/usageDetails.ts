@@ -126,15 +126,17 @@ function addBucket(target: MutableTotals, bucket: UsageAttributedBucket): void {
     return;
   }
   const allocated = category.input + category.cacheRead + category.cacheWrite + category.output;
-  if (allocated > bucket.costUsd) {
+  // Four category values each round to six decimal places on the server.
+  if (allocated - bucket.costUsd > 0.000002) {
     target.unallocatedCostUsd += bucket.costUsd;
     return;
   }
-  target.categoryCostUsd.input += category.input;
-  target.categoryCostUsd.cacheRead += category.cacheRead;
-  target.categoryCostUsd.cacheWrite += category.cacheWrite;
-  target.categoryCostUsd.output += category.output;
-  target.unallocatedCostUsd += bucket.costUsd - allocated;
+  const roundingScale = allocated > bucket.costUsd ? bucket.costUsd / allocated : 1;
+  target.categoryCostUsd.input += category.input * roundingScale;
+  target.categoryCostUsd.cacheRead += category.cacheRead * roundingScale;
+  target.categoryCostUsd.cacheWrite += category.cacheWrite * roundingScale;
+  target.categoryCostUsd.output += category.output * roundingScale;
+  target.unallocatedCostUsd += Math.max(0, bucket.costUsd - allocated);
 }
 
 function freezeTotals(totals: MutableTotals): UsageDetailsTotals {

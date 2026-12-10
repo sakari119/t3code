@@ -272,40 +272,44 @@ describe("scan cache round trip", () => {
     },
   );
 
-  it("re-parses a v14 Codex entry that skipped records and restarts a clean one when it grows", () => {
-    const codex = (malformedRecords: readonly number[]): CachedFile => ({
-      size: 10,
-      mtimeMs: 100,
-      provider: "codex",
-      records: [record({ provider: "codex", model: "gpt-6-astra", dedupeKey: null })],
-      tailRecords: [],
-      malformedRecords,
-      position: position({
-        state: { ...initialCodexScanState(), model: "gpt-6-astra", sessionId: "session-a" },
-      }),
-    });
-    const original: ScanCache = new Map([
-      ["/skipped-codex.jsonl", codex([1])],
-      ["/clean-codex.jsonl", codex([])],
-    ]);
-    const v14 = { ...parse(makeScanCacheWriter()(original, {})), version: 14 };
+  it.each([14, 18])(
+    "re-parses v%s Codex entries to recover historical reasoning effort",
+    (version) => {
+      const codex = (malformedRecords: readonly number[]): CachedFile => ({
+        size: 10,
+        mtimeMs: 100,
+        provider: "codex",
+        records: [record({ provider: "codex", model: "gpt-6-astra", dedupeKey: null })],
+        tailRecords: [],
+        malformedRecords,
+        position: position({
+          state: { ...initialCodexScanState(), model: "gpt-6-astra", sessionId: "session-a" },
+        }),
+      });
+      const original: ScanCache = new Map([
+        ["/skipped-codex.jsonl", codex([1])],
+        ["/clean-codex.jsonl", codex([])],
+      ]);
+      const legacy = { ...parse(makeScanCacheWriter()(original, {})), version };
 
-    const restored = decodeScanCache(JSON.parse(JSON.stringify(v14)), TEST_FORMAT_MAP);
-    expect(restored.get("/skipped-codex.jsonl")).toEqual({
-      ...codex([1]),
-      size: -1,
-      position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
-    });
-    // Served while unchanged, but its state predates the latest snapshot time, so it cannot resume.
-    expect(restored.get("/clean-codex.jsonl")).toEqual({
-      ...codex([]),
-      position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
-    });
-    // The migrated entries persist without a state and load again under the current version.
-    expect(decodeScanCache(parse(makeScanCacheWriter()(restored, {})), TEST_FORMAT_MAP)).toEqual(
-      restored,
-    );
-  });
+      const restored = decodeScanCache(JSON.parse(JSON.stringify(legacy)), TEST_FORMAT_MAP);
+      expect(restored.get("/skipped-codex.jsonl")).toEqual({
+        ...codex([1]),
+        size: -1,
+        position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
+      });
+      // Keep deleted history, but force existing files to parse effort metadata again.
+      expect(restored.get("/clean-codex.jsonl")).toEqual({
+        ...codex([]),
+        size: -1,
+        position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
+      });
+      // The migrated entries persist without a state and load again under the current version.
+      expect(decodeScanCache(parse(makeScanCacheWriter()(restored, {})), TEST_FORMAT_MAP)).toEqual(
+        restored,
+      );
+    },
+  );
 
   it.each(["s:p:grok-4.5"])("re-parses v16 Grok transcripts with key %s", (dedupeKey) => {
     const original = cacheWith([

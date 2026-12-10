@@ -2277,6 +2277,7 @@ export const make = Effect.gen(function* () {
 
     const summary = {
       contractVersion: USAGE_CONTRACT_VERSION,
+      groupsByReasoningEffort: true,
       readAt: DateTime.formatIso(readAt),
       timeZone: input.timeZone,
       sinceDay: input.sinceDay,

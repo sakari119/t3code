@@ -175,6 +175,8 @@ export type UsageAccessRequest = typeof UsageAccessRequest.Type;
 
 export const UsageSummary = Schema.Struct({
   contractVersion: Schema.Number,
+  /** Distinguishes effort cells from older buckets that combine every reasoning level. */
+  groupsByReasoningEffort: Schema.optional(Schema.Literal(true)),
   readAt: Schema.String,
   timeZone: TrimmedNonEmptyString,
   sinceDay: UsageDay,

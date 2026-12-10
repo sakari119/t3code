@@ -160,6 +160,7 @@ function bucketKey(bucket: UsageBucket): string {
     bucket.hourStart ?? null,
     bucket.provider,
     bucket.model,
+    bucket.reasoningEffort ?? null,
     bucket.session === undefined
       ? null
       : [
@@ -225,6 +226,8 @@ function claimSources(
       if (
         owner?.source.status !== "ok" ||
         Date.parse(environment.summary.readAt) <= Date.parse(owner.environment.summary.readAt) ||
+        environment.summary.groupsByReasoningEffort !==
+          owner.environment.summary.groupsByReasoningEffort ||
         JSON.stringify(environment.summary.modelFilter) !==
           JSON.stringify(owner.environment.summary.modelFilter)
       ) {

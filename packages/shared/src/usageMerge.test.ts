@@ -334,56 +334,70 @@ describe("mergeUsage", () => {
     expect(mergeUsage([partial], USAGE_CONTRACT_VERSION).costUsd).toBe(4);
   });
 
-  it("keeps new cells from a later partial scan without recounting older cells", () => {
-    const source = { provider: "claude" as const, hostId: "mac", homePath: "/home/theo/.claude" };
-    const complete = environment(
-      "old",
-      summary([bucket()], [source], USAGE_MERGE_COMPATIBLE_SINCE),
-    );
-    const partialSummary = summary(
-      [
-        bucket({ sourcePath: source.homePath, costUsd: 4, records: 2 }),
-        bucket({
-          day: "2026-08-08" as UsageDay,
-          sourcePath: source.homePath,
-          costUsd: 3,
-          records: 1,
-        }),
-      ],
-      [{ ...source, distinctSessions: 2 }],
-    );
-    const partial = environment("new", {
-      ...partialSummary,
-      readAt: "2026-08-08T01:00:00.000Z",
-      sources: partialSummary.sources.map((entry) => ({ ...entry, status: "partial" as const })),
-    });
-
-    for (const ordered of [
-      [complete, partial],
-      [partial, complete],
-    ]) {
-      const merged = mergeUsage(ordered, USAGE_CONTRACT_VERSION);
-      expect(merged.costUsd).toBe(13);
-      expect(merged.records).toBe(6);
-      expect(merged.sessions).toBe(2);
-      expect(merged.daily.map(({ day, costUsd }) => [day, costUsd])).toEqual([
-        ["2026-08-07", 10],
-        ["2026-08-08", 3],
-      ]);
-      expect(merged.contributingEnvironments).toEqual(
-        ordered.map(({ environmentId }) => environmentId),
+  it.each(["day", "effort"])(
+    "keeps new %s cells from a later partial scan without recounting older cells",
+    (dimension) => {
+      const source = { provider: "claude" as const, hostId: "mac", homePath: "/home/theo/.claude" };
+      const complete = environment("old", {
+        ...summary([bucket({ reasoningEffort: "high" })], [source], USAGE_MERGE_COMPATIBLE_SINCE),
+        groupsByReasoningEffort: true,
+      });
+      const partialSummary = summary(
+        [
+          bucket({ sourcePath: source.homePath, costUsd: 4, records: 2, reasoningEffort: "high" }),
+          bucket({
+            day: (dimension === "day" ? "2026-08-08" : "2026-08-07") as UsageDay,
+            reasoningEffort: dimension === "effort" ? "low" : "high",
+            sourcePath: source.homePath,
+            costUsd: 3,
+            records: 1,
+          }),
+        ],
+        [{ ...source, distinctSessions: 2 }],
       );
-      expect(merged.duplicateSources).toEqual(["new: /home/theo/.claude"]);
-    }
+      const partial = environment("new", {
+        ...partialSummary,
+        groupsByReasoningEffort: true,
+        readAt: "2026-08-08T01:00:00.000Z",
+        sources: partialSummary.sources.map((entry) => ({ ...entry, status: "partial" as const })),
+      });
 
-    const filtered = environment("new", {
-      ...partial.summary,
-      modelFilter: { exclude: [{ model: "claude-fable-5" }] },
-    });
-    const merged = mergeUsage([complete, filtered], USAGE_CONTRACT_VERSION);
-    expect(merged.costUsd).toBe(10);
-    expect(merged.sessions).toBe(1);
-  });
+      for (const ordered of [
+        [complete, partial],
+        [partial, complete],
+      ]) {
+        const merged = mergeUsage(ordered, USAGE_CONTRACT_VERSION);
+        expect(merged.costUsd).toBe(13);
+        expect(merged.records).toBe(6);
+        expect(merged.sessions).toBe(2);
+        expect(merged.daily.map(({ day, costUsd }) => [day, costUsd])).toEqual(
+          dimension === "day"
+            ? [
+                ["2026-08-07", 10],
+                ["2026-08-08", 3],
+              ]
+            : [["2026-08-07", 13]],
+        );
+        expect(merged.contributingEnvironments).toEqual(
+          ordered.map(({ environmentId }) => environmentId),
+        );
+        expect(merged.duplicateSources).toEqual(["new: /home/theo/.claude"]);
+      }
+
+      const filtered = environment("new", {
+        ...partial.summary,
+        modelFilter: { exclude: [{ model: "claude-fable-5" }] },
+      });
+      const merged = mergeUsage([complete, filtered], USAGE_CONTRACT_VERSION);
+      expect(merged.costUsd).toBe(10);
+      expect(merged.sessions).toBe(1);
+      const legacyComplete = {
+        ...complete,
+        summary: { ...complete.summary, groupsByReasoningEffort: undefined },
+      };
+      expect(mergeUsage([legacyComplete, partial], USAGE_CONTRACT_VERSION).costUsd).toBe(10);
+    },
+  );
 
   it("identifies an environment reporting an older contract version", () => {
     const merged = mergeUsage(

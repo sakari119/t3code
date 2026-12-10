@@ -86,6 +86,30 @@ function attribution(
 }
 
 describe("buildUsageDetails", () => {
+  it("keeps category costs when six-place rounding exceeds the unrounded total", () => {
+    const environmentId = EnvironmentId.make("rounding");
+    const summary = attribution("rounding", [
+      {
+        threadId: "tiny",
+        projectId: "project",
+        provider: "codex",
+        model: "gpt-6-sol",
+        costUsd: 0.0000006,
+        inputTokens: 1,
+        outputTokens: 0,
+        reasoningTokens: 0,
+        categoryCostUsd: { input: 0.000001, cacheRead: 0, cacheWrite: 0, output: 0 },
+      },
+    ]);
+    const view = buildUsageAttribution([{ environmentId, label: "Rounding", summary }]);
+    const details = buildUsageDetails(view, {
+      kind: "thread",
+      environmentId,
+      threadId: ThreadId.make("tiny"),
+    });
+    expect(details.total.categoryCostUsd.input).toBeCloseTo(details.total.costUsd, 12);
+    expect(details.total.unallocatedCostUsd).toBe(0);
+  });
   it("counts remote descendants once through cycles and separates provider, model, and effort", () => {
     const parentEnvironment = EnvironmentId.make("local");
     const childEnvironment = EnvironmentId.make("remote");

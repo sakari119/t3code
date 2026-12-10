@@ -88,6 +88,7 @@ export function buildUsageAttribution(
     claims.contributions.map((contribution) => [contribution.environmentId, contribution.buckets]),
   );
   const subjects = new Map<string, UsageSubjectTotals>();
+  const directBuckets = new Map<string, UsageAttributedBucket[]>();
   const edges = new Map<string, Set<string>>();
   const missing = new Map<string, number>();
   let unassigned = zero();
@@ -95,12 +96,14 @@ export function buildUsageAttribution(
   for (const environment of selected) {
     for (const subject of environment.summary.subjects) {
       const key = scopedKey(environment.environmentId, usageSubjectKey(subject));
+      const buckets: UsageAttributedBucket[] = [];
+      directBuckets.set(key, buckets);
       subjects.set(key, {
         key,
         environmentId: environment.environmentId,
         environmentLabel: environment.label,
         subject,
-        buckets: [],
+        buckets,
         direct: zero(),
         inclusive: zero(),
         linked: zero(),
@@ -118,12 +121,13 @@ export function buildUsageAttribution(
           : null;
       const subject = key === null ? undefined : subjects.get(key);
       if (subject === undefined) unassigned = add(unassigned, amount);
-      else
+      else {
+        directBuckets.get(subject.key)?.push(bucket);
         subjects.set(subject.key, {
           ...subject,
-          buckets: [...subject.buckets, bucket],
           direct: add(subject.direct, amount),
         });
+      }
     }
   }
   for (const environment of selected)
