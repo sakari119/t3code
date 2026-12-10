@@ -1,4 +1,5 @@
 import { copySnapshot as copySnapshotToClipboard } from "./copySnapshot";
+import { useAtomValue } from "@effect/atom-react";
 import { InlineAudioPreview } from "../files/InlineAudioPreview";
 import { filePreviewKind } from "@t3tools/shared/filePreview";
 import type { MarkdownExtensions } from "~/markdown/wordsHast";
@@ -420,7 +421,14 @@ function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mess
             />
             <div className="flex items-center gap-0.5">
               {typeof revertTurnCount === "number" && (
-                <RevertUserMessageButton turnCount={revertTurnCount} messageId={row.message.id} />
+                <RevertUserMessageButton
+                  turnCount={revertTurnCount}
+                  messageId={row.message.id}
+                  supportsFork={
+                    row.message.inputIntent !== "steer" &&
+                    row.message.inputIntent !== "promoted_queued_to_steer"
+                  }
+                />
               )}
               <MessageCopyButton text={text} variant="ghost" />
               {promptLink !== null && (
@@ -508,6 +516,10 @@ function UserMessageProjectedStatus({ row }: { row: Extract<TimelineRow, { kind:
 
 function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
   const ctx = use(TimelineRowCtx);
+  const forkEditing = useAtomValue(
+    serverEnvironment.configValueAtom(ctx.activeThreadEnvironmentId),
+    (config) => config?.environment.capabilities.threadForkBeforeRun === true,
+  );
   const gt = useGT();
   const m = useMessages();
   const { onImageExpand, onFileOpen } = ctx;
@@ -575,7 +587,16 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   );
   const isAnnotationScreenshot = (image: { readonly id: string }) =>
     annotationScreenshotIds.has(image.id);
-  const revertTurnCount = row.revertTurnCount;
+  const revertTurnCount =
+    row.revertTurnCount ??
+    (forkEditing &&
+    ctx.canOperateThread &&
+    row.message.runId !== null &&
+    row.message.createdBy !== "agent" &&
+    row.message.inputIntent !== "steer" &&
+    row.message.inputIntent !== "promoted_queued_to_steer"
+      ? 0
+      : undefined);
   const attachmentReferences = collectComposerContextReferences(resolvedContext.text).flatMap(
     (occurrence) => {
       const record = asKnownContextRecord(resolvedContext.recordsById.get(occurrence.contextId));
@@ -932,7 +953,14 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
       </SharedTooltipTrigger>
       <div className={cn("flex items-center gap-0.5", floatActions && "flex-wrap justify-end")}>
         {typeof revertTurnCount === "number" && (
-          <RevertUserMessageButton turnCount={revertTurnCount} messageId={row.message.id} />
+          <RevertUserMessageButton
+            turnCount={revertTurnCount}
+            messageId={row.message.id}
+            supportsFork={
+              row.message.inputIntent !== "steer" &&
+              row.message.inputIntent !== "promoted_queued_to_steer"
+            }
+          />
         )}
         {copyText && (
           <MessageCopyButton
@@ -1231,13 +1259,19 @@ function UserMessageIntentMarker({
 function RevertUserMessageButton({
   turnCount,
   messageId,
+  supportsFork = true,
 }: {
   turnCount: number;
   messageId: MessageId;
+  supportsFork?: boolean;
 }) {
   const ctx = use(TimelineRowCtx);
   const activity = use(TimelineRowActivityCtx);
   const gt = useGT();
+  const forkEditing = useAtomValue(
+    serverEnvironment.configValueAtom(ctx.activeThreadEnvironmentId),
+    (config) => supportsFork && config?.environment.capabilities.threadForkBeforeRun === true,
+  );
 
   return (
     <SharedTooltipTrigger
@@ -1248,12 +1282,16 @@ function RevertUserMessageButton({
           variant="ghost"
           disabled={activity.isRevertingCheckpoint || activity.isWorking}
           onClick={() => ctx.onRevertToTurnCount(turnCount, messageId)}
-          aria-label={gt`Edit from here`}
+          aria-label={forkEditing ? gt`Edit in a new chat` : gt`Edit from here`}
         />
       }
       label={
         <>
-          <T>Edit from here</T>
+          {forkEditing ? (
+            <T>Edit in a new chat. Keep this conversation and use the same folder.</T>
+          ) : (
+            <T>Edit from here</T>
+          )}
         </>
       }
     >

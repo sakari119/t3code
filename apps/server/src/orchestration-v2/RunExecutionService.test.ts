@@ -3883,6 +3883,9 @@ function runBackgroundItemScenario(
     readonly onFinalized?: (
       events: ReadonlyArray<OrchestrationV2DomainEvent>,
     ) => Effect.Effect<void>;
+    readonly onFinalizedEffects?: (
+      effects: ReadonlyArray<PendingOrchestrationEffectV2>,
+    ) => Effect.Effect<void>;
   },
 ) {
   return Effect.gen(function* () {
@@ -3947,6 +3950,7 @@ function runBackgroundItemScenario(
                 ) {
                   yield* Ref.update(observed, (current) => [...current, "root-finalized"]);
                   yield* options?.onFinalized?.(input.events) ?? Effect.void;
+                  yield* options?.onFinalizedEffects?.(input.effects) ?? Effect.void;
                 }
                 return [];
               }),
@@ -4505,3 +4509,37 @@ function streamedMessageEvent(input: {
     },
   } as ProviderAdapter.ProviderAdapterV2Event;
 }
+
+it.effect.each(["oom_kill", "ECONNRESET"] as const)(
+  "persists delayed continuation only for a memory kill (%s)",
+  (code) =>
+    Effect.gen(function* () {
+      const effects: PendingOrchestrationEffectV2[] = [];
+      const startedAt = yield* DateTime.now;
+      yield* runBackgroundItemScenario(
+        `memory-recovery-${code}`,
+        (ids) => {
+          const terminal = rootTerminalEvent(ids, "failed");
+          if (terminal.type !== "turn.terminal" || terminal.status !== "failed") return [];
+          return [{ ...terminal, failure: { ...terminal.failure, code } }];
+        },
+        {
+          onFinalizedEffects: (written) =>
+            Effect.sync(() => {
+              effects.push(...written);
+            }),
+        },
+      );
+      assert.lengthOf(effects, code === "oom_kill" ? 1 : 0);
+      if (code === "oom_kill") {
+        const [effect] = effects;
+        assert.isDefined(effect);
+        assert.equal(effect.request.type, "provider-runtime.continue");
+        assert.isDefined(effect.availableAt);
+        assert.equal(
+          DateTime.toEpochMillis(effect.availableAt) - DateTime.toEpochMillis(startedAt),
+          15_000,
+        );
+      }
+    }),
+);

@@ -1,4 +1,6 @@
 import { m } from "../i18n/messages";
+import { Button } from "./ui/button";
+import { CircleAlertIcon } from "lucide-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
@@ -484,7 +486,7 @@ type ChatViewProps =
       reserveTitleBarControlInset?: boolean;
       forceExpandedMobileComposer?: boolean;
       /** A side chat in its parent's right panel; the parent keeps the keyboard and workspace UI. */
-      embedded?: SideChatParentPanel;
+      embedded?: SideChatParentPanel | "split";
       routeKind: "server";
       draftId?: never;
     }
@@ -574,9 +576,10 @@ export default function ChatView(props: ChatViewProps) {
     onDiffPanelOpen,
     reserveTitleBarControlInset = true,
     forceExpandedMobileComposer = false,
-    embedded: parentPanel,
+    embedded: embeddedMode,
   } = props;
-  const embedded = parentPanel !== undefined;
+  const parentPanel = typeof embeddedMode === "object" ? embeddedMode : undefined;
+  const embedded = embeddedMode !== undefined;
   const panelHostShell = useQuietThreadShell(parentPanel?.hostRef ?? null);
   const canOperateThread = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
@@ -2794,6 +2797,7 @@ export default function ChatView(props: ChatViewProps) {
     runIsLive: (isWorking && activeRuntime?.status !== "waiting") || phase === "connecting",
     pendingBackgroundTasks,
     turnItems: serverProjection?.turnItems ?? EMPTY_TURN_ITEMS,
+    workRuns: serverProjection?.runs ?? [],
     activePendingApproval,
     activePendingUserInput,
     localCheckoutBranchMismatch,
@@ -3002,7 +3006,40 @@ export default function ChatView(props: ChatViewProps) {
             ),
           ]
         : [];
-    const limitRecoveryItems = limitRecoveryBanner === null ? [] : [limitRecoveryBanner];
+    const memoryRecovery =
+      serverRuntime?.status === "failed" &&
+      serverRuntime.lastErrorCode === "oom_kill" &&
+      settings.autoResumeMemoryKilledThreads &&
+      activeThread?.latestRun?.stopRequested !== true &&
+      !serverProjection?.turnItems.some(
+        (item) => item.type === "run_interrupt_request" && item.runId === activeLatestRun?.runId,
+      );
+    const memoryRecoveryItems: ComposerBannerStackItem[] = memoryRecovery
+      ? [
+          {
+            id: "memory-recovery",
+            variant: "info",
+            icon: <CircleAlertIcon />,
+            title: gt`Memory limit reached. This task will retry automatically.`,
+            description: gt`Retries wait 15 seconds to five minutes. Double-click Stop to cancel.`,
+            actions: (
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={!canOperateThread}
+                onClick={(event) => {
+                  if (event.detail === 0) void onInterruptStable();
+                }}
+                onDoubleClick={() => void onInterruptStable()}
+              >{gt`Stop retries`}</Button>
+            ),
+          },
+        ]
+      : [];
+    const limitRecoveryItems = [
+      ...memoryRecoveryItems,
+      ...(limitRecoveryBanner === null ? [] : [limitRecoveryBanner]),
+    ];
     const extensionStatusBanner = extensionStatusBannerItem(
       deriveProviderExtensionStatuses(serverProjection),
     );
@@ -3235,7 +3272,8 @@ export default function ChatView(props: ChatViewProps) {
   });
   // An embedded thread's commands run in its host's terminal, which is the host's checkout.
   const runsOutsideHostCheckout =
-    embedded && (activeThread?.worktreePath ?? null) !== (panelHostShell?.worktreePath ?? null);
+    parentPanel !== undefined &&
+    (activeThread?.worktreePath ?? null) !== (panelHostShell?.worktreePath ?? null);
   // A maximized panel covers the terminal drawer the command runs in.
   const runSideChatShellCommandStable = useStableCallback((command: string) => {
     if (activeThreadRef) useRightPanelStore.getState().setMaximized(activeThreadRef, false);
@@ -4246,6 +4284,7 @@ export default function ChatView(props: ChatViewProps) {
                                     : composerBannerItems
                                 }
                                 resumeCompactionTokens={resumeCompactionTokens}
+                                contextWindow={activeContextWindow}
                                 keepFullHistory={keepFullHistory}
                                 onToggleKeepFullHistory={toggleKeepFullHistoryStable}
                                 sideChatAvailable={sideChat.available}

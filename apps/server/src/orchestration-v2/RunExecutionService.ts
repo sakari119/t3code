@@ -1,4 +1,6 @@
 import { makeAssistantStreamingFilter } from "./assistantStreaming.ts";
+import { AgentScope } from "@t3tools/shared/AgentScope";
+import type * as EffectOutbox from "./EffectOutbox.ts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   isDelegatedAppThread,
@@ -646,6 +648,10 @@ export interface RunExecutionServiceV2StartRootRunInput {
   readonly baseline?: Effect.Effect<void>;
   readonly providerTurnOrdinal: number;
   readonly nativeThreadHasTurns?: boolean;
+  readonly loadRecoveryHistory?: () => Effect.Effect<
+    ReadonlyArray<OrchestrationV2Run>,
+    ProjectionStoreV2Error
+  >;
   readonly resume?: boolean;
   readonly loadInheritedBackgroundTurnItems?: () => Effect.Effect<
     ReadonlyArray<InheritedBackgroundTurnItemRoute>,
@@ -735,6 +741,7 @@ export const layer: Layer.Layer<
     const finalizationObserver = yield* RunFinalizationService.RunFinalizationObserver;
     const turnAnalytics = yield* ProviderUsageAnalytics.ProviderTurnAnalytics;
     const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
+    const agentScope = yield* AgentScope;
 
     const writeFinalRunEvents = Effect.fn("RunExecutionService.writeFinalRunEvents")(
       function* (input: {
@@ -756,6 +763,10 @@ export const layer: Layer.Layer<
         readonly terminal: ProviderTerminalEvent;
         readonly completedAt?: DateTime.Utc;
         readonly failureItemPersisted: boolean;
+        readonly loadRecoveryHistory?: () => Effect.Effect<
+          ReadonlyArray<OrchestrationV2Run>,
+          ProjectionStoreV2Error
+        >;
         readonly refreshAfterTurn: Effect.Effect<void>;
         readonly writeIfRunCurrent?: {
           readonly activeAttemptId: RunAttemptId;
@@ -882,6 +893,39 @@ export const layer: Layer.Layer<
           `command:effect:checkpoint.capture:${input.run.id}`,
         );
         // Stopped runs capture rollback points for the next message; enqueue before later starts on this effect lane.
+        const memoryKilled =
+          input.terminal.status === "failed" &&
+          (input.terminal.failure.code === "oom_kill" ||
+            (yield* agentScope.oomKilled(input.run.threadId)));
+        const recoveryEffects: Array<EffectOutbox.PendingOrchestrationEffectV2> = [];
+        if (memoryKilled) {
+          const runs =
+            input.loadRecoveryHistory === undefined ? [] : yield* input.loadRecoveryHistory();
+          const byId = new Map(runs.map((run) => [run.id, run]));
+          const visited = new Set<string>();
+          let prior = input.run;
+          let depth = 0;
+          while (prior.restartContinuationOfRunId !== undefined && !visited.has(prior.id)) {
+            visited.add(prior.id);
+            const parent = byId.get(prior.restartContinuationOfRunId);
+            if (parent === undefined) break;
+            depth += 1;
+            prior = parent;
+          }
+          recoveryEffects.push({
+            id: `effect:restart-continuation:${input.run.id}`,
+            commandId: CommandId.make(`command:memory-recovery:${input.run.id}`),
+            threadId: input.run.threadId,
+            availableAt: DateTime.add(completedAt, {
+              seconds: Math.min(300, 15 * 2 ** Math.min(depth, 5)),
+            }),
+            request: {
+              type: "provider-runtime.continue",
+              sourceRunId: input.run.id,
+              cause: "oom_kill",
+            },
+          });
+        }
         const finalization = {
           effects:
             input.terminal.status === "completed" ||
@@ -899,7 +943,7 @@ export const layer: Layer.Layer<
                     },
                   },
                 ]
-              : [],
+              : recoveryEffects,
           events: [
             ...cascadedSubagentEvents,
             ...(yield* interruptLostToolCalls({
@@ -1010,7 +1054,13 @@ export const layer: Layer.Layer<
                       providerThreadId: input.terminal.providerThreadId,
                       providerTurnId: input.terminal.providerTurnId,
                       itemOrdinal: input.terminal.failureItemOrdinal,
-                      failure: input.terminal.failure,
+                      failure: memoryKilled
+                        ? {
+                            ...input.terminal.failure,
+                            code: "oom_kill",
+                            message: "Killed: out of memory.",
+                          }
+                        : input.terminal.failure,
                       occurredAt: completedAt,
                     }),
                   },
@@ -1190,6 +1240,9 @@ export const layer: Layer.Layer<
                 cause,
               });
               yield* writeFinalRunEvents({
+                ...(input.loadRecoveryHistory === undefined
+                  ? {}
+                  : { loadRecoveryHistory: input.loadRecoveryHistory }),
                 run: input.run,
                 rootNode: input.rootNode,
                 checkpointScope: input.checkpointScope,
@@ -1331,6 +1384,9 @@ export const layer: Layer.Layer<
                   ? yield* input.loadDroppedInlineHandoffs()
                   : undefined;
               return yield* writeFinalRunEvents({
+                ...(input.loadRecoveryHistory === undefined
+                  ? {}
+                  : { loadRecoveryHistory: input.loadRecoveryHistory }),
                 run: input.run,
                 rootNode: input.rootNode,
                 checkpointScope: input.checkpointScope,
@@ -2210,6 +2266,9 @@ export const layer: Layer.Layer<
                     : [];
                   let nextRetryWarningAt = completedAt;
                   yield* writeFinalRunEvents({
+                    ...(input.loadRecoveryHistory === undefined
+                      ? {}
+                      : { loadRecoveryHistory: input.loadRecoveryHistory }),
                     run: input.run,
                     rootNode: input.rootNode,
                     checkpointScope: input.checkpointScope,
@@ -2402,6 +2461,9 @@ export const layer: Layer.Layer<
                     Ref.get(openRunOwnedSubagents).pipe(
                       Effect.flatMap((openSubagents) =>
                         writeFinalRunEvents({
+                          ...(input.loadRecoveryHistory === undefined
+                            ? {}
+                            : { loadRecoveryHistory: input.loadRecoveryHistory }),
                           run: input.run,
                           rootNode: input.rootNode,
                           checkpointScope: input.checkpointScope,

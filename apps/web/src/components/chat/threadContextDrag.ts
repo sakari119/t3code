@@ -7,7 +7,7 @@ export const THREAD_CONTEXT_DROP_EVENT = "t3-thread-context-drop";
 
 export function useThreadContextDrop(
   targetRef: RefObject<EventTarget | null>,
-  environmentId: EnvironmentId,
+  environmentId: EnvironmentId | null,
   targetKey: string,
   onDrop: (refs: ReadonlyArray<ThreadContextDropRef>, isActive: () => boolean) => void,
 ) {

@@ -150,7 +150,9 @@ import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { registerAdvanceToNextThread } from "../advanceToNextThread";
 import { registerSettleAndAdvance } from "../settleAndAdvance";
 import { resolveThreadActionProjectRef, startNewThreadFromContext } from "../lib/chatThreadActions";
-import { useClientSettings } from "../hooks/useSettings";
+import { useClientSettings, updateClientSettings } from "../hooks/useSettings";
+import { useWorkspaceInterface } from "../hooks/useWorkspaceInterface";
+import { useSplitChatStore } from "../splitChatStore";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { useNowMinute } from "../hooks/useNowMinute";
@@ -439,6 +441,9 @@ function routeThreadOnly(
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
 function useSidebarThreads(input: {
+  readonly compactList: boolean;
+  readonly includeSettled: boolean;
+  readonly includeSnoozed: boolean;
   readonly projectScopeKey: string | null;
   readonly scopedProjectKeys: ReadonlySet<string> | null;
   readonly serverConfigs: ReadonlyMap<EnvironmentId, EnvironmentServerConfig>;
@@ -466,10 +471,14 @@ function useSidebarThreads(input: {
     folderGroups,
     keepEmptyFolders: keepEmpty,
   } = input;
+  const localEnvironmentId = usePrimaryEnvironmentId();
+  const includeOtherComputers = useWorkspaceInterface("includeRemoteChats");
   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
   // Folders already separate the work, so boring mode has no Working shelf.
   const workingShelfEnabled =
-    useClientSettings((s) => s.sidebarWorkingShelfEnabled) && folderGroups === null;
+    useClientSettings((s) => s.sidebarWorkingShelfEnabled) &&
+    folderGroups === null &&
+    !input.compactList;
   const inboxReturnsVersion = useSyncExternalStore(
     inboxReturns.subscribe,
     inboxReturns.getSnapshot,
@@ -508,7 +517,7 @@ function useSidebarThreads(input: {
       ? settledTail.count
       : THREAD_LIST_SETTLED_INITIAL_COUNT;
 
-  const partition = partitionSidebarThreads({
+  const originalPartition = partitionSidebarThreads({
     threads,
     scopedProjectKeys,
     delegatedUnderParent,
@@ -520,15 +529,40 @@ function useSidebarThreads(input: {
     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
 
+  const partition = input.compactList
+    ? {
+        ...originalPartition,
+        pinnedThreads: [],
+        activeThreads: [
+          ...originalPartition.pinnedThreads,
+          ...originalPartition.activeThreads,
+          ...originalPartition.workingThreads,
+          ...(input.includeSettled ? originalPartition.settledThreads : []),
+          ...(input.includeSnoozed ? originalPartition.snoozedThreads : []),
+        ].sort(
+          (a, b) =>
+            (b.latestUserAuthoredMessageAt ?? b.latestUserMessageAt ?? b.createdAt).localeCompare(
+              a.latestUserAuthoredMessageAt ?? a.latestUserMessageAt ?? a.createdAt,
+            ) || String(a.id).localeCompare(String(b.id)),
+        ),
+        workingThreads: [],
+        snoozedThreads: [],
+        settledThreads: [],
+      }
+    : originalPartition;
+
   const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
     partition;
   // Older settled threads load in pages; the shelf lists them only as far as they are loaded.
   const olderSettledShelf = useOlderSettledShelf({
     scopes: resolveOlderSettledScopes({
-      environmentIds: [...serverConfigs.keys()],
+      environmentIds:
+        input.compactList && !includeOtherComputers && localEnvironmentId !== null
+          ? [localEnvironmentId]
+          : [...serverConfigs.keys()],
       scopedProjectKeys,
     }),
-    expanded: settledShelfExpanded,
+    expanded: input.compactList ? input.includeSettled : settledShelfExpanded,
     visibleCount: settledVisibleCount,
   });
   const shelves = deriveThreadListShelves({
@@ -544,7 +578,10 @@ function useSidebarThreads(input: {
     isListedSettled: olderSettledShelf.isListed,
     unloadedSettledCount: olderSettledShelf.unloadedCount(partition.visibleThreads),
   });
-  useOlderSettledShelfGrowth(olderSettledShelf, shelves.listedSettledThreads);
+  useOlderSettledShelfGrowth(
+    olderSettledShelf,
+    input.compactList ? originalPartition.settledThreads : shelves.listedSettledThreads,
+  );
   const {
     settledCount,
     hiddenSettledCount,
@@ -639,8 +676,8 @@ function useSidebarThreads(input: {
     visibleWorkingThreads,
     orderedThreadKeys: orderedThreads.map(threadShellKey),
     threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
-    settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
-    snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
+    settledThreadKeys: new Set(originalPartition.settledThreads.map(threadShellKey)),
+    snoozedThreadKeys: new Set(originalPartition.snoozedThreads.map(threadShellKey)),
     sectionByThreadKey,
     pinnedKeys: pinnedThreads.map(threadShellKey),
     activeKeys: activeThreads.map(threadShellKey),
@@ -1023,6 +1060,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   });
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
+  const compactChatList = useWorkspaceInterface("compactChatList");
+  const includeRemoteChats = useWorkspaceInterface("includeRemoteChats");
+  const includeSettledChats = useWorkspaceInterface("includeSettledChats");
+  const includeSnoozedChats = useWorkspaceInterface("includeSnoozedChats");
+  const workspaceInterface = useClientSettings((settings) => settings.workspaceInterface);
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
   const newThreadContext = useHandleNewThread();
@@ -1159,7 +1201,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const threads = useQuietThreadShells(isSearchingThreads);
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
-  const listedThreads =
+  const allListedThreads =
     promotingDraftThreadKeys.length === 0
       ? threads
       : threads.map((thread) =>
@@ -1167,6 +1209,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             ? asLaunchingThread(thread)
             : thread,
         );
+  const listedThreads =
+    compactChatList && !includeRemoteChats && primaryEnvironmentId !== null
+      ? allListedThreads.filter((thread) => thread.environmentId === primaryEnvironmentId)
+      : allListedThreads;
   const routeRowThreadKey =
     routeThreadRef === null
       ? null
@@ -1400,6 +1446,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pinnedKeysById,
     activeKeysById,
   } = useSidebarThreads({
+    compactList: compactChatList,
+    includeSettled: includeSettledChats,
+    includeSnoozed: includeSnoozedChats,
     projectScopeKey,
     scopedProjectKeys,
     serverConfigs,
@@ -1409,12 +1458,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
-    folderGroups: boringSidebarEnabled
-      ? scopedProjectGroups.length === 0
-        ? // An archived project keeps a folder for its active threads, below the rest.
-          [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
-        : scopedProjectGroups
-      : null,
+    folderGroups:
+      boringSidebarEnabled && !compactChatList
+        ? scopedProjectGroups.length === 0
+          ? // An archived project keeps a folder for its active threads, below the rest.
+            [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
+          : scopedProjectGroups
+        : null,
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
@@ -2160,6 +2210,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ) {
       return [];
     }
+    if (compactChatList) return rowsOf(activeThreads, "active");
     const items: SidebarListItem[] = [{ kind: "marker", marker: "pinned-header" }];
     const pinnedRows = rowsOf(pinnedThreads, "pinned");
     items.push(...pinnedRows);
@@ -2959,6 +3010,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           return;
         }
         switch (clicked.value) {
+          case "split-chat":
+            useSplitChatStore.getState().open(threadRef);
+            if (isMobile) setOpenMobile(false);
+            return;
           case "filter-by-project":
             if (threadProjectGroup) {
               setProjectScopeKeys(
@@ -3566,6 +3621,55 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
             />
+            {compactChatList ? (
+              <div className="flex flex-wrap gap-x-2 px-2 pb-1 text-xs text-muted-foreground">
+                <label className="flex cursor-pointer items-center gap-1">
+                  <input
+                    type="checkbox"
+                    checked={includeRemoteChats}
+                    onChange={(event) =>
+                      updateClientSettings({
+                        workspaceInterface: {
+                          ...workspaceInterface,
+                          includeRemoteChats: event.target.checked,
+                        },
+                      })
+                    }
+                  />
+                  <T>Other computers</T>
+                </label>
+                <label className="flex cursor-pointer items-center gap-1">
+                  <input
+                    type="checkbox"
+                    checked={includeSettledChats}
+                    onChange={(event) =>
+                      updateClientSettings({
+                        workspaceInterface: {
+                          ...workspaceInterface,
+                          includeSettledChats: event.target.checked,
+                        },
+                      })
+                    }
+                  />
+                  <T>Settled</T>
+                </label>
+                <label className="flex cursor-pointer items-center gap-1">
+                  <input
+                    type="checkbox"
+                    checked={includeSnoozedChats}
+                    onChange={(event) =>
+                      updateClientSettings({
+                        workspaceInterface: {
+                          ...workspaceInterface,
+                          includeSnoozedChats: event.target.checked,
+                        },
+                      })
+                    }
+                  />
+                  <T>Snoozed</T>
+                </label>
+              </div>
+            ) : null}
           </SidebarGroup>
         }
       >
@@ -3733,13 +3837,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       );
                       const isCard =
                         section === "active" || section === "pinned" || section === "working";
-                      const rowVariant = folderRow
-                        ? folderRowsMultiline
-                          ? "folder-multiline"
-                          : "folder"
-                        : isCard
-                          ? "card"
-                          : "slim";
+                      const rowVariant = compactChatList
+                        ? "slim"
+                        : folderRow
+                          ? folderRowsMultiline
+                            ? "folder-multiline"
+                            : "folder"
+                          : isCard
+                            ? "card"
+                            : "slim";
                       return (
                         <SortableThreadRow
                           key={threadKey}
@@ -3760,9 +3866,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               : undefined)
                           }
                           variantAction={
+                            (compactChatList && snoozedThreadKeys.has(threadKey)) ||
                             section === "snoozed"
                               ? "unsnooze"
-                              : section === "settled"
+                              : (compactChatList && settledThreadKeys.has(threadKey)) ||
+                                  section === "settled"
                                 ? "unsettle"
                                 : "settle"
                           }
@@ -4024,6 +4132,23 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     }
                     return items;
                   })()}
+                  {compactChatList &&
+                  includeSettledChats &&
+                  olderSettledShelf.unloadedCount(listedThreads) > 0 ? (
+                    <li className="list-none">
+                      <button
+                        type="button"
+                        className={REVEAL_ROW_CLASS_NAME}
+                        disabled={olderSettledShelf.loading}
+                        onClick={() => {
+                          olderSettledShelf.retry();
+                          if (!olderSettledShelf.failed) showMoreSettled();
+                        }}
+                      >
+                        {olderSettledShelf.loading ? gt`Loading` : gt`Load older chats`}
+                      </button>
+                    </li>
+                  ) : null}
                   {settledShelfExpanded && hiddenSettledCount > 0 ? (
                     <li className="list-none">
                       <button

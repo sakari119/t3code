@@ -12,6 +12,7 @@ import {
   RunId,
   RuntimeRequestId,
   ThreadId,
+  TurnItemId,
   type OrchestrationV2Command,
   type OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts";
@@ -31,6 +32,104 @@ import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
+import { makeProviderFailureTurnItem } from "@t3tools/provider-core/server/failure";
+
+it.effect.each(["retry", "stopped", "ordinary-failure", "disabled", "newer-run"] as const)(
+  "memory recovery respects %s after a long retry chain",
+  (mode) =>
+    Effect.gen(function* () {
+      const base = makeProjection();
+      const [original] = base.runs;
+      if (original === undefined) throw new Error("Missing recovery fixture run.");
+      const source = {
+        ...original,
+        ordinal: 20,
+        status: "failed" as const,
+        completedAt: now,
+        restartContinuationOfRunId: RunId.make("memory-prior-0"),
+      };
+      const previous = Array.from({ length: 10 }, (_, index) => ({
+        ...source,
+        id: RunId.make(`memory-prior-${index}`),
+        ordinal: 10 - index,
+        restartContinuationOfRunId: RunId.make(`memory-prior-${index + 1}`),
+      }));
+      const failure = makeProviderFailureTurnItem({
+        driver,
+        threadId,
+        runId,
+        nodeId: NodeId.make("memory-root"),
+        providerThreadId,
+        providerTurnId: ProviderTurnId.make("memory-turn"),
+        itemOrdinal: 1,
+        failure: {
+          class: "provider_error",
+          message: "Killed",
+          code: mode === "ordinary-failure" ? "ECONNRESET" : "oom_kill",
+          retryable: null,
+        },
+        occurredAt: now,
+      });
+      const stop: OrchestrationV2ThreadProjection["turnItems"][number] = {
+        id: TurnItemId.make("memory-stop"),
+        threadId,
+        runId,
+        nodeId: NodeId.make("memory-root"),
+        providerThreadId,
+        providerTurnId: null,
+        nativeItemRef: null,
+        parentItemId: null,
+        ordinal: 2,
+        status: "completed",
+        title: "Stop",
+        startedAt: now,
+        completedAt: now,
+        updatedAt: now,
+        type: "run_interrupt_request",
+        message: "Stopped by user",
+      };
+      const projection: OrchestrationV2ThreadProjection = {
+        ...base,
+        runs: [
+          ...previous,
+          source,
+          ...(mode === "newer-run"
+            ? [
+                {
+                  ...source,
+                  id: RunId.make("memory-newer"),
+                  ordinal: 21,
+                  requestedAt: DateTime.add(now, { seconds: 1 }),
+                },
+              ]
+            : []),
+        ],
+        turnItems: [failure, ...(mode === "stopped" ? [stop] : [])],
+      };
+      const commands: Parameters<
+        ThreadManagementService.ThreadManagementService["Service"]["dispatch"]
+      >[0][] = [];
+      yield* continueRestartedRun({ threadId, sourceRunId: runId, cause: "oom_kill" }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            ServerSettings.layerTest({
+              autoResumeMemoryKilledThreads: mode !== "disabled",
+              continueThreadsAfterServerUpdate: false,
+            }),
+            Layer.mock(ThreadManagementService.ThreadManagementService)({
+              getThreadRecords: () => Effect.succeed(projection),
+              dispatch: (command) => {
+                commands.push(command);
+                return Effect.succeed({ sequence: 1, storedEvents: [] });
+              },
+              recoverDelegatedTask: () => Effect.void,
+            }),
+          ),
+        ),
+      );
+      assert.lengthOf(commands, mode === "retry" ? 1 : 0);
+    }),
+);
 
 const threadId = ThreadId.make("thread:restart");
 const runId = RunId.make("run:restart");

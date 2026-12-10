@@ -116,6 +116,7 @@ it("a new draft does not load its reserved thread before the server lists it", a
   using fetchSpy = vi.spyOn(globalThis, "fetch");
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
+    workspaceInterface: { compactChatList: false },
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   const draftId = DraftId.make("draft-27443");
@@ -147,6 +148,7 @@ it.each(["image only", "text with an image"] as const)(
     using _environment = installFakeEnvironment([]);
     __setClientSettingsForTests({
       ...DEFAULT_CLIENT_SETTINGS,
+      workspaceInterface: { compactChatList: false },
       onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
     });
     const slug = kind.replaceAll(" ", "-");
@@ -241,6 +243,7 @@ it.each(["new", "existing"] as const)(
     });
     __setClientSettingsForTests({
       ...DEFAULT_CLIENT_SETTINGS,
+      workspaceInterface: { compactChatList: false },
       onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
     });
     const draftId = DraftId.make(`draft-upload-wait-${kind}`);
@@ -327,6 +330,7 @@ it("a file picked after the phone composer collapses still attaches", async () =
   await page.viewport(390, 844);
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
+    workspaceInterface: { compactChatList: false },
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   const router = getRouter(
@@ -362,6 +366,7 @@ it("a stashed prompt ending in a file chip restores with the chip", async () => 
   using _environment = installFakeEnvironment([]);
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
+    workspaceInterface: { compactChatList: false },
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   const draftId = DraftId.make("draft-28338");
@@ -400,6 +405,7 @@ it("a rejected send leaves the timeline when a new draft was typed meanwhile", a
   });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
+    workspaceInterface: { compactChatList: false },
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   const router = getRouter(
@@ -435,6 +441,7 @@ it("Enter on an empty prompt resumes an interrupted thread", async () => {
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
+    workspaceInterface: { compactChatList: false },
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   const router = getRouter(
@@ -466,6 +473,7 @@ it("a mounted thread view lets go of the thread structures it has replaced", asy
   using _environment = installFakeEnvironment([updated, other]);
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
+    workspaceInterface: { compactChatList: false },
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   const router = getRouter(createMemoryHistory({ initialEntries: ["/"] }));
@@ -523,6 +531,7 @@ it("/side sends the draft's attachments and context, and keeps them when it does
   });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
+    workspaceInterface: { compactChatList: false },
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   const router = getRouter(
@@ -643,6 +652,7 @@ it("shows and accepts a suggested prompt on touch-only iPad and collapsed phone 
   await page.viewport(390, 844);
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
+    workspaceInterface: { compactChatList: false },
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   const router = getRouter(
@@ -679,6 +689,7 @@ it("pastes oversized local files as path chips in full access and keeps the limi
   using _environment = installFakeEnvironment([thread], { acceptCommands: true });
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
+    workspaceInterface: { compactChatList: false },
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   const router = getRouter(
@@ -826,6 +837,7 @@ it("leaves a deleted thread's link when the environment has no other threads", a
   using _environment = installFakeEnvironment([deleted]);
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
+    workspaceInterface: { compactChatList: false },
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   await page.viewport(1400, 900);
@@ -861,6 +873,7 @@ it("a delegated thread names its source by the environment's current name in bot
   using _environment = installFakeEnvironment([delegated]);
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
+    workspaceInterface: { compactChatList: false },
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   await page.viewport(1400, 900);

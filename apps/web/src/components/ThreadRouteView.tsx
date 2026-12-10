@@ -78,9 +78,11 @@ export function useThreadLoadFailure(
 export function ThreadRouteView({
   target,
   background = false,
+  secondary = false,
 }: {
   target: ThreadRouteTarget;
   background?: boolean;
+  secondary?: boolean;
 }) {
   const navigate = useNavigate();
   // Matches still name the thread being left while a navigation away from it loads.
@@ -179,11 +181,11 @@ export function ThreadRouteView({
       const { clearPendingFileDropsForThread } = useSidebarPendingFileDropStore.getState();
       clearPendingFileDropsForThread(target.threadRef);
       // A navigation under way, such as archive opening the project's draft, is not replaced.
-      if (!background && !navigating) {
+      if (!secondary && !background && !navigating) {
         void navigate({ to: "/", replace: true });
       }
     }
-  }, [background, bootstrapComplete, navigate, navigating, renderState, target]);
+  }, [background, secondary, bootstrapComplete, navigate, navigating, renderState, target]);
 
   let view: React.ReactNode = null;
   let redirect: React.ReactNode = null;
@@ -255,6 +257,7 @@ export function ThreadRouteView({
         environmentId={target.threadRef.environmentId}
         threadId={target.threadRef.threadId}
         routeKind="server"
+        {...(secondary ? { embedded: "split" as const } : {})}
       />
     );
   }
@@ -264,10 +267,10 @@ export function ThreadRouteView({
       className="h-svh min-h-0 overflow-hidden overscroll-y-none md:h-dvh"
       inert={background}
     >
-      <BackgroundThreadContext value={background}>
+      <BackgroundThreadContext value={background || secondary}>
         <HiddenThreadContext value={background}>{view}</HiddenThreadContext>
       </BackgroundThreadContext>
-      {background ? null : redirect}
+      {background || secondary ? null : redirect}
     </SidebarInset>
   );
 }

@@ -64,6 +64,7 @@ interface ComposerPrimaryActionsProps {
   preserveComposerFocusOnPointerDown?: boolean;
   isEditingQueuedMessage?: boolean;
   onSubmitMessage?: MouseEventHandler<HTMLButtonElement>;
+  onSteerMessage?: (() => void) | undefined;
   onResume?: () => void;
   onPreviousPendingQuestion: () => void;
   onInterrupt: () => void;
@@ -168,7 +169,13 @@ function StopGenerationButton({
           )}
           onPointerDown={preserveComposerFocusOnPointerDown ? preventPointerFocus : undefined}
           disabled={!canOperateThread || isStopDisabled}
-          onClick={() => {
+          onClick={(event) => {
+            if (event.detail !== 0) return;
+            if (!canOperateThread || isStopDisabled) return;
+            onStopRequested();
+            onInterrupt();
+          }}
+          onDoubleClick={() => {
             if (!canOperateThread || isStopDisabled) return;
             onStopRequested();
             onInterrupt();
@@ -176,11 +183,7 @@ function StopGenerationButton({
           aria-label={stopPhase === "pending" ? gt`Stopping` : gt`Stop generation`}
         />
       }
-      label={
-        stopPhase === "pending"
-          ? gt`Stopping…`
-          : gt({ context: "verb, stops the running agent" })`Interrupt`
-      }
+      label={stopPhase === "pending" ? gt`Stopping…` : gt`Double-click to stop generation`}
     >
       <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true">
         <rect x="2" y="2" width="8" height="8" rx="1.5" />
@@ -255,6 +258,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   preserveComposerFocusOnPointerDown = false,
   isEditingQueuedMessage = false,
   onSubmitMessage,
+  onSteerMessage,
   onResume,
   onPreviousPendingQuestion,
   onInterrupt,
@@ -302,7 +306,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   const withStopButton = (action: ReactNode) => (
     <>
       {action}
-      {stopPhase === "pending" || stopPhase === "timedOut"
+      {canInterrupt || stopPhase === "pending" || stopPhase === "timedOut"
         ? renderStopGenerationButton(false)
         : null}
     </>
@@ -375,7 +379,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     (canInterrupt || stopPhase === "pending" || stopPhase === "timedOut") &&
     !hasSendableContent &&
     !isEditingQueuedMessage &&
-    !isSendHeld
+    !isSendHeld &&
+    onSteerMessage === undefined
   ) {
     return (
       <>
@@ -496,10 +501,34 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
       <TooltipPopup>{submitTooltip}</TooltipPopup>
     </Tooltip>
   );
+  const steer =
+    isRunning && canSteer && !isEditingQueuedMessage && onSteerMessage ? (
+      <SharedTooltipTrigger
+        render={
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label={gt`Steer message`}
+            {...pointerFocusProps}
+            disabled={
+              isBusyOrHeld || isSendDisabled || isEnvironmentUnavailable || !hasSendableContent
+            }
+            onClick={() => {
+              if (stopPhase !== "landed") onSteerMessage();
+            }}
+          />
+        }
+        label={gt`Steer the current task`}
+      >
+        <CornerUpRightIcon className="size-4" aria-hidden="true" />
+      </SharedTooltipTrigger>
+    ) : null;
   if (compactTokens === null || hideCompactToggle) {
     return withStopButton(
       <>
         {children}
+        {steer}
         {submit}
       </>,
     );
@@ -541,6 +570,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         <span className="text-muted-foreground">{compactTokens}</span>
       </SharedTooltipTrigger>
       {children}
+      {steer}
       {submit}
     </div>,
   );

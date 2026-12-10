@@ -34,7 +34,9 @@ import { readEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
-import { rewindToMessage } from "./chatViewSend";
+import { rewindToMessage, copyMessageToDraft } from "./chatViewSend";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { serverEnvironment } from "../../state/server";
 import { makeThreadErrorSetter } from "../ChatView.logic";
 interface TimelineRewindInput {
   readonly environmentId: EnvironmentId;
@@ -178,7 +180,6 @@ export function useTimelineRewind(input: TimelineRewindInput) {
       });
     }
   };
-  const onRevertToTurnCountStable = useStableCallback(onRevertToTurnCount);
   const onConfirmRevert = (turnCount: number, messageId: MessageId, restoreFiles: boolean) => {
     void onRevertToTurnCount(turnCount, messageId, restoreFiles);
   };
@@ -231,8 +232,91 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     });
   };
   const onForkFromRunStable = useStableCallback(onForkFromRun);
-  const onRevertTimelineTurn = (targetTurnCount: number, messageId: MessageId) => {
-    void onRevertToTurnCountStable(targetTurnCount, messageId);
+  const onRevertTimelineTurn = async (_targetTurnCount: number, messageId: MessageId) => {
+    if (
+      appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId))?.environment
+        .capabilities.threadForkBeforeRun !== true
+    ) {
+      await onRevertToTurnCount(_targetTurnCount, messageId);
+      return;
+    }
+    if (
+      !activeThread ||
+      activeEnvironmentUnavailable ||
+      useComposerDraftStore.getState().rewindingThreadKeys.has(routeThreadKey) ||
+      isSendBusy ||
+      phase === "running" ||
+      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
+    )
+      return;
+    const message = timelineMessages.find(
+      (candidate) => candidate.id === messageId && candidate.role === "user",
+    );
+    const sourceRunId =
+      serverProjection?.runs.find((run) => run.userMessageId === messageId)?.id ??
+      (message?.inputIntent !== "steer" && message?.inputIntent !== "promoted_queued_to_steer"
+        ? message?.runId
+        : null);
+    if (
+      message &&
+      !sourceRunId &&
+      (message.inputIntent === "steer" || message.inputIntent === "promoted_queued_to_steer")
+    ) {
+      await onRevertToTurnCount(_targetTurnCount, messageId);
+      return;
+    }
+    if (!message || !sourceRunId) {
+      setThreadError(activeThread.id, m(msg("This message has no editable run boundary.")));
+      return;
+    }
+    const sourcePathname = router.latestLocation.pathname;
+    const targetThreadRef = scopeThreadRef(environmentId, newThreadId());
+    useComposerDraftStore.setState((store) => ({
+      rewindingThreadKeys: new Set(store.rewindingThreadKeys).add(routeThreadKey),
+    }));
+    try {
+      await copyMessageToDraft({
+        message,
+        environmentId,
+        draftTarget: targetThreadRef,
+        createAssetUrl: createAttachmentAssetUrl,
+      });
+      const result = await forkThreadFromRun({
+        environmentId,
+        input: {
+          sourceThreadId: activeThread.id,
+          targetThreadId: targetThreadRef.threadId,
+          runId: sourceRunId,
+          before: true,
+          title: m(msg`${{ title: activeThread.title }} edit`),
+        },
+      });
+      if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+      if (!(await waitForThreadShell(targetThreadRef)))
+        throw new Error(
+          m(
+            msg(
+              "The edited chat did not reach this client. Reconnect and open it from the sidebar.",
+            ),
+          ),
+        );
+      if (router.latestLocation.pathname !== sourcePathname) return;
+      await navigate({
+        to: "/$environmentId/$threadId",
+        params: buildThreadRouteParams(targetThreadRef),
+      });
+    } catch (error) {
+      setThreadError(
+        activeThread.id,
+        thrownErrorMessage(error, m) ?? m(msg("Failed to edit this message.")),
+      );
+    } finally {
+      useComposerDraftStore.setState((store) => {
+        const remaining = new Set(store.rewindingThreadKeys);
+        remaining.delete(routeThreadKey);
+        return { rewindingThreadKeys: remaining };
+      });
+    }
   };
   const onRevertTimelineTurnStable = useStableCallback(onRevertTimelineTurn);
   return {

@@ -1421,6 +1421,15 @@ function runForSourcePoint(
       return latestStableRun(projection);
     case "run":
       return projection.runs.find((run) => run.id === sourcePoint.runId) ?? null;
+    case "before_run": {
+      const boundary = projection.runs.find((run) => run.id === sourcePoint.runId);
+      if (boundary === undefined) return null;
+      return (
+        projection.runs
+          .filter((run) => run.ordinal < boundary.ordinal && isForkableSourceRunStatus(run.status))
+          .toSorted((a, b) => b.ordinal - a.ordinal)[0] ?? null
+      );
+    }
     case "checkpoint": {
       const checkpoint = projection.checkpoints.find(
         (candidate) => candidate.id === sourcePoint.checkpointId,
@@ -6595,9 +6604,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
     const sourceRun = runForSourcePoint(sourceProjection, command.sourcePoint);
 
+    const editBoundaryId =
+      command.sourcePoint.type === "before_run" ? command.sourcePoint.runId : null;
+    const startsBeforeFirstRun =
+      editBoundaryId !== null &&
+      sourceRun === null &&
+      sourceProjection.runs.some((run) => run.id === editBoundaryId);
+
     // A side chat may open during the parent's first turn; it starts from a digest instead.
     if (
       sourceRun === null &&
+      !startsBeforeFirstRun &&
       !(command.sideChat === true && command.sourcePoint.type === "latest_stable")
     ) {
       return yield* new OrchestratorDispatchError({
@@ -6654,6 +6671,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       occurredAt: now,
       payload: targetThread,
     });
+    if (startsBeforeFirstRun) return;
     yield* emitEvent({
       type: "context-transfer.created",
       threadId: command.targetThreadId,
@@ -14737,8 +14755,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       // A resumed queue can have a lower ordinal than a pending continuation source.
       // Stop must reach those sources even when interrupting the resumed run succeeds.
       if (
-        (run.status === "cancelled" ||
-          (run.status === "failed" && run.restartContinuationOfRunId !== undefined)) &&
+        (run.status === "cancelled" || run.status === "failed") &&
         (yield* awaitsRestartContinuation(run).pipe(mapDispatchError(input.command)))
       ) {
         yield* markStoppedRun({ ...input, thread, run });

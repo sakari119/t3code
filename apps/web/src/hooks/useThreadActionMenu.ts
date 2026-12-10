@@ -1,4 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { useSplitChatStore } from "../splitChatStore";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { requestCustomSnooze } from "../components/customSnoozeDialogStore";
 import { openGuestShareDialog } from "../components/chat/guestShareDialogState";
@@ -205,6 +206,9 @@ export function useThreadActionMenu(input: {
         }
       };
       switch (action) {
+        case "split-chat":
+          useSplitChatStore.getState().open(threadRef);
+          return;
         case "find":
           onFind?.(threadRef);
           return;

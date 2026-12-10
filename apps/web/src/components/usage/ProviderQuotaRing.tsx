@@ -6,7 +6,13 @@ import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-export function ProviderQuotaRing({ pool }: { readonly pool: LimitPool }) {
+export function ProviderQuotaRing({
+  pool,
+  mode = "plans",
+}: {
+  readonly pool: LimitPool;
+  readonly mode?: "plans" | "windows";
+}) {
   const gt = useGT();
   const locale = useLocale();
   const remainingShare = (window: LimitPool["windows"][number]) => {
@@ -29,6 +35,13 @@ export function ProviderQuotaRing({ pool }: { readonly pool: LimitPool }) {
       label={
         <div className="space-y-1">
           <p>{label}</p>
+          {mode === "windows"
+            ? pool.windows.map((entry) => (
+                <p
+                  key={entry.id}
+                >{gt`${{ window: entry.label }}: ${{ remaining: format(remainingShare(entry) * 100) }} remaining`}</p>
+              ))
+            : null}
           {window.members.map((member, index) => (
             <p key={member.account.key} className="text-xs text-muted-foreground">
               {gt`Plan ${{ index: index + 1 }}: ${{ plan: member.account.plan ?? member.account.displayName ?? name }} · ${{ remaining: format(remainingPercent(member.window)) }} remaining`}
@@ -47,58 +60,91 @@ export function ProviderQuotaRing({ pool }: { readonly pool: LimitPool }) {
           data-provider-quota-ring
         >
           <svg viewBox="0 0 40 40" className="absolute inset-0 size-full -rotate-90" aria-hidden>
-            <circle
-              cx="20"
-              cy="20"
-              r="18"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              className="text-muted-foreground/20"
-            />
-            <circle
-              cx="20"
-              cy="20"
-              r="18"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              pathLength="100"
-              strokeDasharray={`${remaining} ${100 - remaining}`}
-              className="text-foreground/80"
-            />
-            {window.members.map((member, index) => {
-              const width = Math.max(0, sector - Math.min(2, sector * 0.15));
-              const fill = (width * remainingPercent(member.window)) / 100;
-              return (
-                <g key={member.account.key}>
-                  <circle
-                    cx="20"
-                    cy="20"
-                    r="14"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    pathLength="100"
-                    strokeDasharray={`${width} ${100 - width}`}
-                    strokeDashoffset={-sector * index}
-                    className="text-muted-foreground/20"
-                  />
-                  <circle
-                    cx="20"
-                    cy="20"
-                    r="14"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    pathLength="100"
-                    strokeDasharray={`${fill} ${100 - fill}`}
-                    strokeDashoffset={-sector * index}
-                    className="text-foreground/60"
-                  />
-                </g>
-              );
-            })}
+            {mode === "windows" ? (
+              pool.windows.map((entry, index, entries) => {
+                const left = Math.max(0, Math.min(100, remainingShare(entry) * 100));
+                const r = 18 - index * (7 / Math.max(1, entries.length));
+                const width = Math.min(2, 5 / entries.length);
+                return (
+                  <g key={entry.id}>
+                    <circle
+                      cx="20"
+                      cy="20"
+                      r={r}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={width}
+                      opacity="0.15"
+                    />
+                    <circle
+                      cx="20"
+                      cy="20"
+                      r={r}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth={width}
+                      pathLength="100"
+                      strokeDasharray={`${left} 100`}
+                    />
+                  </g>
+                );
+              })
+            ) : (
+              <>
+                <circle
+                  cx="20"
+                  cy="20"
+                  r="18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  className="text-muted-foreground/20"
+                />
+                <circle
+                  cx="20"
+                  cy="20"
+                  r="18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  pathLength="100"
+                  strokeDasharray={`${remaining} ${100 - remaining}`}
+                  className="text-foreground/80"
+                />
+                {window.members.map((member, index) => {
+                  const width = Math.max(0, sector - Math.min(2, sector * 0.15));
+                  const fill = (width * remainingPercent(member.window)) / 100;
+                  return (
+                    <g key={member.account.key}>
+                      <circle
+                        cx="20"
+                        cy="20"
+                        r="14"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        pathLength="100"
+                        strokeDasharray={`${width} ${100 - width}`}
+                        strokeDashoffset={-sector * index}
+                        className="text-muted-foreground/20"
+                      />
+                      <circle
+                        cx="20"
+                        cy="20"
+                        r="14"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        pathLength="100"
+                        strokeDasharray={`${fill} ${100 - fill}`}
+                        strokeDashoffset={-sector * index}
+                        className="text-foreground/60"
+                      />
+                    </g>
+                  );
+                })}
+              </>
+            )}
           </svg>
           <ProviderInstanceIcon
             driverKind={pool.driver}

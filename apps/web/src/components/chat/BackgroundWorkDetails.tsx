@@ -11,6 +11,7 @@ import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
+import type { ReactNode } from "react";
 import type { CommandOutputView } from "@t3tools/client-runtime/state/command-output";
 
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
@@ -33,7 +34,8 @@ function RemoteSubagentOpenButton(props: {
   readonly parentRef: ScopedThreadRef;
   readonly remoteChild: OrchestrationV2RemoteTaskChild;
   readonly title: string;
-  readonly onOpened: () => void;
+  readonly onOpened?: () => void;
+  readonly label?: string;
 }) {
   const opener = useLinkedThreadOpener(props.parentRef, props.remoteChild, props.title);
   const trigger = useSideThreadTrigger();
@@ -44,14 +46,58 @@ function RemoteSubagentOpenButton(props: {
       variant="outline"
       {...trigger(
         (intent) => {
-          props.onOpened();
+          props.onOpened?.();
           opener.open(intent);
         },
         { panel: opener.mode === "linked" },
       )}
     >
-      <T>Open subagent</T>
+      {props.label ?? <T>Open subagent</T>}
     </Button>
+  );
+}
+
+export function BackgroundTaskButton(
+  props: Omit<
+    Parameters<typeof BackgroundWorkDetails>[0],
+    "tasks" | "lineLabel" | "triggerLabel"
+  > & {
+    readonly task: OrchestrationV2PendingBackgroundTask;
+    readonly label: string;
+  },
+) {
+  const { task, label, ...details } = props;
+  const item = details.turnItems.findLast((candidate) =>
+    task.itemId === undefined
+      ? (candidate.nativeItemRef?.nativeId || candidate.id) === (task.nativeItemId ?? task.taskId)
+      : candidate.id === task.itemId,
+  );
+  const childThreadId =
+    task.kind === "subagent"
+      ? (task.childThreadId ?? (item?.type === "subagent" ? item.childThreadId : null))
+      : null;
+  if (task.kind === "subagent" && childThreadId)
+    return (
+      <Button
+        size="xs"
+        variant="outline"
+        className="max-w-64"
+        onClick={() => details.onOpenThread(childThreadId)}
+      >
+        <span className="truncate">{label}</span>
+      </Button>
+    );
+  if (task.kind === "subagent" && item?.type === "subagent" && item.remoteChild)
+    return (
+      <RemoteSubagentOpenButton
+        parentRef={scopeThreadRef(details.environmentId, details.threadId)}
+        remoteChild={item.remoteChild}
+        title={label}
+        label={label}
+      />
+    );
+  return (
+    <BackgroundWorkDetails {...details} tasks={[task]} lineLabel={undefined} triggerLabel={label} />
   );
 }
 
@@ -63,6 +109,7 @@ export function BackgroundWorkDetails(props: {
   readonly onOpenThread: (threadId: ThreadId) => void;
   /** The single task's text as the line shows it; without it, Details is always offered. */
   readonly lineLabel: string | undefined;
+  readonly triggerLabel?: ReactNode;
 }) {
   const gt = useGT();
   const kindLabel = (kind: string) => {
@@ -138,18 +185,29 @@ export function BackgroundWorkDetails(props: {
     setOutputSeenFor(probedItemId);
   }
   const repeatsLine =
-    !!only && !only.addsToLine && (!only.outputItemId || only.outputItemId !== outputSeenFor);
+    props.triggerLabel === undefined &&
+    !!only &&
+    !only.addsToLine &&
+    (!only.outputItemId || only.outputItemId !== outputSeenFor);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger
         // Opening a dialog that only repeats the line is noise, unless the line is cut off.
         render={
-          <InlineButton
-            className={repeatsLine ? "hidden in-data-text-cut-off:inline-flex" : undefined}
-          />
+          props.triggerLabel === undefined ? (
+            <InlineButton
+              className={repeatsLine ? "hidden in-data-text-cut-off:inline-flex" : undefined}
+            />
+          ) : (
+            <Button size="xs" variant="outline" className="max-w-64" />
+          )
         }
       >
-        <T>Details</T>
+        {props.triggerLabel === undefined ? (
+          <T>Details</T>
+        ) : (
+          <span className="truncate">{props.triggerLabel}</span>
+        )}
       </DialogTrigger>
       <DialogPopup>
         <DialogHeader>

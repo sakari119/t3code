@@ -176,3 +176,36 @@ it("swaps the collapsed composer's send button for Stop while a turn can be stop
   await screen.rerender(collapsed({ canInterrupt: false }));
   await expect.element(screen.getByRole("button", { name: "Send message" })).toBeVisible();
 });
+
+it("requires a mouse double-click to stop and keeps separate queue and steer actions", async () => {
+  const props = setup();
+  const onSteerMessage = vi.fn();
+  await using screen = await render(
+    <ComposerPrimaryActions
+      {...props}
+      followUpBehavior="queue"
+      onSteerMessage={onSteerMessage}
+      hasSendableContent
+    />,
+  );
+  await screen.getByRole("button", { name: "Queue message", exact: true }).click();
+  expect(props.onSubmitMessage).toHaveBeenCalledTimes(1);
+  await screen.getByRole("button", { name: "Steer message", exact: true }).click();
+  expect(onSteerMessage).toHaveBeenCalledTimes(1);
+  const stop = screen.getByRole("button", { name: "Stop generation", exact: true });
+  await stop.click();
+  expect(props.onInterrupt).not.toHaveBeenCalled();
+  await stop.dblClick();
+  expect(props.onInterrupt).toHaveBeenCalledTimes(1);
+  await screen.rerender(
+    <ComposerPrimaryActions
+      {...props}
+      isRunning={false}
+      canInterrupt={false}
+      hasSendableContent
+      onSteerMessage={onSteerMessage}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Steer message", exact: true }).query()).toBeNull();
+  expect(screen.getByRole("button", { name: "Queue message", exact: true }).query()).toBeNull();
+});

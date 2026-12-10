@@ -13,6 +13,7 @@ export interface ThreadNowItem {
   readonly title: ReactNode;
   readonly description?: ReactNode;
   readonly actions?: ReactNode;
+  readonly expanded?: boolean;
 }
 
 /** Matches ThreadStatusLine, so every line at the end of the timeline reads as one family. */
@@ -51,7 +52,10 @@ function ThreadNowLine({
       <span aria-hidden className="flex size-3.5 shrink-0 self-center items-center justify-center">
         {item.icon}
       </span>
-      <span ref={textRef} className="min-w-0 truncate">
+      <span
+        ref={textRef}
+        className={cn("min-w-0", item.expanded ? "flex-1 whitespace-normal" : "truncate")}
+      >
         {item.title}
         {item.description ? (
           <>

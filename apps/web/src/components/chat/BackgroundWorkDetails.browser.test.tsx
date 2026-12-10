@@ -95,13 +95,13 @@ it("offers to open a subagent running in a linked environment", async () => {
       })}
     />,
   );
-  await screen.getByRole("button", { name: "Details", exact: true }).click();
   await expect
-    .element(page.getByRole("dialog").getByRole("button", { name: "Open subagent" }))
+    .element(screen.getByRole("button", { name: "Implement Anzen", exact: true }))
     .toBeVisible();
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });
 
-it("offers Details for a task the line already shows only when the line is cut off", async () => {
+it("keeps the command tile interactive at wide and narrow widths", async () => {
   const view = (width: number) => (
     <div style={{ width }}>
       <ThreadNow
@@ -150,22 +150,16 @@ it("offers Details for a task the line already shows only when the line is cut o
     </div>
   );
   await using screen = await render(view(600));
-  await expect.element(page.getByText("Waiting · sleep 600 && echo done")).toBeVisible();
-  await expect.element(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+  await expect.element(page.getByText("Commands", { exact: true })).toBeVisible();
   await expect
-    .element(page.getByRole("button", { name: "Details", exact: true }))
-    .not.toBeInTheDocument();
-
-  await screen.rerender(view(160));
-  await screen.getByRole("button", { name: "Details", exact: true }).click();
-  await expect.element(page.getByRole("dialog").getByText("sleep 600 && echo done")).toBeVisible();
+    .element(page.getByRole("button", { name: "Double-click to stop", exact: true }))
+    .toBeVisible();
+  await screen.getByRole("button", { name: "sleep 600 && echo done", exact: true }).click();
+  await expect.element(page.getByText("Command output stream")).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).click();
 
-  // Once the command prints, Details shows its output even when the line fits.
-  commandOutputAtom = commandOutput("ready\n");
-  await screen.rerender(view(600));
-  commandOutputAtom = commandOutput("");
-  await screen.rerender(view(601));
-  await screen.getByRole("button", { name: "Details", exact: true }).click();
+  await screen.rerender(view(160));
+  await screen.getByRole("button", { name: "sleep 600 && echo done", exact: true }).click();
+  await expect.element(page.getByRole("dialog").getByText("sleep 600 && echo done")).toBeVisible();
   await expect.element(page.getByText("Command output stream")).toBeVisible();
 });

@@ -255,26 +255,37 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     const projection = yield* threads.getThreadRecords(
       input.threadId,
       ["messages", "runs", "providerTurns", "attempts", "runtimeRequests", "turnItems"],
-      { messageIds: [messageId], turnItemTypes: ["secret_request"] },
+      { messageIds: [messageId], turnItemTypes: ["secret_request", "error"] },
     );
     if (
-      !resolveProjectSettings(enabled, projection.thread.projectId).settings
-        .continueThreadsAfterServerUpdate
+      input.cause === "oom_kill"
+        ? !enabled.autoResumeMemoryKilledThreads
+        : !resolveProjectSettings(enabled, projection.thread.projectId).settings
+            .continueThreadsAfterServerUpdate
     )
       return;
     if (projection.messages.some((message) => message.id === messageId)) return;
     const source = projection.runs.find((run) => run.id === input.sourceRunId);
+    const memoryKilled =
+      input.cause === "oom_kill" &&
+      source?.status === "failed" &&
+      projection.turnItems.some(
+        (item) =>
+          item.type === "error" && item.runId === source.id && item.failure.code === "oom_kill",
+      );
+    if (input.cause === "oom_kill" && !memoryKilled) return;
     if (
       !source ||
       !(
         isRestartContinuationSource(source, projection.providerTurns) ||
+        memoryKilled ||
         continuationFailedBeforePrompt(source, projection.providerTurns)
       ) ||
       restartContinuationBlocked(
         projection,
         source,
         yield* DateTime.now,
-        isRestartNoteSource(source, projection.providerTurns),
+        memoryKilled || isRestartNoteSource(source, projection.providerTurns),
       )
     )
       return;
@@ -303,9 +314,10 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       chainLength += 1;
     }
     if (
-      input.processLossCount === undefined
+      input.cause !== "oom_kill" &&
+      (input.processLossCount === undefined
         ? chainLength >= MAX_CONTINUATION_CHAIN
-        : input.processLossCount > MAX_CONTINUATION_CHAIN
+        : input.processLossCount > MAX_CONTINUATION_CHAIN)
     ) {
       yield* Effect.logWarning("Not continuing a run restarted too many times in a row", {
         threadId: input.threadId,
@@ -345,7 +357,7 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
           source: { kind: "system" },
           outcome: "updated",
           summary:
-            input.cause === "provider_exit"
+            input.cause === "provider_exit" || input.cause === "oom_kill"
               ? "The agent runtime exited and stopped background work"
               : note.settled
                 ? "T3 Code restarted and stopped background work"

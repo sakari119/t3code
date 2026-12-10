@@ -2888,6 +2888,10 @@ export const layer: Layer.Layer<
         providerSessionId,
         session: deliverySession,
         run: runningRun,
+        loadRecoveryHistory: () =>
+          projectionStore
+            .getThreadRecords(threadId, ["runs"])
+            .pipe(Effect.map((records) => records.runs)),
         rootNode: runningRootNode,
         checkpointScope,
         providerThread: runningProviderThread,

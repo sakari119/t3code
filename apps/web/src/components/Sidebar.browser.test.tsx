@@ -48,7 +48,7 @@ import {
   useQuietThreadShells,
   useServerConfigs,
 } from "../state/entities";
-import { useEnvironmentIdentities } from "../state/environments";
+import { useEnvironmentIdentities, usePrimaryEnvironmentId } from "../state/environments";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -107,6 +107,11 @@ function project(id: string): Project {
   };
 }
 
+const LEGACY_CLIENT_SETTINGS = {
+  ...DEFAULT_CLIENT_SETTINGS,
+  workspaceInterface: { compactChatList: false, jobElapsedTime: false },
+};
+
 describe("sidebar header new thread", () => {
   it.each([
     { mode: "normal", count: 2, shift: false, picker: true },
@@ -116,7 +121,7 @@ describe("sidebar header new thread", () => {
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
     __setClientSettingsForTests({
-      ...DEFAULT_CLIENT_SETTINGS,
+      ...LEGACY_CLIENT_SETTINGS,
       boringSidebarEnabled: scenario.mode === "boring",
     });
     const projects = [project("active"), project("idle")].slice(0, scenario.count);
@@ -164,7 +169,7 @@ describe("sidebar numbered jumps", () => {
     stack.defer(() => useComposerDraftStore.setState(initial, true));
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    __setClientSettingsForTests(LEGACY_CLIENT_SETTINGS);
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
     const web = project("web");
     vi.mocked(useProjects).mockReturnValue([web]);
@@ -305,7 +310,7 @@ describe("sidebar render isolation", () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
+    __setClientSettingsForTests({ ...LEGACY_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
 
     const activeProject = project("active");
     const threads = ["aa", "ba", "ca", "da"].map((activeOrderKey, index) => ({
@@ -460,6 +465,10 @@ describe("sidebar thread click", () => {
 
 describe("sidebar settled pagination", () => {
   it("retries a failed page without revealing another one", async () => {
+    using stack = new DisposableStack();
+    const previous = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previous));
+    __setClientSettingsForTests(LEGACY_CLIENT_SETTINGS);
     // Threads below `loaded` are listed; a page past them fails while `failing` is set.
     let loaded = 0;
     let failing = false;
@@ -783,7 +792,7 @@ describe("sidebar thread card layout", () => {
     stack.defer(() => style.remove());
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarRowLayout: layout });
+    __setClientSettingsForTests({ ...LEGACY_CLIENT_SETTINGS, sidebarRowLayout: layout });
     const shortProject = project("web");
     const longName = "a-project-name-long-enough-to-crowd-any-line-it-is-placed-on";
     const remoteId = EnvironmentId.make("remote");
@@ -953,7 +962,7 @@ describe("sidebar thread card layout", () => {
     using stack = new DisposableStack();
     const previousSettings = getClientSettings();
     stack.defer(() => __setClientSettingsForTests(previousSettings));
-    __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+    __setClientSettingsForTests(LEGACY_CLIENT_SETTINGS);
     const proj = project("t3code");
     const workingWithSubagents = makeThreadFixture({
       environmentId: proj.environmentId,
@@ -1047,4 +1056,80 @@ describe("sidebar thread card layout", () => {
     expect(badge?.textContent).toBe("4");
     expect(withoutBadgeRow.querySelector('[role="img"][aria-label*="subagent"]')).toBeNull();
   });
+});
+
+it("defaults to compact local rows and keeps work in place when its status changes", async () => {
+  using stack = new DisposableStack();
+  const previous = getClientSettings();
+  stack.defer(() => __setClientSettingsForTests(previous));
+  __setClientSettingsForTests(DEFAULT_CLIENT_SETTINGS);
+  const local = project("compact");
+  const remote = { ...project("remote"), environmentId: EnvironmentId.make("remote") };
+  vi.mocked(usePrimaryEnvironmentId).mockReturnValue(local.environmentId);
+  vi.mocked(useProjects).mockReturnValue([local, remote]);
+  vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+  vi.mocked(useHandleNewThread).mockReturnValue({
+    activeDraftThread: null,
+    activeThread: null,
+    defaultProjectRef: null,
+    defaultProjectFallbackReady: true,
+    handleNewThread: vi.fn(),
+    routeDraftId: null,
+    routeThreadRef: null,
+  });
+  const older = makeThreadFixture({
+    environmentId: local.environmentId,
+    projectId: local.id,
+    id: ThreadId.make("compact-older"),
+    title: "Older local task",
+    latestUserAuthoredMessageAt: "2026-12-10T01:00:00Z",
+  });
+  const newer = makeThreadFixture({
+    environmentId: local.environmentId,
+    projectId: local.id,
+    id: ThreadId.make("compact-newer"),
+    title: "Newer local task",
+    latestUserAuthoredMessageAt: "2026-12-10T02:00:00Z",
+  });
+  const away = makeThreadFixture({
+    environmentId: remote.environmentId,
+    projectId: remote.id,
+    id: ThreadId.make("compact-remote"),
+    title: "Other computer task",
+  });
+  vi.mocked(useQuietThreadShells).mockReturnValue([older, away, newer]);
+  const view = () => (
+    <SidebarProvider>
+      <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+    </SidebarProvider>
+  );
+  await using screen = await render(view());
+  await expect.element(screen.getByText(newer.title, { exact: true })).toBeVisible();
+  await expect.element(screen.getByText(away.title, { exact: true })).not.toBeInTheDocument();
+  const rowOrder = () =>
+    [...screen.container.querySelectorAll("[data-thread-item]")].map((row) =>
+      row.getAttribute("data-thread-item"),
+    );
+  const order = rowOrder();
+  expect(order).toHaveLength(2);
+  expect(order[0]).toContain(newer.id);
+  vi.mocked(useQuietThreadShells).mockReturnValue([
+    {
+      ...older,
+      runtime: {
+        status: "running",
+        activeRunId: RunId.make("working"),
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        providerName: "Codex",
+        lastError: null,
+        updatedAt: "2026-12-10T03:00:00Z",
+      },
+    },
+    away,
+    newer,
+  ]);
+  await screen.rerender(view());
+  expect(rowOrder()).toEqual(order);
+  await screen.getByRole("checkbox", { name: "Other computers", exact: true }).click();
+  await expect.element(screen.getByText(away.title, { exact: true })).toBeVisible();
 });

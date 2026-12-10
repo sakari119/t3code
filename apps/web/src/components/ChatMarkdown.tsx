@@ -131,6 +131,7 @@ import {
   usePreferredEditor,
 } from "../editorPreferences";
 import { openInEditorMenuLabel } from "../editorLabels";
+import { useWorkspaceInterface } from "../hooks/useWorkspaceInterface";
 import { useDiffThemeName } from "../lib/diffRendering";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
 import { useRenderedAppearance } from "../hooks/useTheme";
@@ -779,6 +780,7 @@ function useChatMarkdownState(
         : null,
     ).data ?? undefined;
   const [preferredEditor] = usePreferredEditor(availableEditors);
+  const nativeFileLinks = useWorkspaceInterface("nativeFileLinks");
   const preferredEditorMenuLabel = openInEditorMenuLabel(preferredEditor, messages);
   const openInPreferredEditor = useOpenInPreferredEditor(environmentId, availableEditors, cwd);
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, {
@@ -1068,6 +1070,9 @@ function useChatMarkdownState(
         environmentId={environmentId}
         href={fileLinkMeta.targetPath}
         targetPath={fileLinkMeta.targetPath}
+        metadataPath={
+          cwd ? resolveWorkspaceFilePath(fileLinkMeta.filePath, cwd) : fileLinkMeta.filePath
+        }
         iconPath={
           isAppBundle && cwd
             ? resolveWorkspaceFilePath(fileLinkMeta.filePath, cwd)
@@ -1101,6 +1106,9 @@ function useChatMarkdownState(
               ? async () =>
                   openInPreferredEditor(
                     markdownFileEditorTarget(fileLinkMeta, await resolveHostPath()),
+                    nativeFileLinks && availableEditors.includes("file-manager")
+                      ? "file-manager"
+                      : undefined,
                   )
               : undefined
         }
@@ -1116,7 +1124,13 @@ function useChatMarkdownState(
             ? () => openMarkdownMedia(mediaPath, fileLinkMeta.filePath)
             : undefined
         }
-        openInEditorMenuLabel={canOpenApp ? gt`Open app` : preferredEditorMenuLabel}
+        openInEditorMenuLabel={
+          canOpenApp
+            ? gt`Open app`
+            : nativeFileLinks
+              ? gt`Open in default app`
+              : preferredEditorMenuLabel
+        }
         onReveal={
           canUseShellActions && revealInFileManagerLabel !== undefined
             ? async () => revealFileInFileManager((await resolveHostPath()).absolutePath)

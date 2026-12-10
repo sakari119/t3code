@@ -264,10 +264,10 @@ it.each(["Success", "Failure"] as const)(
       />
     );
     await using screen = await render(harness(threadA));
-    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.getByRole("button", { name: "Double-click to stop", exact: true }).dblClick();
     await expect.element(page.getByRole("button", { name: "Stopping..." })).toBeDisabled();
     await screen.rerender(harness(threadB));
-    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.getByRole("button", { name: "Double-click to stop", exact: true }).dblClick();
     await screen.rerender(harness(threadA));
     await expect.element(page.getByRole("button", { name: "Stopping..." })).toBeDisabled();
     completions[0]!(
@@ -278,7 +278,9 @@ it.each(["Success", "Failure"] as const)(
     if (outcome === "Success") {
       await expect.element(page.getByRole("button", { name: "Stopping..." })).toBeDisabled();
     } else {
-      await expect.element(page.getByRole("button", { name: "Stop", exact: true })).toBeEnabled();
+      await expect
+        .element(page.getByRole("button", { name: "Double-click to stop", exact: true }))
+        .toBeEnabled();
     }
     await screen.rerender(harness(threadB));
     await expect.element(page.getByRole("button", { name: "Stopping..." })).toBeDisabled();

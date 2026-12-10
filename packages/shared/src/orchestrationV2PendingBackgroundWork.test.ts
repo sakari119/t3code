@@ -3,6 +3,7 @@ import { ProviderInstanceId, ProviderThreadId } from "@t3tools/contracts";
 import {
   backgroundWorkHoldsCompletion,
   derivePendingBackgroundWork,
+  deriveActiveThreadWork,
   deriveRunningSubagentCount,
   monitorHoldsWakeCompletion,
 } from "./orchestrationV2PendingBackgroundWork.ts";
@@ -624,4 +625,22 @@ describe("deriveRunningSubagentCount", () => {
       }),
     ).toBe(1);
   });
+});
+
+it("keeps foreground work visible in the activity dock before the run settles", () => {
+  const tasks = deriveActiveThreadWork({
+    pendingTasks: [{ taskId: "existing", kind: "subagent" }],
+    turnItems: [
+      {
+        id: "foreground",
+        type: "command_execution",
+        status: "running",
+        title: "Build client",
+        input: "vp run build",
+      },
+      { id: "existing", type: "subagent", status: "running", title: "Review" },
+      { id: "finished", type: "command_execution", status: "completed", title: "Done" },
+    ],
+  });
+  expect(tasks.map((task) => task.taskId)).toEqual(["existing", "foreground"]);
 });

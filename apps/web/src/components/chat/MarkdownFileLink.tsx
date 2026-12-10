@@ -1,5 +1,6 @@
 import { useNativeFileDrag } from "../../useNativeFileDrag";
-import { useFileMetadata } from "../../hooks/useFileMetadata";
+import { useFileMetadata, useFileUnavailable } from "../../hooks/useFileMetadata";
+import { useWorkspaceInterface } from "../../hooks/useWorkspaceInterface";
 import { useAssetUrlState } from "../../assets/assetUrls";
 import { formatFilePathForClipboard } from "@t3tools/client-runtime/media-actions";
 import {
@@ -35,6 +36,7 @@ interface MarkdownFileLinkProps {
   href: string;
   targetPath: string;
   iconPath: string;
+  metadataPath?: string;
   isAppBundle?: boolean;
   workspaceRelativePath: string | null;
   panelPath: string | null;
@@ -64,6 +66,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   href,
   targetPath,
   iconPath,
+  metadataPath,
   isAppBundle = false,
   workspaceRelativePath,
   panelPath,
@@ -86,7 +89,14 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
 }: MarkdownFileLinkProps) {
   const gt = useGT();
   const nativeDrag = useNativeFileDrag(environmentId, resolveDragPath);
-  const isDirectory = useFileMetadata(environmentId, iconPath)?.kind === "directory";
+  const metadata = useFileMetadata(environmentId, metadataPath ?? iconPath);
+  const isDirectory = metadata?.kind === "directory";
+  const unavailable = useFileUnavailable(environmentId, metadataPath ?? iconPath);
+  const nativeFileLinks = useWorkspaceInterface("nativeFileLinks");
+  const linkClassName = cn(
+    MARKDOWN_FILE_LINK_CLASS_NAME,
+    unavailable && "text-destructive line-through decoration-destructive/50",
+  );
   const handleOpenInEditor = () => {
     if (!onOpen) {
       return;
@@ -347,11 +357,14 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   const chipKind = documentChipKindForFileName(iconPath) ?? "mention";
 
   const tooltipContent = (
-    <WorkspaceEntryTooltip path={iconPath} label={targetPath} environmentId={environmentId} />
+    <div>
+      {unavailable ? <p className="text-destructive">{gt`File missing or unreadable`}</p> : null}
+      <WorkspaceEntryTooltip path={iconPath} label={targetPath} environmentId={environmentId} />
+    </div>
   );
   const sharedTooltip = useSharedTooltip({
     render: () => tooltipContent,
-    contentKey: `${iconPath}\u0000${targetPath}`,
+    contentKey: `${iconPath}\u0000${targetPath}\u0000${unavailable}`,
     variant: "path",
   });
   const chip = hasPrimaryAction ? (
@@ -360,13 +373,13 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       kind={chipKind}
       dir="ltr"
       render={<a href={href} />}
-      className={MARKDOWN_FILE_LINK_CLASS_NAME}
+      className={linkClassName}
       data-markdown-copy={copyMarkdown}
       data-spoken-file={spoken ? "" : undefined}
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (onOpen && shouldOpenMarkdownFileLinkInEditor(event)) {
+        if (onOpen && (nativeFileLinks || shouldOpenMarkdownFileLinkInEditor(event))) {
           handleOpenInEditor();
           return;
         }
@@ -401,7 +414,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
       render={<button type="button" />}
       aria-label={gt`File options for ${{ label }}`}
       aria-haspopup="menu"
-      className={cn(MARKDOWN_FILE_LINK_CLASS_NAME, "select-text")}
+      className={cn(linkClassName, "select-text")}
       data-markdown-copy={copyMarkdown}
       data-spoken-file={spoken ? "" : undefined}
       onClick={handleContextMenu}
@@ -438,6 +451,7 @@ function areMarkdownFileLinkPropsEqual(
     previous.href === next.href &&
     previous.targetPath === next.targetPath &&
     previous.iconPath === next.iconPath &&
+    previous.metadataPath === next.metadataPath &&
     previous.environmentId === next.environmentId &&
     previous.workspaceRelativePath === next.workspaceRelativePath &&
     previous.panelPath === next.panelPath &&

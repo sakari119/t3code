@@ -758,6 +758,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       sidebarAutoSettleKeepPullRequests: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleKeepPullRequests,
       sidebarAutoSettleOnMerge: DEFAULT_UNIFIED_SETTINGS.sidebarAutoSettleOnMerge,
       autoResumeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.autoResumeLimitedThreads,
+      autoResumeMemoryKilledThreads: DEFAULT_UNIFIED_SETTINGS.autoResumeMemoryKilledThreads,
       snoozeLimitedThreads: DEFAULT_UNIFIED_SETTINGS.snoozeLimitedThreads,
       snoozePresets: DEFAULT_UNIFIED_SETTINGS.snoozePresets,
       responseStreamingMode: DEFAULT_UNIFIED_SETTINGS.responseStreamingMode,
@@ -782,6 +783,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       sidebarRowLayout: DEFAULT_UNIFIED_SETTINGS.sidebarRowLayout,
       ...RESET_THREAD_DETAILS_ITEMS,
       usageInterface: DEFAULT_UNIFIED_SETTINGS.usageInterface,
+      workspaceInterface: DEFAULT_UNIFIED_SETTINGS.workspaceInterface,
       fontFamilySans: DEFAULT_UNIFIED_SETTINGS.fontFamilySans,
       fontFamilyComposer: DEFAULT_UNIFIED_SETTINGS.fontFamilyComposer,
       fontFamilyCode: DEFAULT_UNIFIED_SETTINGS.fontFamilyCode,
@@ -2049,6 +2051,22 @@ export function ThreadsSettingsPanel() {
       ) : null}
 
       <SettingsSection id="usage-limits" title={gt`Usage limits`}>
+        <SettingsRow
+          serverScoped
+          {...setting("auto-resume-memory-killed-threads")}
+          description={gt`Retry tasks after confirmed memory kills until you stop them. Retries use a delay of 15 seconds to five minutes.`}
+          settingKeys={["autoResumeMemoryKilledThreads"]}
+          control={
+            <ScopedSwitch
+              settingKeys={["autoResumeMemoryKilledThreads"]}
+              checked={settings.autoResumeMemoryKilledThreads}
+              onCheckedChange={(checked) =>
+                updateSettings({ autoResumeMemoryKilledThreads: Boolean(checked) })
+              }
+              aria-label={gt`Resume after memory kills`}
+            />
+          }
+        />
         <SettingsRow
           serverScoped
           {...setting("auto-resume-limited-threads")}

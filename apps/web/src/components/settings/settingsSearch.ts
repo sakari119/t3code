@@ -1,5 +1,6 @@
 import { HOSTED_APP_CHANNEL } from "~/branding";
 import { USAGE_INTERFACE_OPTIONS } from "../usage/usageInterfaceOptions";
+import { WORKSPACE_INTERFACE_OPTIONS } from "./workspaceInterfaceOptions";
 import { isElectron } from "~/env";
 import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
 import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@t3tools/contracts";
@@ -273,11 +274,23 @@ const SOURCE_CONTROL_HOST_TERMS = sourceControlClients.definitions
   .join(" ");
 
 const SETTINGS_SEARCH_ITEMS = [
+  {
+    id: "auto-resume-memory-killed-threads",
+    title: msg("Resume after memory kills"),
+    to: "/settings/threads",
+    searchTerms: [msg("crash kernel out of memory OOM retry recovery")],
+  },
+  ...WORKSPACE_INTERFACE_OPTIONS.map((option) => ({
+    id: `workspace-interface-${option.id}` as const,
+    title: option.label,
+    to: "/settings/appearance" as const,
+    searchTerms: [msg("workspace chat list navigation files context time")],
+  })),
   ...USAGE_INTERFACE_OPTIONS.map((option) => ({
     id: `usage-interface-${option.id}` as const,
     title: option.label,
     to: "/settings/appearance" as const,
-    searchTerms: [msg("usage quota interface show hide toggle")],
+    searchTerms: [msg("usage quota interface show hide")],
   })),
   {
     id: "usage-interface-thread-details",
@@ -912,7 +925,7 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "follow-up-behavior",
-    title: msg("Follow-up behavior"),
+    title: msg("Follow-up keyboard behavior"),
     to: "/settings/chat",
     searchTerms: [msg("queue steer running turn send default behavior composer")],
   },

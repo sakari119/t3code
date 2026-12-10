@@ -271,6 +271,19 @@ export function pendingBackgroundTurnItems<Item extends PendingBackgroundWorkTur
   );
 }
 
+export function deriveActiveThreadWork(input: {
+  readonly pendingTasks: ReadonlyArray<PendingBackgroundWorkTask>;
+  readonly turnItems: ReadonlyArray<PendingBackgroundWorkTurnItem>;
+  readonly runs?: ReadonlyArray<PendingBackgroundWorkRun>;
+}): ReadonlyArray<PendingBackgroundWorkTask> {
+  const tasks = new Map(input.pendingTasks.map((task) => [task.taskId, task]));
+  for (const item of pendingBackgroundTurnItems(input)) {
+    const taskId = nativeTaskIdFromTurnItem(item);
+    if (!tasks.has(taskId)) tasks.set(taskId, pendingTaskFromTurnItem(taskId, item));
+  }
+  return [...tasks.values()];
+}
+
 export function derivePendingBackgroundWork(input: {
   readonly latestRun: PendingBackgroundWorkRun | null | undefined;
   readonly providerThreads: ReadonlyArray<PendingBackgroundWorkProviderThread>;

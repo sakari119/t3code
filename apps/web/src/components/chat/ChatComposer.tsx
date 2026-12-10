@@ -1,4 +1,6 @@
 import { copySnapshot } from "./copySnapshot";
+import { ComposerContextRing } from "./ComposerContextRing";
+import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
 import { insertAttachmentReferencesForDraft } from "./composerAttachmentReferences";
@@ -462,6 +464,7 @@ export interface ChatComposerProps {
   canSteer: boolean;
   bannerItems: readonly ComposerBannerStackItem[];
   resumeCompactionTokens: number | null;
+  contextWindow?: ContextWindowSnapshot | null;
   keepFullHistory: boolean;
   onToggleKeepFullHistory: () => void;
   onUsageLimitsCommand?: (() => void) | undefined;
@@ -2647,13 +2650,18 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       resolveComposerDispatchMode({
         running,
         alternateModifier,
-        activeTurnDefault: followUpBehavior,
+        activeTurnDefault: isComposerApprovalState ? "steer" : "queue",
         canSteer,
       }),
       running && alternateModifier ? "alternate" : undefined,
     );
   };
   const handleSubmitMessageStable = useStableCallback(handleSubmitMessage);
+  const handleSteerMessageStable = useStableCallback(() => {
+    if ((phase === "running" || phase === "connecting") && canSteer) {
+      void submitComposer(undefined, "steer");
+    }
+  });
   const submitCitationAndSend = () => {
     return submitComposer(
       undefined,
@@ -4636,6 +4644,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     {composerControls}
                   </div>
                   {!dictationTakesFooter ? (
+                    <ComposerContextRing usage={props.contextWindow ?? null} />
+                  ) : null}
+                  {!dictationTakesFooter ? (
                     <ProviderQuotaRings environmentId={environmentId} />
                   ) : null}
                   <ComposerFooterPrimaryActions
@@ -4647,7 +4658,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     isRunning={(phase === "running" || phase === "connecting") && !draftRunsLocally}
                     canInterrupt={canInterrupt}
                     runId={activeThread?.runtime?.activeRunId ?? null}
-                    followUpBehavior={followUpBehavior}
+                    followUpBehavior={isComposerApprovalState ? "steer" : "queue"}
                     canSteer={canSteer}
                     alternateShortcutLabel={alternateSendShortcutLabel}
                     voiceInputActive={voiceInputActive}
@@ -4661,6 +4672,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     preserveComposerFocusOnPointerDown={isMobileViewport}
                     isEditingQueuedMessage={isEditingQueuedMessage}
                     onSubmitMessage={handleSubmitMessageStable}
+                    {...(isComposerApprovalState
+                      ? {}
+                      : { onSteerMessage: handleSteerMessageStable })}
                     onResume={onResume}
                     onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}
                     onInterrupt={handleInterruptPrimaryActionStable}

@@ -1,4 +1,6 @@
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
+import { JobElapsedTime } from "./JobElapsedTime";
+import { useWorkspaceInterface } from "../../hooks/useWorkspaceInterface";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
 import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
@@ -795,6 +797,7 @@ const NO_INTENT_PREFETCH = {
 } as const;
 
 export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowProps) {
+  const showJobElapsed = useWorkspaceInterface("jobElapsedTime");
   const gt = useGT();
   const messages = useMessages();
   const {
@@ -1771,7 +1774,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 rowSurfaceClassName,
                 multiline
                   ? "flex flex-col justify-center px-2.5 py-1.5"
-                  : "flex h-9 items-center gap-2.5 px-2.5",
+                  : "flex h-7 items-center gap-2 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
                 inFolder && "ps-9",
               )}
@@ -1884,6 +1887,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       <TopStatusIcon icon={topStatus.icon} className="size-3" />
                       {topStatus.label}
                     </span>
+                  ) : showJobElapsed ? (
+                    <JobElapsedTime thread={thread} />
                   ) : (
                     <span className="text-xs">
                       <RelativeTimeLabel

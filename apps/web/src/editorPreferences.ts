@@ -95,6 +95,7 @@ export function useOpenInPreferredEditor(
 
   return async (
     targetPath: string,
+    editorOverride?: EditorId,
   ): Promise<
     AtomCommandResult<
       EditorId,
@@ -123,7 +124,11 @@ export function useOpenInPreferredEditor(
         ),
       );
     }
-    const editor = resolveAndPersistPreferredEditor(availableEditors);
+    const editor = editorOverride
+      ? availableEditors.includes(editorOverride)
+        ? editorOverride
+        : null
+      : resolveAndPersistPreferredEditor(availableEditors);
     if (!editor) {
       return AsyncResult.failure(
         Cause.fail(

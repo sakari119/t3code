@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
+import { ArrowLeftIcon, ArrowRightIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
 import { memo } from "react";
@@ -44,6 +44,8 @@ import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUp
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ProviderQuotaRings } from "../usage/ProviderQuotaRings";
+import { usePrimaryEnvironmentId } from "../../state/environments";
 
 export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron,
@@ -227,6 +229,7 @@ function SidebarUtilityItem({
 }
 
 const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
   const navigate = useNavigate();
   const navigateToMainApp = useNavigateToMainApp();
   const gt = useGT();
@@ -303,11 +306,20 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             />
           ) : null}
           {!hiddenEntries.includes("usage") ? (
-            <SidebarUtilityItem
-              icon={<ChartNoAxesColumnIcon />}
-              label={gt`Usage`}
-              onClick={handleUsageClick}
-            />
+            <SidebarMenuItem>
+              <div className="flex min-w-0 items-center gap-1">
+                <div className="empty:hidden">
+                  {primaryEnvironmentId === null ? null : (
+                    <ProviderQuotaRings environmentId={primaryEnvironmentId} mode="windows" />
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="cursor-pointer text-xs text-muted-foreground hover:text-foreground"
+                  onClick={handleUsageClick}
+                >{gt`Usage`}</button>
+              </div>
+            </SidebarMenuItem>
           ) : null}
         </>
       )}

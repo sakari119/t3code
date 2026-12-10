@@ -21,7 +21,8 @@ import { useContext } from "react";
 
 import { useEnvironmentScope } from "../state/session";
 import { projectEnvironment } from "../state/projects";
-import { useEnvironmentQueryData } from "../state/query";
+import { useEnvironmentQueryData, useEnvironmentQuerySelector } from "../state/query";
+import type { AsyncResult } from "effect/reactivity";
 import { FileMetadataThreadContext } from "./FileMetadataThreadProvider";
 
 export function getFileMetadataQueryAtom(
@@ -63,18 +64,36 @@ export function getFileMetadataQueryAtom(
   );
 }
 
-export function useFileMetadata(
+function useFileMetadataQuery(
   environmentId: EnvironmentId | null | undefined,
   path: string,
   cwd?: string,
 ) {
   const canRead = useEnvironmentScope(environmentId ?? null, AuthFilesystemReadScope);
   const threadRef = useContext(FileMetadataThreadContext);
-  // Data only: a message can hold dozens of file links, and the full result re-renders each
-  // one on every refetch's `waiting` and `timestamp` change.
-  return useEnvironmentQueryData(
-    environmentId && canRead
-      ? getFileMetadataQueryAtom(environmentId, path, cwd, threadRef, true)
-      : null,
+  return environmentId && canRead
+    ? getFileMetadataQueryAtom(environmentId, path, cwd, threadRef, true)
+    : null;
+}
+
+export function useFileMetadata(
+  environmentId: EnvironmentId | null | undefined,
+  path: string,
+  cwd?: string,
+) {
+  return useEnvironmentQueryData(useFileMetadataQuery(environmentId, path, cwd));
+}
+
+const metadataUnavailable = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
+  result._tag === "Success" && result.value === null;
+
+export function useFileUnavailable(
+  environmentId: EnvironmentId | null | undefined,
+  path: string,
+  cwd?: string,
+) {
+  return useEnvironmentQuerySelector(
+    useFileMetadataQuery(environmentId, path, cwd),
+    metadataUnavailable,
   );
 }

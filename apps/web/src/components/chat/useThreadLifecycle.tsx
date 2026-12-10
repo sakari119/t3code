@@ -1,4 +1,5 @@
 import { msg, useGT, useMessages } from "gt-react";
+import { deriveActiveThreadWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
@@ -126,6 +127,7 @@ interface ThreadLifecycleInput {
   readonly runIsLive: boolean;
   readonly pendingBackgroundTasks: Parameters<typeof backgroundWorkNowItem>[0]["tasks"];
   readonly turnItems: Parameters<typeof backgroundWorkNowItem>[0]["turnItems"];
+  readonly workRuns?: Parameters<typeof deriveActiveThreadWork>[0]["runs"];
   readonly activePendingApproval: PendingThreadRequests["activePendingApproval"];
   readonly activePendingUserInput: PendingThreadRequests["activePendingUserInput"];
   readonly localCheckoutBranchMismatch: {
@@ -429,7 +431,13 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const handleSwitchCheckoutToThreadStable = useStableCallback(() => {
     void handleSwitchCheckoutToThread();
   });
-  const activeBackgroundTasks = activeThread ? pendingBackgroundTasks : [];
+  const activeBackgroundTasks = activeThread
+    ? deriveActiveThreadWork({
+        pendingTasks: pendingBackgroundTasks,
+        turnItems,
+        runs: input.workRuns ?? [],
+      })
+    : [];
   const [backgroundWorkStops, setBackgroundWorkStops] = useState<
     Record<string, BackgroundWorkStopRequest | undefined>
   >({});
