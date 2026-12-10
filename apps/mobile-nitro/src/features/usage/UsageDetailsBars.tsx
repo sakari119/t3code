@@ -8,7 +8,7 @@ import type {
   UsagePartKey,
 } from "@t3tools/shared/usageDetailPresentation";
 import {
-  usageAgentTierColor,
+  usageGrayShade,
   usageAgentTierLabel,
   usageTypeParts,
 } from "@t3tools/shared/usageDetailPresentation";
@@ -115,14 +115,6 @@ function MetricSection({
   const theme = useTheme();
   const providerColors = useProviderColors();
   const mix = useUsageMixColors();
-  const groupColors = [
-    providerColors.codex,
-    providerColors.claude,
-    providerColors.opencode,
-    providerColors.pi,
-    providerColors.antigravity,
-    providerColors.muse,
-  ];
   const colors = { ...mix, unallocated: mix.other };
   const labels: Record<UsagePartKey, string> = {
     input: m(msg("Input")),
@@ -188,7 +180,7 @@ function MetricSection({
             key: String(tier.depth),
             label: usageAgentTierLabel(tier.depth, m),
             value: amountOf(tier.totals, metric),
-            color: usageAgentTierColor(tier.depth),
+            color: usageGrayShade(tier.depth),
           }))}
           metric={metric}
           scaleTotal={total}
@@ -205,7 +197,7 @@ function MetricSection({
             color:
               group.key === "models" && "provider" in row && row.provider
                 ? providerColors[row.provider]
-                : (groupColors[index % groupColors.length] ?? theme.foreground),
+                : usageGrayShade(index),
             opacity: group.key === "models" ? 1 - (index % 4) * 0.13 : 1,
           }))}
           metric={metric}

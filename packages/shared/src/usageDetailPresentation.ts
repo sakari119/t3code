@@ -29,7 +29,7 @@ export function usageAgentTierLabel(depth: number | null, resolve: M = mFallback
   }
 }
 
-export function usageAgentTierColor(depth: number | null): string {
+export function usageGrayShade(depth: number | null): string {
   const shade = depth === null ? 115 : Math.round(80 + 175 * 0.65 ** depth);
   return `#${shade.toString(16).padStart(2, "0").repeat(3)}`;
 }

@@ -7,7 +7,7 @@ import type {
   UsagePartKey,
 } from "@t3tools/shared/usageDetailPresentation";
 import {
-  usageAgentTierColor,
+  usageGrayShade,
   usageAgentTierLabel,
   usageLegendVariants,
   usageTypeParts,
@@ -38,14 +38,6 @@ const TYPE_COLOR: Record<UsagePartKey, string> = {
   ...USAGE_TYPE_COLORS,
   unallocated: USAGE_TYPE_COLORS.other,
 };
-const GROUP_COLORS = [
-  "var(--info)",
-  "var(--success)",
-  "var(--warning)",
-  "var(--color-violet-500)",
-  "var(--color-rose-500)",
-  "var(--color-cyan-500)",
-];
 const valueOf = (amount: UsageDetailsAmount, metric: UsageDetailsMetric) =>
   metric === "cost" ? amount.costUsd : amount.tokens;
 
@@ -249,7 +241,7 @@ function UsageGroupRow({
       colors?.[index] ??
       (colorByProvider && row.provider
         ? PROVIDER_PRESENTATION[row.provider].color
-        : (GROUP_COLORS[index % GROUP_COLORS.length] ?? "var(--foreground)")),
+        : usageGrayShade(index)),
     bright: colorByProvider,
     opacity: colorByProvider
       ? 1 -
@@ -325,7 +317,7 @@ function UsageMetricSection({
           rows={roles}
           metric={metric}
           scaleTotal={total}
-          colors={details.agentTiers.map((tier) => usageAgentTierColor(tier.depth))}
+          colors={details.agentTiers.map((tier) => usageGrayShade(tier.depth))}
         />
       ) : null}
       {details.reasoningEfforts.length > 1 ? (
