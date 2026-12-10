@@ -1,0 +1,35 @@
+name: T3 Custom checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+concurrency:
+  group: custom-check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changed:
+    if: github.repository == 'sakari119/t3code'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          sparse-checkout: |
+            /*
+            !/.repos/
+          sparse-checkout-cone-mode: false
+      - uses: ./.github/actions/setup-ci-deps
+      - name: Check changed source
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          test -n "$BASE_SHA"
+          vp run check:changed "$BASE_SHA"
+      - name: Prove SSH and WSL isolation
+        run: vp test run packages/ssh/src/tunnel.test.ts apps/desktop/src/wsl/DesktopWslEnvironment.test.ts
