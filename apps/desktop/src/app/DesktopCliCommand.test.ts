@@ -226,6 +226,13 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       const userPath = "C:\\Users\\Me\\npm;%USERPROFILE%\\tools";
       const { registry, spawner } = fakePowerShell(userPath);
       const command = yield* commandIn({ home, platform: "win32" }, spawner);
+      const legacyMarker = (yield* Path.Path).join(
+        home,
+        ".t3",
+        "userdata",
+        "cli-command-path-entry",
+      );
+      yield* fs.writeFileString(legacyMarker, "official command owner");
 
       registry.failReads = true;
       const error = yield* Effect.flip(command.install);
@@ -240,6 +247,7 @@ it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
       expect(registry.path).toBe(`${userPath};${launcherDir}`);
       yield* command.uninstall;
       expect(registry.path).toBe(userPath);
+      expect(yield* fs.readFileString(legacyMarker)).toBe("official command owner");
 
       // A `;` in the folder would split it into two PATH entries, so nothing is written.
       const split = fakePowerShell(userPath);

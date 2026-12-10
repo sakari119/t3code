@@ -89,10 +89,19 @@ export const make = Effect.gen(function* () {
   const windows = environment.platform === "win32";
   const launcher = DesktopCliShim.launcherPath(environment);
   const binDirectory = path.dirname(launcher);
-  const ownedPathMarker = path.join(environment.stateDir, "cli-command-path-entry");
+  const ownedPathMarker = path.join(
+    environment.stateDir,
+    `${DISTRIBUTION.slug}-cli-command-path-entry`,
+  );
   // Written before PATH changes, so a retry can claim an entry whose record failed.
-  const pendingPathMarker = path.join(environment.stateDir, "cli-command-path-entry-pending");
-  const firstLaunchMarker = path.join(environment.stateDir, "cli-command-first-launch");
+  const pendingPathMarker = path.join(
+    environment.stateDir,
+    `${DISTRIBUTION.slug}-cli-command-path-entry-pending`,
+  );
+  const firstLaunchMarker = path.join(
+    environment.stateDir,
+    `${DISTRIBUTION.slug}-cli-command-first-launch`,
+  );
 
   const fail = (message: string) => new DesktopCliCommandError({ message });
   const exists = (target: string) => fs.exists(target).pipe(Effect.orElseSucceed(() => false));
