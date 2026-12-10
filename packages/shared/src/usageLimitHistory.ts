@@ -105,6 +105,17 @@ export function addLocalDays(dayStartMs: number, days: number): number {
   return date.getTime();
 }
 
+export function quotaGraphDays(fromMs: number, toMs: number) {
+  const days: { startMs: number; endMs: number; weekend: boolean }[] = [];
+  for (let startMs = startOfLocalDay(fromMs); startMs < toMs;) {
+    const endMs = addLocalDays(startMs, 1);
+    const weekday = new Date(startMs).getDay();
+    days.push({ startMs, endMs, weekend: weekday === 0 || weekday === 6 });
+    startMs = endMs;
+  }
+  return days;
+}
+
 function localHourOf(ms: number): number {
   return new Date(ms).getHours();
 }

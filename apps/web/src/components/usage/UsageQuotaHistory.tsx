@@ -1,6 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createQuotaHistoryAtomFamily } from "@t3tools/client-runtime/state/usage";
-import { quotaGraphRange, quotaHistoryLines } from "@t3tools/shared/usageLimitHistory";
+import {
+  quotaGraphDays,
+  quotaGraphRange,
+  quotaHistoryLines,
+} from "@t3tools/shared/usageLimitHistory";
 import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
 import { useGT } from "gt-react";
 import { useId, useLayoutEffect, useState } from "react";
@@ -57,6 +61,7 @@ export function UsageQuotaHistory({
   );
   const left = 36;
   const right = plotWidth - 20;
+  const days = quotaGraphDays(from, to);
   const x = (at: number) => left + ((at - from) / (to - from)) * (right - left);
   const y = (used: number) => 18 + (Math.max(0, Math.min(100, used)) / 100) * 160;
   const path = (points: readonly { readonly atMs: number; readonly usedPercent: number }[]) =>
@@ -140,6 +145,32 @@ export function UsageQuotaHistory({
         viewBox={`0 0 ${plotWidth} 216`}
         className="h-56 w-full overflow-visible"
       >
+        <g aria-hidden="true" pointerEvents="none">
+          {days.map((day) => (
+            <g key={day.startMs}>
+              {day.weekend ? (
+                <rect
+                  x={x(Math.max(from, day.startMs))}
+                  y={y(0)}
+                  width={x(Math.min(to, day.endMs)) - x(Math.max(from, day.startMs))}
+                  height={y(100) - y(0)}
+                  fill="var(--muted-foreground)"
+                  fillOpacity={0.07}
+                />
+              ) : null}
+              {day.startMs >= from ? (
+                <line
+                  x1={x(day.startMs)}
+                  x2={x(day.startMs)}
+                  y1={y(0)}
+                  y2={y(100)}
+                  stroke="var(--border)"
+                  strokeOpacity={0.55}
+                />
+              ) : null}
+            </g>
+          ))}
+        </g>
         {[0, 50, 100].map((used) => (
           <g key={used}>
             <line x1={36} x2={plotWidth - 20} y1={y(used)} y2={y(used)} stroke="var(--border)" />

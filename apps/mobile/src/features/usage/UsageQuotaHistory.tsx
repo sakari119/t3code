@@ -1,6 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createQuotaHistoryAtomFamily } from "@t3tools/client-runtime/state/usage";
-import { quotaGraphRange, quotaHistoryLines } from "@t3tools/shared/usageLimitHistory";
+import {
+  quotaGraphDays,
+  quotaGraphRange,
+  quotaHistoryLines,
+} from "@t3tools/shared/usageLimitHistory";
 import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
 import { useGT } from "gt-react-native";
 import { useId, useState } from "react";
@@ -54,6 +58,7 @@ export function UsageQuotaHistory({
   );
   const x = (at: number) => ((at - from) / (to - from)) * width;
   const y = (used: number) => 8 + (Math.max(0, Math.min(100, used)) / 100) * 154;
+  const days = quotaGraphDays(from, to);
   const lines = quotaHistoryLines(pool, histories, now, {
     hours,
     multiplier,
@@ -121,6 +126,32 @@ export function UsageQuotaHistory({
         >
           {width > 0 ? (
             <Svg width={width} height={180} accessible={false}>
+              <G pointerEvents="none">
+                {days.map((day) => (
+                  <G key={day.startMs}>
+                    {day.weekend ? (
+                      <Rect
+                        x={x(Math.max(from, day.startMs))}
+                        y={y(0)}
+                        width={x(Math.min(to, day.endMs)) - x(Math.max(from, day.startMs))}
+                        height={y(100) - y(0)}
+                        fill={color}
+                        fillOpacity={0.055}
+                      />
+                    ) : null}
+                    {day.startMs >= from ? (
+                      <Line
+                        x1={x(day.startMs)}
+                        x2={x(day.startMs)}
+                        y1={y(0)}
+                        y2={y(100)}
+                        stroke={color}
+                        opacity={0.1}
+                      />
+                    ) : null}
+                  </G>
+                ))}
+              </G>
               {[0, 50, 100].map((used) => (
                 <Line
                   key={used}
