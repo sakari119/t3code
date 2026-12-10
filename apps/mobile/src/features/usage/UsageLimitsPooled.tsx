@@ -25,7 +25,7 @@ import { Pressable, View } from "react-native";
 import { useNowMinuteMs } from "../../lib/clock";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { Defs, Path, Pattern, Rect, Svg } from "react-native-svg";
+import { ClipPath, Defs, G, Path, Pattern, Rect, Svg } from "react-native-svg";
 import { useResolveClassNames } from "uniwind";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -159,6 +159,9 @@ function AccountSegment({
         // Numeric canvas dimensions clear Android SVG geometry cached before a segment resized.
         <Svg width={size.width} height={size.height} accessible={false}>
           <Defs>
+            <ClipPath id={`${patternId}used`}>
+              <Rect x={30} width={Math.max(0, size.width - 30)} height={size.height} />
+            </ClipPath>
             <Pattern id={`${patternId}u`} width={6} height={6} patternUnits="userSpaceOnUse">
               <Path
                 d="M-1 1L1 -1M0 6L6 0M5 7L7 5"
@@ -172,15 +175,19 @@ function AccountSegment({
             </Pattern>
           </Defs>
           {/* Used quota is a hatched, unfilled track on the left; what is left fills from the right. */}
-          {used > 0 ? <Rect width={`${used}%`} height="100%" fill={`url(#${patternId}u)`} /> : null}
-          {refill > 0 ? (
-            <Rect
-              x={`${used - refill}%`}
-              width={`${refill}%`}
-              height="100%"
-              fill={`url(#${patternId}r)`}
-            />
-          ) : null}
+          <G clipPath={`url(#${patternId}used)`}>
+            {used > 0 ? (
+              <Rect width={`${used}%`} height="100%" fill={`url(#${patternId}u)`} />
+            ) : null}
+            {refill > 0 ? (
+              <Rect
+                x={`${used - refill}%`}
+                width={`${refill}%`}
+                height="100%"
+                fill={`url(#${patternId}r)`}
+              />
+            ) : null}
+          </G>
           <Rect x={`${used}%`} width={`${remaining}%`} height="100%" fill={color} opacity={0.35} />
         </Svg>
       ) : null}

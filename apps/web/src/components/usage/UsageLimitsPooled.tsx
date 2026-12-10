@@ -413,30 +413,32 @@ function SegmentTriggers({
         {/* Clipped inside the rounded clip so the bar's own corners keep their antialiasing. */}
         <div className="absolute inset-0" style={paceMark?.gap}>
           {/* Used quota is empty, hatched track on the left; what is left fills from the right. */}
-          {remaining < 100 ? (
-            <div
-              aria-hidden
-              className="absolute inset-y-0 left-0 opacity-25"
-              style={{
-                width: `${100 - remaining}%`,
-                backgroundImage: `repeating-linear-gradient(135deg, transparent 0 1px, var(--muted-foreground) 1px 2px, transparent 2px 50%)`,
-                backgroundSize: "7px 7px",
-              }}
-            />
-          ) : null}
-          {remaining < 100 && reset && refillPercent > 0 ? (
-            <div
-              aria-hidden
-              className="absolute inset-y-0 opacity-20"
-              style={{
-                width: `${Math.min(100 - remaining, refillPercent)}%`,
-                right: `${remaining}%`,
-                // A bare 45° gradient repeats every 5√2px, so some stripes rasterize thinner; a whole-pixel tile doesn't.
-                backgroundImage: `repeating-linear-gradient(135deg, transparent 0 1px, ${color} 1px 2px, transparent 2px 50%)`,
-                backgroundSize: "7px 7px",
-              }}
-            />
-          ) : null}
+          <div className="absolute inset-0 [clip-path:inset(0_0_0_24px)] @2xl/pool:[clip-path:none]">
+            {remaining < 100 ? (
+              <div
+                aria-hidden
+                className="absolute inset-y-0 left-0 opacity-25"
+                style={{
+                  width: `${100 - remaining}%`,
+                  backgroundImage: `repeating-linear-gradient(135deg, transparent 0 1px, var(--muted-foreground) 1px 2px, transparent 2px 50%)`,
+                  backgroundSize: "7px 7px",
+                }}
+              />
+            ) : null}
+            {remaining < 100 && reset && refillPercent > 0 ? (
+              <div
+                aria-hidden
+                className="absolute inset-y-0 opacity-20"
+                style={{
+                  width: `${Math.min(100 - remaining, refillPercent)}%`,
+                  right: `${remaining}%`,
+                  // A bare 45° gradient repeats every 5√2px, so some stripes rasterize thinner; a whole-pixel tile doesn't.
+                  backgroundImage: `repeating-linear-gradient(135deg, transparent 0 1px, ${color} 1px 2px, transparent 2px 50%)`,
+                  backgroundSize: "7px 7px",
+                }}
+              />
+            ) : null}
+          </div>
           <div
             aria-hidden
             className="absolute inset-y-0 right-0 rounded-md opacity-35"
