@@ -49,10 +49,10 @@ class T3NativeControlsModule : Module() {
       withContext(Dispatchers.IO) { T3CustomApkUpdates.prepare(context, url, sha256, code.toLong(), size.toLong()) }
     }
 
-    AsyncFunction("installApkUpdate") { path: String, sha256: String, code: Double ->
+    AsyncFunction("installApkUpdate").Coroutine { path: String, sha256: String, code: Double ->
       val context = appContext.reactContext ?: error("The app is not active.")
       T3CustomApkUpdates.install(context, path, sha256, code.toLong())
-    }.runOnQueue(Queues.MAIN)
+    }
 
     AsyncFunction("generateDpopKey") { T3DpopKeys.generate() }
 

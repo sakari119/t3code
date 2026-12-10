@@ -102,6 +102,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          cache: gradle
+          cache-dependency-path: pnpm-lock.yaml
       - name: Build signed APK
         shell: bash
         env:

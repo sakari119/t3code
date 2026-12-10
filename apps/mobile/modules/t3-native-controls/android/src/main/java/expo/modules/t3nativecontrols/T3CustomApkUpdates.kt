@@ -11,6 +11,8 @@ import java.io.File
 import java.net.URL
 import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal object T3CustomApkUpdates {
   private const val MAX_BYTES = 1073741824L
@@ -98,22 +100,27 @@ internal object T3CustomApkUpdates {
     }
   }
 
-  fun install(context: Context, path: String, sha256: String, code: Long): Boolean {
-    val file = File(path).canonicalFile
-    val directory = File(context.cacheDir, "sakari-updates").canonicalFile
-    require(file.parentFile == directory && file.name == "$sha256.apk") { "The update file is outside the app cache." }
-    validate(context, file, sha256, code)
-    if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
-      context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-      })
-      return false
+  suspend fun install(context: Context, path: String, sha256: String, code: Long): Boolean {
+    val file = withContext(Dispatchers.IO) {
+      val candidate = File(path).canonicalFile
+      val directory = File(context.cacheDir, "sakari-updates").canonicalFile
+      require(candidate.parentFile == directory && candidate.name == "$sha256.apk") { "The update file is outside the app cache." }
+      validate(context, candidate, sha256, code)
+      candidate
     }
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.FileSystemFileProvider", file)
-    context.startActivity(Intent(Intent.ACTION_VIEW).apply {
-      setDataAndType(uri, "application/vnd.android.package-archive")
-      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    })
-    return true
+    return withContext(Dispatchers.Main) {
+      if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+        context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        })
+        return@withContext false
+      }
+      val uri = FileProvider.getUriForFile(context, "${context.packageName}.FileSystemFileProvider", file)
+      context.startActivity(Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, "application/vnd.android.package-archive")
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      })
+      true
+    }
   }
 }
