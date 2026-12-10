@@ -209,6 +209,10 @@ describe("buildUsageDetails", () => {
     expect(details.main.costUsd).toBe(5);
     expect(details.subagents.costUsd).toBe(5);
     expect(details.main.costUsd + details.subagents.costUsd).toBe(details.total.costUsd);
+    expect(details.agentTiers.map((tier) => [tier.depth, tier.totals.costUsd])).toEqual([
+      [0, 5],
+      [1, 5],
+    ]);
     expect(details.total.tokens).toBe(39);
     expect(details.total.tokenTypes.reasoningTokens).toBe(7);
     expect(details.providers.map((row) => row.key).sort()).toEqual(["claude", "codex"]);
@@ -230,6 +234,78 @@ describe("buildUsageDetails", () => {
     });
     expect(remoteProject.main.costUsd).toBe(0);
     expect(remoteProject.subagents.costUsd).toBe(3);
+    expect(remoteProject.agentTiers.map((tier) => [tier.depth, tier.totals.costUsd])).toEqual([
+      [null, 3],
+    ]);
+  });
+
+  it("groups nested agents by depth while project totals keep their own direct records", () => {
+    const environmentId = EnvironmentId.make("tiers");
+    const summary = attribution(
+      "tiers",
+      ["primary", "secondary", "tertiary", "quaternary"].map((threadId, depth) => ({
+        threadId,
+        projectId: depth === 0 || depth === 3 ? "project-a" : "project-b",
+        provider: "codex",
+        model: "gpt-6-sol",
+        costUsd: 4 - depth,
+        inputTokens: 40 - depth * 10,
+        outputTokens: 0,
+        reasoningTokens: 0,
+      })),
+      [
+        {
+          parentThreadId: ThreadId.make("primary"),
+          child: { kind: "local", subjectKey: "thread:secondary" },
+        },
+        {
+          parentThreadId: ThreadId.make("secondary"),
+          child: { kind: "local", subjectKey: "thread:tertiary" },
+        },
+        {
+          parentThreadId: ThreadId.make("tertiary"),
+          child: { kind: "local", subjectKey: "thread:quaternary" },
+        },
+      ],
+    );
+    const view = buildUsageAttribution([{ environmentId, label: "Tiers", summary }]);
+    const details = buildUsageDetails(view, {
+      kind: "thread",
+      environmentId,
+      threadId: ThreadId.make("primary"),
+    });
+    expect(
+      details.agentTiers.map((tier) => [tier.depth, tier.totals.costUsd, tier.totals.tokens]),
+    ).toEqual([
+      [0, 4, 40],
+      [1, 3, 30],
+      [2, 2, 20],
+      [3, 1, 10],
+    ]);
+    expect(details.agentTiers.reduce((sum, tier) => sum + tier.totals.costUsd, 0)).toBe(
+      details.total.costUsd,
+    );
+    expect(details.agentTiers.reduce((sum, tier) => sum + tier.totals.tokens, 0)).toBe(
+      details.total.tokens,
+    );
+    const project = buildUsageDetails(view, {
+      kind: "project",
+      projects: [{ environmentId, projectId: ProjectId.make("project-a") }],
+    });
+    expect(project.agentTiers.map((tier) => [tier.depth, tier.totals.costUsd])).toEqual([
+      [0, 4],
+      [3, 1],
+    ]);
+    const child = buildUsageDetails(view, {
+      kind: "thread",
+      environmentId,
+      threadId: ThreadId.make("secondary"),
+    });
+    expect(child.agentTiers.map((tier) => [tier.depth, tier.totals.costUsd])).toEqual([
+      [0, 3],
+      [1, 2],
+      [2, 1],
+    ]);
   });
 
   it("sums selected projects directly and reports unavailable projects", () => {

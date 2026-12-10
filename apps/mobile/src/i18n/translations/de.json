@@ -13981,8 +13981,6 @@
   "84f46bbfb6d142e3": "Input",
   "0d0ebe731397aaf5": "Output",
   "34612cc48cc5e94f": "Unallocated",
-  "07666d7c51844529": "Main",
-  "9a471246c0b75e69": "Subagents",
   "3e38a1728bc3bed7": "Reasoning",
   "245c4473a9c5c88f": "Models",
   "d57eef71f53204b9": "Cost",
@@ -13990,5 +13988,10 @@
   "40a2263ed2a2dbce": ["Input ", ["input"], " · Cache ", ["cache"], " · Out ", ["output"]],
   "abf353ad9fc0ef97": "Unknown",
   "b7b0c2d18423e9fd": [["tokens"], " unpriced tokens"],
-  "d899046a6b9065f7": [["tokens"], " reasoning tokens included in output"]
+  "d899046a6b9065f7": [["tokens"], " reasoning tokens included in output"],
+  "766e6b1a9d7bdd7a": "Unknown tier",
+  "3cc9c4a4dadb6f89": "Primary",
+  "570ba2779939e34b": "Tertiary",
+  "68457efa8137dae9": "Quaternary",
+  "8ca7546ca7913e0c": ["Tier ", ["tier"]]
 }

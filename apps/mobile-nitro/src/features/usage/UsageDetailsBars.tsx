@@ -7,7 +7,11 @@ import type {
   UsageDetailsMetric,
   UsagePartKey,
 } from "@t3tools/shared/usageDetailPresentation";
-import { usageTypeParts } from "@t3tools/shared/usageDetailPresentation";
+import {
+  usageAgentTierColor,
+  usageAgentTierLabel,
+  usageTypeParts,
+} from "@t3tools/shared/usageDetailPresentation";
 import { formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { Pressable } from "../../ui/Pressable.tsx";
@@ -142,18 +146,6 @@ function MetricSection({
   const parts = usageTypeParts(details.total, metric);
   const cache = (parts[1]?.value ?? 0) + (parts[2]?.value ?? 0);
   const groups = [
-    ...(details.subagents.records > 0
-      ? [
-          {
-            key: "agents",
-            label: m(msg("Agents")),
-            rows: [
-              { key: "main", label: m(msg("Main")), totals: details.main },
-              { key: "subagents", label: m(msg("Subagents")), totals: details.subagents },
-            ],
-          },
-        ]
-      : []),
     ...(details.reasoningEfforts.length > 1
       ? [{ key: "reasoning", label: m(msg("Reasoning")), rows: details.reasoningEfforts }]
       : []),
@@ -189,6 +181,19 @@ function MetricSection({
           scaleTotal={total}
         />
       ))}
+      {details.agentTiers.some((tier) => tier.depth !== 0 && tier.totals.records > 0) ? (
+        <BarRow
+          label={m(msg("Agents"))}
+          parts={details.agentTiers.map((tier) => ({
+            key: String(tier.depth),
+            label: usageAgentTierLabel(tier.depth, m),
+            value: amountOf(tier.totals, metric),
+            color: usageAgentTierColor(tier.depth),
+          }))}
+          metric={metric}
+          scaleTotal={total}
+        />
+      ) : null}
       {groups.map((group) => (
         <BarRow
           key={group.key}

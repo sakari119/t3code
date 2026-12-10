@@ -23112,7 +23112,6 @@
   "64f79fe2dbe172da": "Out",
   "34612cc48cc5e94f": "Unallocated",
   "663b33347d5d78a3": [["segment"], ": ", ["value"], " · Bar total ", ["total"]],
-  "07666d7c51844529": "Main",
   "8c8607180eaa2309": "Cost breakdown",
   "6034d6a50d1889db": "Token breakdown",
   "3e38a1728bc3bed7": "Reasoning",
@@ -23129,5 +23128,10 @@
   "0056702fc040409c": "All recorded usage · Includes subagents",
   "737046d13b44d117": "Project usage within each provider window. Quota share unavailable.",
   "7587cb44ca1116ca": "Chat usage within each provider window. Quota share unavailable.",
-  "bee6ae4ceeee9169": "Reset window unavailable"
+  "bee6ae4ceeee9169": "Reset window unavailable",
+  "766e6b1a9d7bdd7a": "Unknown tier",
+  "3cc9c4a4dadb6f89": "Primary",
+  "570ba2779939e34b": "Tertiary",
+  "68457efa8137dae9": "Quaternary",
+  "8ca7546ca7913e0c": ["Tier ", ["tier"]]
 }

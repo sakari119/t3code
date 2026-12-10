@@ -5,11 +5,34 @@ import type {
 } from "@t3tools/contracts";
 import type { buildUsageDetails } from "./usageDetails.ts";
 import * as DateTime from "effect/DateTime";
+import { mFallback, msg, type M } from "gt-i18n";
 
 export type UsageDetails = ReturnType<typeof buildUsageDetails>;
 export type UsageDetailsAmount = UsageDetails["total"];
 export type UsageDetailsMetric = "cost" | "tokens";
 export type UsagePartKey = "input" | "cacheRead" | "cacheWrite" | "output" | "unallocated";
+
+export function usageAgentTierLabel(depth: number | null, resolve: M = mFallback): string {
+  switch (depth) {
+    case null:
+      return resolve(msg("Unknown tier"));
+    case 0:
+      return resolve(msg("Primary"));
+    case 1:
+      return resolve(msg("Subagent"));
+    case 2:
+      return resolve(msg("Tertiary"));
+    case 3:
+      return resolve(msg("Quaternary"));
+    default:
+      return resolve(msg`Tier ${{ tier: depth + 1 }}`);
+  }
+}
+
+export function usageAgentTierColor(depth: number | null): string {
+  const shade = depth === null ? 115 : Math.round(80 + 175 * 0.65 ** depth);
+  return `#${shade.toString(16).padStart(2, "0").repeat(3)}`;
+}
 export interface UsagePart {
   readonly key: UsagePartKey;
   readonly value: number;

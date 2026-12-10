@@ -37,6 +37,11 @@ export interface UsageDetailsRow {
   readonly totals: UsageDetailsTotals;
 }
 
+export interface UsageDetailsAgentTier {
+  readonly depth: number | null;
+  readonly totals: UsageDetailsTotals;
+}
+
 export type UsageDetailsUnavailable =
   | {
       readonly kind: "thread";
@@ -60,6 +65,7 @@ export interface UsageDetails {
   readonly models: readonly UsageDetailsRow[];
   readonly reasoningEfforts: readonly UsageDetailsRow[];
   readonly agents: readonly UsageDetailsRow[];
+  readonly agentTiers: readonly UsageDetailsAgentTier[];
   readonly missingChildren: number;
   readonly unavailable: readonly UsageDetailsUnavailable[];
 }
@@ -197,6 +203,26 @@ function collectBuckets(subjects: readonly UsageSubjectTotals[]): readonly Usage
   return subjects.flatMap((subject) => subject.buckets);
 }
 
+function agentDepths(
+  view: UsageAttributionView,
+  roots: readonly string[],
+): ReadonlyMap<string, number> {
+  const depths = new Map(roots.map((key) => [key, 0]));
+  const pending = [...roots];
+  for (let index = 0; index < pending.length; index++) {
+    const key = pending[index];
+    if (key === undefined) continue;
+    const depth = depths.get(key);
+    if (depth === undefined) continue;
+    for (const child of view.subjects.get(key)?.children ?? []) {
+      if (depths.has(child) || !view.subjects.has(child)) continue;
+      depths.set(child, depth + 1);
+      pending.push(child);
+    }
+  }
+  return depths;
+}
+
 function unavailable(
   view: UsageAttributionView,
   selection:
@@ -303,15 +329,34 @@ export function buildUsageDetails(
   for (const bucket of buckets) addBucket(total, bucket);
   const main = zero();
   const subagents = zero();
+  const roots =
+    selection.kind === "project"
+      ? [...view.subjects.values()]
+          .filter(
+            (subject) => subject.subject.kind === "thread" && !descendantKeys.has(subject.key),
+          )
+          .map((subject) => subject.key)
+      : subjects.slice(0, 1).map((subject) => subject.key);
+  const depths = agentDepths(view, roots);
+  const tiers = new Map<number | null, MutableTotals>();
   for (const subject of subjects) {
     const group = descendantKeys.has(subject.key) ? subagents : main;
-    for (const bucket of subject.buckets) addBucket(group, bucket);
+    const depth = depths.get(subject.key) ?? null;
+    const tier = tiers.get(depth) ?? zero();
+    for (const bucket of subject.buckets) {
+      addBucket(group, bucket);
+      addBucket(tier, bucket);
+    }
+    tiers.set(depth, tier);
   }
 
   return {
     total: freezeTotals(total),
     main: freezeTotals(main),
     subagents: freezeTotals(subagents),
+    agentTiers: [...tiers]
+      .sort(([a], [b]) => (a ?? Infinity) - (b ?? Infinity))
+      .map(([depth, totals]) => ({ depth, totals: freezeTotals(totals) })),
     providers: groupRows(
       buckets,
       (bucket) => bucket.provider,

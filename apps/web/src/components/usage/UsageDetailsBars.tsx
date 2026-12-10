@@ -1,12 +1,17 @@
 import { useLayoutEffect, useState } from "react";
-import { T, useGT, useLocale } from "gt-react";
+import { T, useGT, useLocale, useMessages } from "gt-react";
 import type {
   UsageDetails,
   UsageDetailsAmount,
   UsageDetailsMetric,
   UsagePartKey,
 } from "@t3tools/shared/usageDetailPresentation";
-import { usageLegendVariants, usageTypeParts } from "@t3tools/shared/usageDetailPresentation";
+import {
+  usageAgentTierColor,
+  usageAgentTierLabel,
+  usageLegendVariants,
+  usageTypeParts,
+} from "@t3tools/shared/usageDetailPresentation";
 import { formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import { observeResize } from "../../lib/observeResize";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
@@ -226,12 +231,14 @@ function UsageGroupRow({
   metric,
   scaleTotal,
   colorByProvider = false,
+  colors,
 }: {
   readonly label: string;
   readonly rows: UsageDetails["providers"];
   readonly metric: UsageDetailsMetric;
   readonly scaleTotal: number;
   readonly colorByProvider?: boolean;
+  readonly colors?: readonly string[];
 }) {
   const gt = useGT();
   const parts = rows.map((row, index) => ({
@@ -239,9 +246,10 @@ function UsageGroupRow({
     label: row.label === "Unknown" ? gt`Unknown` : row.label,
     value: valueOf(row.totals, metric),
     color:
-      colorByProvider && row.provider
+      colors?.[index] ??
+      (colorByProvider && row.provider
         ? PROVIDER_PRESENTATION[row.provider].color
-        : (GROUP_COLORS[index % GROUP_COLORS.length] ?? "var(--foreground)"),
+        : (GROUP_COLORS[index % GROUP_COLORS.length] ?? "var(--foreground)")),
     bright: colorByProvider,
     opacity: colorByProvider
       ? 1 -
@@ -261,6 +269,7 @@ function UsageMetricSection({
   const gt = useGT();
   const locale = useLocale();
   const amount = details.total;
+  const m = useMessages();
   const total = valueOf(amount, metric);
   const labels: Record<UsagePartKey, string> = {
     input: gt`Input`,
@@ -276,10 +285,11 @@ function UsageMetricSection({
       color: color ?? TYPE_COLOR[part.key],
       opacity: color ? TYPE_OPACITY[part.key] : 1,
     }));
-  const roles = [
-    { key: "main", label: gt`Main`, totals: details.main },
-    { key: "subagents", label: gt`Subagents`, totals: details.subagents },
-  ];
+  const roles = details.agentTiers.map((tier) => ({
+    key: String(tier.depth),
+    label: usageAgentTierLabel(tier.depth, m),
+    totals: tier.totals,
+  }));
   return (
     <section
       className="min-w-0"
@@ -309,10 +319,14 @@ function UsageMetricSection({
           scaleTotal={total}
         />
       ))}
-      {details.subagents.records > 0 ? (
-        <>
-          <UsageGroupRow label={gt`Agents`} rows={roles} metric={metric} scaleTotal={total} />
-        </>
+      {details.agentTiers.some((tier) => tier.depth !== 0 && tier.totals.records > 0) ? (
+        <UsageGroupRow
+          label={gt`Agents`}
+          rows={roles}
+          metric={metric}
+          scaleTotal={total}
+          colors={details.agentTiers.map((tier) => usageAgentTierColor(tier.depth))}
+        />
       ) : null}
       {details.reasoningEfforts.length > 1 ? (
         <UsageGroupRow

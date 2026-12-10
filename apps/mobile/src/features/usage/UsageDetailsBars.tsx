@@ -1,13 +1,17 @@
 import { useState } from "react";
 import { Pressable, View } from "react-native";
-import { useGT, useLocale } from "gt-react-native";
+import { useGT, useLocale, useMessages } from "gt-react-native";
 import type {
   UsageDetails,
   UsageDetailsAmount,
   UsageDetailsMetric,
   UsagePartKey,
 } from "@t3tools/shared/usageDetailPresentation";
-import { usageTypeParts } from "@t3tools/shared/usageDetailPresentation";
+import {
+  usageAgentTierColor,
+  usageAgentTierLabel,
+  usageTypeParts,
+} from "@t3tools/shared/usageDetailPresentation";
 import { formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import { AppText as Text } from "../../components/ui/AppText";
 import { PROVIDER_LABEL, useProviderColors, useUsageMixColors } from "./usageProviders";
@@ -114,6 +118,7 @@ function MetricSection({
 }) {
   const gt = useGT();
   const locale = useLocale();
+  const m = useMessages();
   const providerColors = useProviderColors();
   const mix = useUsageMixColors();
   const groupColors = [
@@ -147,18 +152,6 @@ function MetricSection({
   const parts = usageTypeParts(details.total, metric);
   const cache = (parts[1]?.value ?? 0) + (parts[2]?.value ?? 0);
   const groups = [
-    ...(details.subagents.records > 0
-      ? [
-          {
-            key: "agents",
-            label: gt`Agents`,
-            rows: [
-              { key: "main", label: gt`Main`, totals: details.main },
-              { key: "subagents", label: gt`Subagents`, totals: details.subagents },
-            ],
-          },
-        ]
-      : []),
     ...(details.reasoningEfforts.length > 1
       ? [{ key: "reasoning", label: gt`Reasoning`, rows: details.reasoningEfforts }]
       : []),
@@ -193,6 +186,19 @@ function MetricSection({
           scaleTotal={total}
         />
       ))}
+      {details.agentTiers.some((tier) => tier.depth !== 0 && tier.totals.records > 0) ? (
+        <BarRow
+          label={gt`Agents`}
+          parts={details.agentTiers.map((tier) => ({
+            key: String(tier.depth),
+            label: usageAgentTierLabel(tier.depth, m),
+            value: amountOf(tier.totals, metric),
+            color: usageAgentTierColor(tier.depth),
+          }))}
+          metric={metric}
+          scaleTotal={total}
+        />
+      ) : null}
       {groups.map((group) => (
         <BarRow
           key={group.key}
