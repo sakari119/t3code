@@ -2,12 +2,13 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentIdentificationMode } from "@t3tools/contracts";
 import { useId } from "react";
 
-import { APP_STAGE_LABEL } from "../branding";
+import customStageDither from "../assets/custom-stage-dither.png";
+import { APP_STAGE_LABEL, APP_VERSION } from "../branding";
 import { resolveServerBackedAppStageLabel } from "../branding.logic";
 import { primaryServerConfigAtom } from "../state/server";
 
-export type SidebarStageBackdropVariant = "nightly" | "dev";
-export type EnvironmentIdentificationPillLabel = "Dev" | "Nightly";
+export type SidebarStageBackdropVariant = "nightly" | "dev" | "custom";
+export type EnvironmentIdentificationPillLabel = "Dev" | "Nightly" | "Custom";
 
 const STAGE_BACKDROP_VIEW_BOX = "0 0 8192 96";
 
@@ -20,6 +21,7 @@ export function resolveSidebarStageBackdropVariant(
   if (mode !== "artwork") return null;
   const normalized = stageLabel.trim().toLowerCase();
   if (normalized === "nightly") return "nightly";
+  if (normalized === "custom") return "custom";
   if (normalized === "dev") return "dev";
   return null;
 }
@@ -32,12 +34,16 @@ export function resolveEnvironmentIdentificationPillLabel(
   if (normalized === "dev") return "Dev";
   // oxlint-disable-next-line t3code/no-untranslated-copy -- release channel names
   if (normalized === "nightly") return "Nightly";
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- release channel names
+  if (normalized === "custom") return "Custom";
   return null;
 }
 
 export function useEnvironmentStageLabel(): string {
   const primaryServerVersion =
     useAtomValue(primaryServerConfigAtom)?.environment.serverVersion ?? null;
+
+  if (/-custom(?:\.|$)/i.test(APP_VERSION)) return "custom";
 
   return resolveServerBackedAppStageLabel({
     primaryServerVersion,
@@ -63,11 +69,25 @@ export function SidebarStageBackdrop({ variant }: { variant: SidebarStageBackdro
 }
 
 function StageBackdropArt({ variant }: { variant: SidebarStageBackdropVariant }) {
+  if (variant === "custom") return <CustomDitherArt />;
   return variant === "nightly" ? <NightlySkyArt /> : <DevBlueprintArt />;
 }
 
 export function StageBackdropButtonArt({ variant }: { variant: SidebarStageBackdropVariant }) {
+  if (variant === "custom") return <CustomDitherArt />;
   return variant === "nightly" ? <NightlySkyArt compact /> : <DevBlueprintArt compact />;
+}
+
+function CustomDitherArt() {
+  return (
+    <img
+      alt=""
+      draggable={false}
+      data-stage-art="custom"
+      src={customStageDither}
+      className="h-full w-full object-fill [image-rendering:pixelated]"
+    />
+  );
 }
 
 const NIGHTLY_STARS: ReadonlyArray<{

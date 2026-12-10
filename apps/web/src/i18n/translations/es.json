@@ -23163,5 +23163,6 @@
   "e8659d4f4be1279a": "Thread filters",
   "78408ebbe83d2499": "Show fewer chats",
   "2e26d8b35c0a32f6": ["Show ", ["count"], " more chats"],
-  "bdbfc8a8c7720f76": [["rate"], "% per hour"]
+  "bdbfc8a8c7720f76": [["rate"], "% per hour"],
+  "bd721f4eb0847770": "Custom artwork"
 }

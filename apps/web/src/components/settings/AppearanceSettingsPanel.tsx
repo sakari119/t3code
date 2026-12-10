@@ -55,6 +55,15 @@ const ENVIRONMENT_IDENTIFICATION_LABELS: Record<EnvironmentIdentificationMode, s
 function environmentIdentificationOptions(
   stageVariant: SidebarStageBackdropVariant | null,
 ): ReadonlyArray<readonly [EnvironmentIdentificationMode, string]> {
+  if (stageVariant === "custom") {
+    return [
+      ["artwork", msg("Custom artwork")],
+      ["nightly-artwork", msg("Nightly artwork")],
+      ["dev-artwork", msg("Dev artwork")],
+      ["pill", msg("Version pill")],
+      ["none", msg("None")],
+    ];
+  }
   if (stageVariant === "dev") {
     return [
       ["artwork", msg("Dev artwork")],
