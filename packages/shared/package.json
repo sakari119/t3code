@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./usageAttribution": "./src/usageAttribution.ts",
+    "./usageDetails": "./src/usageDetails.ts",
     "./read-aloud": "./src/readAloud.ts",
     "./formatBytes": {
       "types": "./src/formatBytes.ts",

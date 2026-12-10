@@ -71,6 +71,7 @@ describe("scan cache round trip", () => {
             dedupeKey: "msg_2:",
             model: "claude-opus-5-5",
             speed: "fast",
+            reasoningEffort: "high",
             cacheCreation1hTokens: 8,
           }),
         ],

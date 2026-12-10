@@ -23,7 +23,7 @@ describe("parseCodexLine", () => {
   const turnContext = JSON.stringify({
     type: "turn_context",
     timestamp: "2026-08-01T05:17:42.694Z",
-    payload: { type: "turn_context", model: "gpt-5.6-sol" },
+    payload: { type: "turn_context", model: "gpt-5.6-sol", effort: "high" },
   });
   const tokenCount = (inputTokens: number, cached: number, output: number, reasoning: number) =>
     JSON.stringify({
@@ -72,6 +72,40 @@ describe("parseCodexLine", () => {
     expect(record?.totals.uncachedInputTokens).toBe(19239 - 11008);
     expect(record?.totals.cachedInputTokens).toBe(11008);
     expect(record?.totals.reasoningTokens).toBe(116);
+    expect(record?.reasoningEffort).toBe("high");
+  });
+
+  it("uses the effort from each historical turn context and clears it when absent", () => {
+    const state = initialCodexScanState();
+    const context = (model: string, effort?: string) =>
+      JSON.stringify({
+        type: "turn_context",
+        payload: { type: "turn_context", model, ...(effort === undefined ? {} : { effort }) },
+      });
+    const request = (responseId: string, input: number) =>
+      JSON.stringify({
+        type: "token_usage_record",
+        timestamp: "2026-08-01T05:17:49.919Z",
+        payload: { response_id: responseId, usage: counters(input, 10) },
+      });
+
+    parseCodexLine(context("gpt-6-sol", "high"), state);
+    const high = parseCodexLine(request("response-high", 1), state);
+    parseCodexLine(context("gpt-6-astra", "low"), state);
+    const low = parseCodexLine(request("response-low", 2), state);
+    parseCodexLine(context("gpt-6-sol"), state);
+    const unknown = parseCodexLine(request("response-unknown", 3), state);
+
+    expect([high?.reasoningEffort, low?.reasoningEffort, unknown?.reasoningEffort]).toEqual([
+      "high",
+      "low",
+      undefined,
+    ]);
+    expect([high?.model, low?.model, unknown?.model]).toEqual([
+      "gpt-6-sol",
+      "gpt-6-astra",
+      "gpt-6-sol",
+    ]);
   });
 
   it("skips a repeated token_count so deltas are not double counted", () => {

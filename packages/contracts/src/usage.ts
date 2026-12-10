@@ -61,6 +61,7 @@ export const UsageBucket = Schema.Struct({
   hourStart: Schema.optional(TrimmedNonEmptyString),
   provider: UsageProviderKind,
   model: TrimmedNonEmptyString,
+  reasoningEffort: Schema.optional(TrimmedNonEmptyString),
   sourcePath: Schema.optional(NonBlankString),
   /** Present only for session grouping. Native subagents can share their parent's session ID. */
   session: Schema.optional(Schema.Struct({ id: Schema.String, transcriptPath: Schema.String })),

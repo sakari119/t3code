@@ -81,6 +81,7 @@ const CodexUnreportedRequest = Schema.Struct({
   model: Schema.String,
   turnId: Schema.String,
   speed: CodexSpeed,
+  reasoningEffort: Schema.optional(Schema.String),
   sawThreadSettings: Schema.Boolean,
   usage: CodexTokenUsage,
 });
@@ -136,6 +137,7 @@ function discardedRequests(
 export const CodexScanState = Schema.Struct({
   model: Schema.mutableKey(Schema.String),
   speed: Schema.mutableKey(CodexSpeed),
+  reasoningEffort: Schema.mutableKey(Schema.optionalKey(Schema.String)),
   sessionId: Schema.mutableKey(Schema.String),
   lastUsageSignature: Schema.mutableKey(Schema.NullOr(Schema.String)),
   lastCumulativeUsage: Schema.mutableKey(Schema.NullOr(CodexTokenUsage)),
@@ -253,6 +255,10 @@ function parseCodexRecord(parsed: unknown, state: CodexScanState): readonly Usag
       payloadRecord["model"].length > 0
         ? payloadRecord["turn_id"]
         : "";
+    const effort = payloadRecord["effort"];
+    if (typeof effort === "string" && effort.trim().length > 0)
+      state.reasoningEffort = effort.trim();
+    else delete state.reasoningEffort;
     return [];
   }
 
@@ -439,6 +445,7 @@ function codexAttribution(state: CodexScanState, timestampMs: number): CodexRequ
     model: state.model,
     turnId: state.turnId,
     speed: state.speed,
+    ...(state.reasoningEffort === undefined ? {} : { reasoningEffort: state.reasoningEffort }),
     sawThreadSettings: state.sawThreadSettings,
   };
 }
@@ -446,7 +453,14 @@ function codexAttribution(state: CodexScanState, timestampMs: number): CodexRequ
 function codexRequestRecord(
   state: CodexScanState,
   usage: CodexTokenUsage,
-  { timestampMs, model, turnId, speed, sawThreadSettings }: CodexRequestAttribution,
+  {
+    timestampMs,
+    model,
+    turnId,
+    speed,
+    sawThreadSettings,
+    reasoningEffort,
+  }: CodexRequestAttribution,
 ): UsageRecord {
   const inputTokens = usage.input_tokens;
   const cachedInputTokens = usage.cached_input_tokens;
@@ -467,6 +481,7 @@ function codexRequestRecord(
     provider: "codex",
     timestampMs,
     model,
+    ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
     sessionId: state.sessionId,
     totals,
     reportedCostUsd: null,
@@ -501,6 +516,7 @@ export const codexUsageFormat: TranscriptUsageFormat<CodexScanState> = {
       response_id: true,
       model: true,
       thread_settings: { service_tier: true },
+      effort: true,
       forked_from_id: true,
       source: { subagent: { thread_spawn: { parent_thread_id: true } } },
       info: { last_token_usage: true, total_token_usage: true },

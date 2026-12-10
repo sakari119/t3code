@@ -27,6 +27,8 @@ export interface UsageSubjectTotals {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
   readonly subject: UsageSubject;
+  /** Kept, deduplicated buckets owned directly by this subject. */
+  readonly buckets: readonly UsageAttributedBucket[];
   readonly direct: AttributedUsageTotals;
   readonly inclusive: AttributedUsageTotals;
   readonly linked: AttributedUsageTotals;
@@ -98,6 +100,7 @@ export function buildUsageAttribution(
         environmentId: environment.environmentId,
         environmentLabel: environment.label,
         subject,
+        buckets: [],
         direct: zero(),
         inclusive: zero(),
         linked: zero(),
@@ -115,7 +118,12 @@ export function buildUsageAttribution(
           : null;
       const subject = key === null ? undefined : subjects.get(key);
       if (subject === undefined) unassigned = add(unassigned, amount);
-      else subjects.set(subject.key, { ...subject, direct: add(subject.direct, amount) });
+      else
+        subjects.set(subject.key, {
+          ...subject,
+          buckets: [...subject.buckets, bucket],
+          direct: add(subject.direct, amount),
+        });
     }
   }
   for (const environment of selected)
@@ -212,3 +220,5 @@ export function buildUsageAttribution(
     incompatibleEnvironmentIds,
   };
 }
+
+export type UsageAttributionView = ReturnType<typeof buildUsageAttribution>;

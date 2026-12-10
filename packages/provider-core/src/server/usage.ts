@@ -15,6 +15,8 @@ export interface UsageRecord {
   readonly provider: UsageProviderKind;
   readonly timestampMs: number;
   readonly model: string;
+  /** Historical effort from a provider request or session record, absent when the source omits it. */
+  readonly reasoningEffort?: string;
   readonly rateModel?: string;
   readonly sessionId: string;
   readonly totals: UsageTokenTotals;

@@ -71,7 +71,7 @@ interface MutableBucket {
 interface AggregateBucket extends MutableBucket {
   readonly dimensions: Pick<
     UsageBucket,
-    "day" | "hourStart" | "provider" | "model" | "sourcePath" | "session"
+    "day" | "hourStart" | "provider" | "model" | "reasoningEffort" | "sourcePath" | "session"
   >;
 }
 
@@ -169,6 +169,7 @@ export interface PreAggregatedDayBucket {
   readonly day: UsageDay;
   readonly provider: UsageRecord["provider"];
   readonly model: string;
+  readonly reasoningEffort?: string;
   readonly totals: UsageTokenTotals;
   readonly costUsd: number;
   readonly providerReportedCostUsd: number;
@@ -210,6 +211,7 @@ export function preAggregateFileRecords(
       readonly day: UsageDay;
       readonly provider: UsageRecord["provider"];
       readonly model: string;
+      readonly reasoningEffort?: string;
       readonly bucket: MutableBucket;
     }
   >();
@@ -232,13 +234,16 @@ export function preAggregateFileRecords(
           ? { ...rest, model: aliasedModel }
           : { ...rest, model: aliasedModel, rateModel };
     }
-    const key = `${day}\u0000${record.provider}\u0000${record.model}`;
+    const key = `${day}\u0000${record.provider}\u0000${record.model}\u0000${record.reasoningEffort ?? ""}`;
     let entry = buckets.get(key);
     if (entry === undefined) {
       entry = {
         day: day as UsageDay,
         provider: record.provider,
         model: record.model,
+        ...(record.reasoningEffort === undefined
+          ? {}
+          : { reasoningEffort: record.reasoningEffort }),
         bucket: {
           totals: { ...EMPTY_TOTALS },
           costUsd: 0,
@@ -261,11 +266,12 @@ export function preAggregateFileRecords(
     if (record.sessionId.length > 0) entry.bucket.sessions.add(record.sessionId);
   }
   const result: PreAggregatedDayBucket[] = [];
-  for (const { day, provider, model, bucket } of buckets.values()) {
+  for (const { day, provider, model, reasoningEffort, bucket } of buckets.values()) {
     result.push({
       day,
       provider,
       model,
+      ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
       totals: { ...bucket.totals },
       costUsd: bucket.costUsd,
       providerReportedCostUsd: bucket.providerReportedCostUsd,
@@ -431,6 +437,7 @@ export class UsageAggregator {
     readonly hourIndex: number;
     readonly provider: string;
     readonly model: string;
+    readonly reasoningEffort: string;
     readonly source: string;
     readonly sessionKey: string;
     readonly bucket: MutableBucket;
@@ -493,7 +500,15 @@ export class UsageAggregator {
     ) {
       return false;
     }
-    const bucket = this.#bucketFor(entry.day, -1, entry.provider, entry.model, sourcePath ?? "");
+    const bucket = this.#bucketFor(
+      entry.day,
+      -1,
+      entry.provider,
+      entry.model,
+      sourcePath ?? "",
+      undefined,
+      entry.reasoningEffort,
+    );
     const totals = bucket.totals;
     totals.uncachedInputTokens += entry.totals.uncachedInputTokens;
     totals.cachedInputTokens += entry.totals.cachedInputTokens;
@@ -560,6 +575,7 @@ export class UsageAggregator {
       record.model,
       source,
       this.#options.groupBySession ? { id: record.sessionId, transcriptPath } : undefined,
+      record.reasoningEffort,
     );
   }
 
@@ -587,6 +603,7 @@ export class UsageAggregator {
     model: string,
     source: string,
     session?: UsageBucket["session"],
+    reasoningEffort?: string,
   ): MutableBucket {
     const sessionKey =
       session === undefined ? "" : JSON.stringify([session.id, session.transcriptPath]);
@@ -597,6 +614,7 @@ export class UsageAggregator {
       last.hourIndex === hourIndex &&
       last.provider === provider &&
       last.model === model &&
+      last.reasoningEffort === (reasoningEffort ?? "") &&
       last.source === source &&
       last.sessionKey === sessionKey
     ) {
@@ -605,7 +623,7 @@ export class UsageAggregator {
     const window = this.#hourlyWindow;
     const hourStart =
       window === null ? "" : new Date(window.sinceTimeMs + hourIndex * HOUR_MS).toISOString();
-    const key = `${day}\u0000${hourStart}\u0000${provider}\u0000${model}\u0000${source}\u0000${sessionKey}`;
+    const key = `${day}\u0000${hourStart}\u0000${provider}\u0000${model}\u0000${reasoningEffort ?? ""}\u0000${source}\u0000${sessionKey}`;
     let bucket = this.#buckets.get(key);
     if (bucket === undefined) {
       bucket = {
@@ -614,6 +632,7 @@ export class UsageAggregator {
           ...(hourStart === "" ? {} : { hourStart }),
           provider,
           model,
+          ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
           ...(source === "" ? {} : { sourcePath: source }),
           ...(session === undefined ? {} : { session }),
         },
@@ -633,7 +652,16 @@ export class UsageAggregator {
       };
       this.#buckets.set(key, bucket);
     }
-    this.#lastBucket = { day, hourIndex, provider, model, source, sessionKey, bucket };
+    this.#lastBucket = {
+      day,
+      hourIndex,
+      provider,
+      model,
+      reasoningEffort: reasoningEffort ?? "",
+      source,
+      sessionKey,
+      bucket,
+    };
     return bucket;
   }
 
@@ -679,7 +707,8 @@ export class UsageAggregator {
         a.day.localeCompare(b.day) ||
         (a.hourStart ?? "").localeCompare(b.hourStart ?? "") ||
         a.provider.localeCompare(b.provider) ||
-        a.model.localeCompare(b.model),
+        a.model.localeCompare(b.model) ||
+        (a.reasoningEffort ?? "").localeCompare(b.reasoningEffort ?? ""),
     );
 
     return {

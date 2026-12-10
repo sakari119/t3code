@@ -1,6 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { resolveModelAliases, UsageAggregator } from "./usageAggregation.ts";
+import {
+  preAggregateFileRecords,
+  resolveModelAliases,
+  UsageAggregator,
+} from "./usageAggregation.ts";
 import {
   NodeId,
   ProjectId,
@@ -176,6 +180,33 @@ describe("session usage ownership", () => {
 });
 
 describe("UsageAggregator", () => {
+  it("keeps model and historical effort switches in separate detailed buckets", () => {
+    const records = [
+      record({ reasoningEffort: "high" }),
+      record({
+        model: "claude-opus-5-5",
+        reasoningEffort: "low",
+        timestampMs: Date.parse("2026-08-07T05:05:13Z"),
+      }),
+    ];
+    const rollup = preAggregateFileRecords(records, { timeZone: "UTC", rates });
+    const aggregator = new UsageAggregator({
+      timeZone: "UTC",
+      sinceDay: "2026-08-01",
+      untilDay: "2026-08-31",
+      rates,
+    });
+    rollup.buckets.forEach((bucket) => aggregator.addPreAggregated(bucket));
+
+    expect(rollup.buckets.map((bucket) => bucket.reasoningEffort).sort()).toEqual(["high", "low"]);
+    expect(
+      aggregator
+        .finish()
+        .buckets.map((bucket) => bucket.reasoningEffort)
+        .sort(),
+    ).toEqual(["high", "low"]);
+  });
+
   it("splits a bucket's cost by category and speed", () => {
     const [bucket] = aggregate([record(), record({ speed: "fast" })]).buckets;
 
