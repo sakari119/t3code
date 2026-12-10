@@ -301,6 +301,25 @@ describe("UsageAggregator", () => {
     ]);
   });
 
+  it("keeps exact reset boundaries while grouping a weekly span by day", () => {
+    const sinceTimeMs = Date.parse("2026-08-01T12:30:00Z");
+    const untilTimeMs = Date.parse("2026-08-08T12:30:00Z");
+    const aggregator = new UsageAggregator({
+      timeZone: "UTC",
+      sinceDay: "2026-08-01",
+      untilDay: "2026-08-08",
+      resolution: "day",
+      sinceTimeMs,
+      untilTimeMs,
+      rates,
+    });
+    for (const timestampMs of [sinceTimeMs - 1, sinceTimeMs, untilTimeMs - 1, untilTimeMs])
+      aggregator.add(record({ timestampMs }));
+    const result = aggregator.finish();
+    expect(result.buckets.reduce((sum, bucket) => sum + bucket.records, 0)).toBe(2);
+    expect(result.buckets.map((bucket) => bucket.hourStart)).toEqual([undefined, undefined]);
+  });
+
   it("counts tokens but not cost for a model with no rate", () => {
     const result = aggregate([record({ model: "kimi-k3" })]);
 

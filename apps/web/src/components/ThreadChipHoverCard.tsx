@@ -10,6 +10,7 @@ import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { ProviderInstanceIcon } from "./chat/ProviderInstanceIcon";
 import { ProjectFavicon } from "./ProjectFavicon";
 import { ThreadHoverCard } from "./ThreadHoverCard";
+import { UsageTooltipSummary } from "./usage/UsageTooltipSummary";
 import { ThreadPullRequestsMiniList } from "./ThreadStatusIndicators";
 import { MiddleTruncate } from "./ui/middle-truncate";
 
@@ -86,6 +87,11 @@ export function ThreadChipHoverCard(props: {
             {gt`On another machine, so this machine's agent can't read it. Remove it or switch back to send.`}
           </div>
         </div>
+      ) : null}
+      {shell ? (
+        <UsageTooltipSummary
+          selection={{ kind: "thread", environmentId: shell.environmentId, threadId: shell.id }}
+        />
       ) : null}
     </ThreadHoverCard>
   );

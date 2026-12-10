@@ -278,6 +278,8 @@ import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
+import { ThreadHoverCardTrigger } from "./ThreadHoverCard";
+import { ProjectUsageTooltip } from "./usage/ProjectUsageTooltip";
 import {
   composerDraftHasUserContent,
   DraftId,
@@ -3481,7 +3483,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 <FolderIcon className="size-4 shrink-0" />
                               )}
                             </ProjectScopeRowIcon>
-                            <span className="min-w-0 truncate text-sm">{item.label}</span>
+                            {project ? (
+                              <ThreadHoverCardTrigger
+                                card={<ProjectUsageTooltip group={project} />}
+                                render={<span className="min-w-0 truncate text-sm" />}
+                              >
+                                {item.label}
+                              </ThreadHoverCardTrigger>
+                            ) : (
+                              <span className="min-w-0 truncate text-sm">{item.label}</span>
+                            )}
                             {project && showProjectEnvironments ? (
                               <ProjectEnvironmentBadge
                                 group={project}

@@ -149,6 +149,7 @@ export const UsageSummaryInput = Schema.Struct({
   /** IANA bucketing zone; offsets fail across DST boundaries. */
   timeZone: TrimmedNonEmptyString,
   resolution: Schema.optional(UsageResolution),
+  /** Exact bounds apply before either daily or hourly grouping. */
   sinceTime: Schema.optional(TrimmedNonEmptyString),
   untilTime: Schema.optional(TrimmedNonEmptyString),
   awaitRefresh: Schema.optional(Schema.Boolean),

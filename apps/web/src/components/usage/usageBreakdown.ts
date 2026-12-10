@@ -65,6 +65,7 @@ const TYPE_COLORS = {
   output: ink(100),
   other: ink(44),
 };
+export const USAGE_TYPE_COLORS = TYPE_COLORS;
 
 export function costTypeSegments(cost: CategoryCost): readonly ShareSegment[] {
   return [

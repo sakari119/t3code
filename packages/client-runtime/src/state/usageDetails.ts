@@ -1,0 +1,69 @@
+import {
+  AuthDiagnosticsReadScope,
+  UsageSummaryInput,
+  sessionGrantsScope,
+} from "@t3tools/contracts";
+import { buildUsageAttribution } from "@t3tools/shared/usageAttribution";
+import * as Schema from "effect/Schema";
+import { AsyncResult, Atom } from "effect/reactivity";
+import type { createEnvironmentPresentationAtoms } from "./presentation.ts";
+import type { createServerEnvironmentAtoms } from "./server.ts";
+import type { createEnvironmentSessionAtoms } from "./session.ts";
+import { createUsageAttributionAtomFamily } from "./usage.ts";
+
+const decodeInput = Schema.decodeUnknownSync(Schema.fromJsonString(UsageSummaryInput));
+
+/** Mounted detail views share a scan by time span. Sidebar rows do not start scans until their tooltip opens. */
+export function createUsageDetailsViewAtomFamily({
+  server,
+  presentations,
+  sessions,
+}: {
+  readonly server: ReturnType<typeof createServerEnvironmentAtoms>;
+  readonly presentations: ReturnType<typeof createEnvironmentPresentationAtoms>;
+  readonly sessions: ReturnType<typeof createEnvironmentSessionAtoms>;
+}) {
+  const attribution = createUsageAttributionAtomFamily(server);
+  return Atom.family((inputKey: string) =>
+    Atom.make((get) => {
+      const input = decodeInput(inputKey);
+      const environments = [];
+      for (const [environmentId, presentation] of get(presentations.presentationsAtom)) {
+        if (presentation.connection.phase !== "connected") continue;
+        const result = get(sessions.sessionStateAtom(environmentId));
+        const session = AsyncResult.getOrElse(result, () => null);
+        if (
+          result._tag === "Failure" ||
+          session === null ||
+          !sessionGrantsScope(session, AuthDiagnosticsReadScope)
+        )
+          continue;
+        environments.push({ environmentId, label: presentation.entry.target.label });
+      }
+      const responses = get(attribution(JSON.stringify({ input, environments })));
+      const ready = responses.flatMap(({ environmentId, label, result }) => {
+        const summary = AsyncResult.getOrElse(result, () => null);
+        return summary ? [{ environmentId, label, summary }] : [];
+      });
+      return {
+        view: buildUsageAttribution(ready),
+        environments: ready,
+        loading: responses.some((response) => response.result.waiting),
+        failed: responses
+          .filter((response) => response.result._tag === "Failure")
+          .map((response) => response.environmentId),
+        refreshing: ready.some((environment) =>
+          environment.summary.sources.some((source) => source.refreshing === true),
+        ),
+        partial:
+          responses.some((response) => response.result._tag === "Failure") ||
+          ready.some(
+            (environment) =>
+              environment.summary.sources.some(
+                (source) => source.status === "partial" || source.status === "failed",
+              ) || (environment.summary.accessRequests?.length ?? 0) > 0,
+          ),
+      };
+    }),
+  );
+}

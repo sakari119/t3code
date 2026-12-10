@@ -16,6 +16,8 @@ import { useFormattingLocale, useMessages } from "../../i18n/messages.ts";
 import { serverEnvironment } from "../../state/server.ts";
 import type { EnvironmentUsageStatus } from "../../state/usage.ts";
 import { Pressable } from "../../ui/Pressable.tsx";
+import { buildUsageDetails } from "@t3tools/shared/usageDetails";
+import { UsageDetailsBars } from "./UsageDetailsBars.tsx";
 import { useTheme } from "../../ui/theme.ts";
 
 const attributionAtom = createUsageAttributionAtomFamily(serverEnvironment);
@@ -95,6 +97,9 @@ export function UsageAttributionTree({
         ) : null}
         {expanded.has(row.key) ? (
           <View layout={{ paddingLeft: 12, gap: 6 }}>
+            <UsageDetailsBars
+              details={buildUsageDetails(view, { kind: "subject", key: row.key })}
+            />
             <Text fontSize={12} color={theme.secondary}>
               {m(
                 msg`Direct: ${{ direct: format(row.direct) }} · Total: ${{ total: format(row.inclusive) }}`,
@@ -166,6 +171,19 @@ export function UsageAttributionTree({
                 {format(project.totals)}
               </Text>
             </Pressable>
+            {expanded.has(project.key) && project.subjects[0] ? (
+              <UsageDetailsBars
+                details={buildUsageDetails(view, {
+                  kind: "project",
+                  projects: [
+                    {
+                      environmentId: project.environmentId,
+                      projectId: project.subjects[0].subject.projectId,
+                    },
+                  ],
+                })}
+              />
+            ) : null}
             {expanded.has(project.key)
               ? (roots.length
                   ? roots

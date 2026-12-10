@@ -14,6 +14,8 @@ import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.
 import { ProjectFavicon } from "../ProjectFavicon";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { ThreadHoverCardTrigger } from "../ThreadHoverCard";
+import { ProjectUsageTooltip } from "../usage/ProjectUsageTooltip";
 
 const FOLDER_DOT_CLASS_NAME = {
   attention: "bg-warning",
@@ -76,20 +78,25 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
       data-testid="sidebar-project-folder"
       className="group/project-folder relative mt-2 list-none first:mt-0"
     >
-      <button
-        type="button"
-        data-sidebar-row={rowId}
-        aria-expanded={!collapsed}
-        onClick={() => props.onToggle(group)}
-        onContextMenu={(event) => {
-          event.preventDefault();
-          props.onContextMenu(
-            group,
-            { x: event.clientX, y: event.clientY },
-            contextMenuSourceOf(event),
-          );
-        }}
-        className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      <ThreadHoverCardTrigger
+        card={<ProjectUsageTooltip group={group} />}
+        render={
+          <button
+            type="button"
+            data-sidebar-row={rowId}
+            aria-expanded={!collapsed}
+            onClick={() => props.onToggle(group)}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              props.onContextMenu(
+                group,
+                { x: event.clientX, y: event.clientY },
+                contextMenuSourceOf(event),
+              );
+            }}
+            className="flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-(--control-radius) px-(--sidebar-row-content-inset) text-left outline-none hover:bg-sidebar-row-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          />
+        }
       >
         <ProjectFavicon
           project={group}
@@ -125,7 +132,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
             collapsed && "-rotate-90",
           )}
         />
-      </button>
+      </ThreadHoverCardTrigger>
       {/* Sits over the count, which hides on hover or focus, and left of the chevron. */}
       <span className="absolute inset-y-0 right-6 flex items-center opacity-0 focus-within:opacity-100 group-hover/project-folder:opacity-100 pointer-coarse:opacity-100">
         <SharedTooltipTrigger

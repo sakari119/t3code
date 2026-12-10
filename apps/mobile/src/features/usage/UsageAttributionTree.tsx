@@ -14,6 +14,8 @@ import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { serverEnvironment } from "../../state/server";
+import { buildUsageDetails } from "@t3tools/shared/usageDetails";
+import { UsageDetailsBars } from "./UsageDetailsBars";
 import type { EnvironmentUsageStatus } from "../../state/usage";
 
 const attributionAtom = createUsageAttributionAtomFamily(serverEnvironment);
@@ -95,6 +97,9 @@ export function UsageAttributionTree({
         ) : null}
         {expanded.has(row.key) ? (
           <View className="ml-3 gap-2 border-l border-border pl-3">
+            <UsageDetailsBars
+              details={buildUsageDetails(view, { kind: "subject", key: row.key })}
+            />
             <Text className="text-xs text-foreground-muted">{gt`Direct: ${{ direct: format(row.direct) }} · Subagents: ${{ subagents: format(subagents) }} · Total: ${{ total: format(row.inclusive) }}`}</Text>
             {row.children.map((key) => {
               const child = view.subjects.get(key);
@@ -156,6 +161,19 @@ export function UsageAttributionTree({
                 {format(project.totals)}
               </Text>
             </Pressable>
+            {expanded.has(project.key) && project.subjects[0] ? (
+              <UsageDetailsBars
+                details={buildUsageDetails(view, {
+                  kind: "project",
+                  projects: [
+                    {
+                      environmentId: project.environmentId,
+                      projectId: project.subjects[0].subject.projectId,
+                    },
+                  ],
+                })}
+              />
+            ) : null}
             {expanded.has(project.key)
               ? (roots.length
                   ? roots

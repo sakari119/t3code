@@ -2,6 +2,7 @@ import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
 import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
+import { UsageTooltipSummary } from "../usage/UsageTooltipSummary";
 import { ThreadTerminalStatusButton } from "../ThreadStatusIndicators";
 import { discardComposerDraft } from "../../lib/discardComposerDraft";
 import { formatWorktreePathForDisplay } from "../../worktreeCleanup";
@@ -461,6 +462,9 @@ function SidebarThreadTooltip({
             </div>
           </div>
         ) : null}
+        <UsageTooltipSummary
+          selection={{ kind: "thread", environmentId: thread.environmentId, threadId: thread.id }}
+        />
       </ThreadHoverCard>
     </>
   );

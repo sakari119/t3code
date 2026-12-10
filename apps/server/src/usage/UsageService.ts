@@ -1614,8 +1614,12 @@ export const make = Effect.gen(function* () {
       });
     }
 
-    let hourlyWindow: { readonly sinceTimeMs: number; readonly untilTimeMs: number } | null = null;
-    if (input.resolution === "hour") {
+    let exactWindow: { readonly sinceTimeMs: number; readonly untilTimeMs: number } | null = null;
+    if (
+      input.resolution === "hour" ||
+      input.sinceTime !== undefined ||
+      input.untilTime !== undefined
+    ) {
       const sinceTime =
         input.sinceTime === undefined ? Option.none() : DateTime.make(input.sinceTime);
       const untilTime =
@@ -1629,13 +1633,13 @@ export const make = Effect.gen(function* () {
       const sinceTimeMs = DateTime.toEpochMillis(sinceTime.value);
       const untilTimeMs = DateTime.toEpochMillis(untilTime.value);
       const durationMs = untilTimeMs - sinceTimeMs;
-      if (durationMs <= 0 || durationMs > MAX_HOURLY_WINDOW_MS) {
+      if (durationMs <= 0 || (input.resolution === "hour" && durationMs > MAX_HOURLY_WINDOW_MS)) {
         return yield* new UsageReadError({
           reason: "invalidWindow",
           detail: "Hourly usage window must be greater than zero and at most 24 hours",
         });
       }
-      hourlyWindow = { sinceTimeMs, untilTimeMs };
+      exactWindow = { sinceTimeMs, untilTimeMs };
     }
 
     const startedAtMs = yield* Clock.currentTimeMillis;
@@ -1651,7 +1655,7 @@ export const make = Effect.gen(function* () {
     // On a restarted server before the large scan cache is parsed, answer a provisional daily
     // read straight from the persisted summary snapshot (validated against scan/rates cache stat)
     // and warm the raw caches in the background for the follow-up exact scan.
-    if (provisional && input.resolution !== "hour" && !scanCacheLoaded) {
+    if (provisional && exactWindow === null && !scanCacheLoaded) {
       yield* ensurePersistedSummariesLoaded;
       const saved = persistedSummaries.get(persistedSummaryKey(input, settings))?.summary;
       if (saved !== undefined && persistedSummaryMeta !== null) {
@@ -1718,23 +1722,23 @@ export const make = Effect.gen(function* () {
     }
 
     const windowStartMs =
-      (hourlyWindow?.sinceTimeMs ?? DateTime.toEpochMillis(windowStart.value)) - MTIME_SLACK_MS;
+      (exactWindow?.sinceTimeMs ?? DateTime.toEpochMillis(windowStart.value)) - MTIME_SLACK_MS;
 
     const retentionCutoffMs =
       settings.usageHistoryRetentionDays === "unlimited"
         ? 0
         : Math.max(0, startedAtMs - settings.usageHistoryRetentionDays * 24 * 60 * 60 * 1000);
 
-    const inWindow = usageTimestampFilter({ ...input, ...hourlyWindow });
+    const inWindow = usageTimestampFilter({ ...input, ...exactWindow });
     const windowEndMs =
-      hourlyWindow?.untilTimeMs ??
+      exactWindow?.untilTimeMs ??
       Date.parse(`${input.untilDay}T00:00:00Z`) + 86400000 + MTIME_SLACK_MS;
     const strictTzMarginMs = 15 * 60 * 60 * 1000;
     const strictWindowMinMs =
-      hourlyWindow?.sinceTimeMs ?? Date.parse(`${input.sinceDay}T00:00:00Z`) + strictTzMarginMs;
+      exactWindow?.sinceTimeMs ?? Date.parse(`${input.sinceDay}T00:00:00Z`) + strictTzMarginMs;
     const strictWindowMaxMs =
-      hourlyWindow !== null
-        ? hourlyWindow.untilTimeMs - 1
+      exactWindow !== null
+        ? exactWindow.untilTimeMs - 1
         : Date.parse(`${input.untilDay}T00:00:00Z`) + 86400000 - strictTzMarginMs;
 
     const awaitRefresh = input.awaitRefresh === true;
@@ -1782,7 +1786,7 @@ export const make = Effect.gen(function* () {
     const priceOverrides = createOverrideRateTable(settings.usagePriceOverrides);
     const modelAliases = resolveModelAliases(settings.usageModelAliases);
     const sources: UsageSource[] = [];
-    const isDaily = input.resolution !== "hour";
+    const isDaily = input.resolution !== "hour" && exactWindow === null;
 
     // Deleted transcripts' saved usage still aggregates and deduplicates normally.
     const retainedSinceMs = Math.max(windowStartMs, retentionCutoffMs);
@@ -1945,7 +1949,7 @@ export const make = Effect.gen(function* () {
       untilDay: input.untilDay,
       resolution: input.resolution ?? "day",
       groupBySession: input.groupBySession === true,
-      ...hourlyWindow,
+      ...exactWindow,
       rates: scanRates,
       priceOverrides,
       modelAliases,

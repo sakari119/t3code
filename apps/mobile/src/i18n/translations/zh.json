@@ -12778,5 +12778,19 @@
   "9ca3855eac31e955": [" · Window average ", ["rate"], "%/h"],
   "7fdea13c787cc4a3": ["of ", ["capacity"], "%"],
   "bc2694b12b40e83b": "Pace line",
-  "e050f4aa371e7fb9": "Total"
+  "e050f4aa371e7fb9": "Total",
+  "663b33347d5d78a3": [["segment"], ": ", ["value"], " · Bar total ", ["total"]],
+  "84f46bbfb6d142e3": "Input",
+  "0d0ebe731397aaf5": "Output",
+  "34612cc48cc5e94f": "Unallocated",
+  "07666d7c51844529": "Main",
+  "9a471246c0b75e69": "Subagents",
+  "3e38a1728bc3bed7": "Reasoning",
+  "245c4473a9c5c88f": "Models",
+  "d57eef71f53204b9": "Cost",
+  "f22f04439026c7a9": "Tokens",
+  "40a2263ed2a2dbce": ["Input ", ["input"], " · Cache ", ["cache"], " · Out ", ["output"]],
+  "abf353ad9fc0ef97": "Unknown",
+  "b7b0c2d18423e9fd": [["tokens"], " unpriced tokens"],
+  "d899046a6b9065f7": [["tokens"], " reasoning tokens included in output"]
 }

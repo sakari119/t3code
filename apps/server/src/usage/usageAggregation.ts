@@ -494,7 +494,7 @@ export class UsageAggregator {
     if (this.#options.groupBySession)
       throw new Error("Session grouping requires raw usage records");
     if (
-      this.#hourlyWindow !== null ||
+      this.#options.sinceTimeMs !== undefined ||
       entry.day < this.#options.sinceDay ||
       entry.day > this.#options.untilDay
     ) {
@@ -548,9 +548,10 @@ export class UsageAggregator {
     transcriptPath: string,
   ): MutableBucket | null {
     if (
-      this.#hourlyWindow !== null &&
-      (record.timestampMs < this.#hourlyWindow.sinceTimeMs ||
-        record.timestampMs >= this.#hourlyWindow.untilTimeMs)
+      this.#options.sinceTimeMs !== undefined &&
+      this.#options.untilTimeMs !== undefined &&
+      (record.timestampMs < this.#options.sinceTimeMs ||
+        record.timestampMs >= this.#options.untilTimeMs)
     ) {
       return null;
     }

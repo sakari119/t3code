@@ -13,6 +13,7 @@ import { useGT, useLocale } from "gt-react";
 import type { ReactNode } from "react";
 
 import { serverEnvironment } from "../../state/server";
+import { UsageDetailsDisclosure } from "./UsageDetailsDisclosure";
 import type { EnvironmentUsageStatus } from "../../state/usage";
 
 const attributionAtom = createUsageAttributionAtomFamily(serverEnvironment);
@@ -114,6 +115,7 @@ export function UsageAttributionTree({
           </span>
         </summary>
         <div className="ml-4 border-l border-border pl-4">
+          <UsageDetailsDisclosure view={view} selection={{ kind: "subject", key: row.key }} />
           <p className="pb-3 text-xs text-muted-foreground">{gt`Direct: ${{ direct: format(row.direct) }} · Subagents: ${{ subagents: format(subagents) }} · Total: ${{ total: format(row.inclusive) }}`}</p>
           {row.linked.records > 0 ? (
             <p className="pb-3 text-xs text-muted-foreground">{gt`Linked ${{ amount: format(row.linked) }}`}</p>
@@ -181,6 +183,20 @@ export function UsageAttributionTree({
                 <span className="tabular-nums">{format(project.totals)}</span>
               </span>
             </summary>
+            {project.subjects[0] ? (
+              <UsageDetailsDisclosure
+                view={view}
+                selection={{
+                  kind: "project",
+                  projects: [
+                    {
+                      environmentId: project.environmentId,
+                      projectId: project.subjects[0].subject.projectId,
+                    },
+                  ],
+                }}
+              />
+            ) : null}
             {(roots.length
               ? roots
               : project.subjects.filter((row) => row.direct.records > 0).sort(sort)

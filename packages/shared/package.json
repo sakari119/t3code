@@ -5,6 +5,7 @@
   "exports": {
     "./usageAttribution": "./src/usageAttribution.ts",
     "./usageDetails": "./src/usageDetails.ts",
+    "./usageDetailPresentation": "./src/usageDetailPresentation.ts",
     "./read-aloud": "./src/readAloud.ts",
     "./formatBytes": {
       "types": "./src/formatBytes.ts",
