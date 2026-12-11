@@ -33,6 +33,10 @@ export function ProviderQuotaRing({
   const remaining = Math.max(0, Math.min(100, remainingShare(window) * 100));
   const label = gt`${{ provider: name }}: ${{ remaining: format(remaining) }} remaining · ${{ window: window.label }}`;
   const sector = 100 / window.members.length;
+  const accountCount = new Set(
+    pool.windows.flatMap((entry) => entry.members.map((member) => member.account.key)),
+  ).size;
+  const ringWindows = accountCount === 1 ? [window] : pool.windows;
   return (
     <SharedTooltipTrigger
       side="top"
@@ -68,7 +72,7 @@ export function ProviderQuotaRing({
         >
           <svg viewBox="0 0 40 40" className="absolute inset-0 size-full -rotate-90" aria-hidden>
             {mode === "windows" ? (
-              pool.windows.map((entry, index, entries) => {
+              ringWindows.map((entry, index, entries) => {
                 const left = Math.max(0, Math.min(100, remainingShare(entry) * 100));
                 const r = 18 - index * (7 / Math.max(1, entries.length));
                 const width = Math.min(2, 5 / entries.length);
@@ -118,38 +122,40 @@ export function ProviderQuotaRing({
                   strokeDasharray={`${remaining} ${100 - remaining}`}
                   className="text-foreground/80"
                 />
-                {window.members.map((member, index) => {
-                  const width = Math.max(0, sector - Math.min(2, sector * 0.15));
-                  const fill = (width * remainingPercent(member.window)) / 100;
-                  return (
-                    <g key={member.account.key}>
-                      <circle
-                        cx="20"
-                        cy="20"
-                        r="14"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        pathLength="100"
-                        strokeDasharray={`${width} ${100 - width}`}
-                        strokeDashoffset={-sector * index}
-                        className="text-muted-foreground/20"
-                      />
-                      <circle
-                        cx="20"
-                        cy="20"
-                        r="14"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        pathLength="100"
-                        strokeDasharray={`${fill} ${100 - fill}`}
-                        strokeDashoffset={-sector * index}
-                        className="text-foreground/60"
-                      />
-                    </g>
-                  );
-                })}
+                {window.members.length > 1
+                  ? window.members.map((member, index) => {
+                      const width = Math.max(0, sector - Math.min(2, sector * 0.15));
+                      const fill = (width * remainingPercent(member.window)) / 100;
+                      return (
+                        <g key={member.account.key}>
+                          <circle
+                            cx="20"
+                            cy="20"
+                            r="14"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            pathLength="100"
+                            strokeDasharray={`${width} ${100 - width}`}
+                            strokeDashoffset={-sector * index}
+                            className="text-muted-foreground/20"
+                          />
+                          <circle
+                            cx="20"
+                            cy="20"
+                            r="14"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            pathLength="100"
+                            strokeDasharray={`${fill} ${100 - fill}`}
+                            strokeDashoffset={-sector * index}
+                            className="text-foreground/60"
+                          />
+                        </g>
+                      );
+                    })
+                  : null}
               </>
             )}
           </svg>

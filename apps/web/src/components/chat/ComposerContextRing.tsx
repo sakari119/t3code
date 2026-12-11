@@ -1,12 +1,19 @@
 import type { ContextWindowSnapshot } from "@t3tools/client-runtime/state/context-window";
+import type { ReactNode } from "react";
 import { useGT } from "gt-react";
 import { useWorkspaceInterface } from "../../hooks/useWorkspaceInterface";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-export function ComposerContextRing({ usage }: { usage: ContextWindowSnapshot | null }) {
+export function ComposerContextRing({
+  usage,
+  children,
+}: {
+  usage: ContextWindowSnapshot | null;
+  children: ReactNode;
+}) {
   const gt = useGT();
   const enabled = useWorkspaceInterface("contextRing");
-  if (!enabled || usage === null) return null;
+  if (!enabled || usage === null) return <>{children}</>;
   const percent =
     usage.usedPercentage === null
       ? null
@@ -41,6 +48,7 @@ export function ComposerContextRing({ usage }: { usage: ContextWindowSnapshot | 
           strokeDasharray={`${percent ?? 0} 100`}
         />
       </svg>
+      {children}
     </SharedTooltipTrigger>
   );
 }
