@@ -2,6 +2,7 @@ import { msg } from "gt-react";
 
 export const WORKSPACE_INTERFACE_OPTIONS = [
   { id: "compactChatList", label: msg("Compact local chat list"), defaultValue: true },
+  { id: "compactChatRows", label: msg("Compact chat rows"), defaultValue: true },
   {
     id: "includeRemoteChats",
     label: msg("Include chats from other computers"),

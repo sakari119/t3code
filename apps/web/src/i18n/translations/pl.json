@@ -24805,5 +24805,9 @@
   "78408ebbe83d2499": "Show fewer chats",
   "2e26d8b35c0a32f6": ["Show ", ["count"], " more chats"],
   "bdbfc8a8c7720f76": [["rate"], "% per hour"],
-  "bd721f4eb0847770": "Custom artwork"
+  "bd721f4eb0847770": "Custom artwork",
+  "4f40bb24fde35600": "Układ wierszy",
+  "4c44b3387b645081": "Zwarty",
+  "170a89d1a478058a": "Przestronny",
+  "c11186cf7c58f62a": "Zwarte wiersze czatu"
 }

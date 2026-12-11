@@ -23275,5 +23275,9 @@
   "78408ebbe83d2499": "Show fewer chats",
   "2e26d8b35c0a32f6": ["Show ", ["count"], " more chats"],
   "bdbfc8a8c7720f76": [["rate"], "% per hour"],
-  "bd721f4eb0847770": "Custom artwork"
+  "bd721f4eb0847770": "Custom artwork",
+  "4f40bb24fde35600": "Disposition des lignes",
+  "4c44b3387b645081": "Compacte",
+  "170a89d1a478058a": "Aérée",
+  "c11186cf7c58f62a": "Lignes de discussion compactes"
 }

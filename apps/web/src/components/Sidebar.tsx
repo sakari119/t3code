@@ -1,5 +1,13 @@
 import { ListFilterIcon } from "lucide-react";
-import { Menu, MenuTrigger, MenuPopup, MenuCheckboxItem } from "./ui/menu";
+import {
+  Menu,
+  MenuTrigger,
+  MenuPopup,
+  MenuCheckboxItem,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+} from "./ui/menu";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { m } from "../i18n/messages";
@@ -1063,6 +1071,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
   const compactChatList = useWorkspaceInterface("compactChatList");
+  const compactChatRows = useWorkspaceInterface("compactChatRows");
   const includeRemoteChats = useWorkspaceInterface("includeRemoteChats");
   const includeSettledChats = useWorkspaceInterface("includeSettledChats");
   const includeSnoozedChats = useWorkspaceInterface("includeSnoozedChats");
@@ -3614,6 +3623,26 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       <ListFilterIcon />
                     </MenuTrigger>
                     <MenuPopup align="end">
+                      <MenuRadioGroup
+                        aria-label={gt`Row layout`}
+                        value={compactChatRows ? "compact" : "sparse"}
+                        onValueChange={(value) =>
+                          updateClientSettings({
+                            workspaceInterface: {
+                              ...workspaceInterface,
+                              compactChatRows: value === "compact",
+                            },
+                          })
+                        }
+                      >
+                        <MenuRadioItem value="compact" closeOnClick={false}>
+                          <T>Compact</T>
+                        </MenuRadioItem>
+                        <MenuRadioItem value="sparse" closeOnClick={false}>
+                          <T>Sparse</T>
+                        </MenuRadioItem>
+                      </MenuRadioGroup>
+                      <MenuSeparator />
                       <MenuCheckboxItem
                         checked={includeRemoteChats}
                         onCheckedChange={(checked) =>
@@ -3852,7 +3881,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       const isCard =
                         section === "active" || section === "pinned" || section === "working";
                       const rowVariant = compactChatList
-                        ? "slim"
+                        ? compactChatRows
+                          ? "slim"
+                          : "card"
                         : folderRow
                           ? folderRowsMultiline
                             ? "folder-multiline"
