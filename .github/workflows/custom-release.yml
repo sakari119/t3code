@@ -97,6 +97,9 @@ jobs:
       T3CODE_ANDROID_VERSION_CODE: ${{ needs.validate.outputs.code }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Configure T3 Connect public identifiers
+        shell: bash
+        run: cp .env.example .env
       - uses: ./.github/actions/setup-ci-deps
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
@@ -114,6 +117,8 @@ jobs:
           trap 'rm -f "$T3CUSTOM_ANDROID_KEYSTORE"' EXIT
           (umask 077 && printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$T3CUSTOM_ANDROID_KEYSTORE")
           cd apps/mobile
+          vp exec expo config --type public --json > "$RUNNER_TEMP/mobile-public-config.json"
+          node -e 'const c=require(process.argv[1]).extra; if (!c?.clerk?.publishableKey || !c?.clerk?.jwtTemplate || !c?.relay?.url) throw new Error("T3 Connect public configuration is missing")' "$RUNNER_TEMP/mobile-public-config.json"
           vp exec expo prebuild --platform android --no-install
           cd android
           ./gradlew assembleRelease --no-daemon --max-workers=2 -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
