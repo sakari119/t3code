@@ -59,7 +59,11 @@ jobs:
           New-Item -ItemType Directory -Path $env:TEMP -Force | Out-Null
           node scripts/build-desktop-artifact.ts --platform win --target nsis --arch x64 --build-version $env:VERSION --output-dir Agent_Test_Output/release/windows --keep-stage --verbose
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node scripts/verify-windows-desktop-artifact.ts --app-dir Agent_Test_Output/release/windows/win-unpacked --arch x64 --build-version $env:VERSION
+          $stages = @(Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 't3code-desktop-win-stage-*')
+          if ($stages.Count -ne 1) { throw "Expected one retained Windows package stage, found $($stages.Count)." }
+          $appDir = Join-Path $stages[0].FullName 'app/dist/win-unpacked'
+          if (-not (Test-Path -LiteralPath (Join-Path $appDir 'T3 Custom.exe') -PathType Leaf)) { throw 'The retained stage does not contain T3 Custom.exe.' }
+          node scripts/verify-windows-desktop-artifact.ts --app-dir $appDir --arch x64 --build-version $env:VERSION
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build Windows server archive
         shell: pwsh
