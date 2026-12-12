@@ -80,6 +80,8 @@ export function SidebarDragBoundary(props: {
   label: string;
   visible: boolean;
   isDropTarget: boolean;
+  persistent?: boolean;
+  count?: number | undefined;
 }) {
   return (
     <SortableSidebarMarker
@@ -88,7 +90,12 @@ export function SidebarDragBoundary(props: {
       className={cn("pointer-events-none relative mx-0.5 -mb-px", props.visible ? "h-6" : "h-0")}
     >
       {props.visible ? (
-        <div className="sidebar-drag-boundary-label absolute inset-x-2 top-1 flex h-4 items-center gap-2">
+        <div
+          className={cn(
+            "absolute inset-x-2 top-1 flex h-4 items-center gap-2",
+            !props.persistent && "sidebar-drag-boundary-label",
+          )}
+        >
           <span
             className={cn(
               "shrink-0 text-xs font-medium",
@@ -104,6 +111,11 @@ export function SidebarDragBoundary(props: {
               props.isDropTarget ? "bg-primary/50" : "bg-sidebar-foreground/25",
             )}
           />
+          {props.count !== undefined ? (
+            <span className="text-xs tabular-nums text-sidebar-muted-foreground">
+              {props.count}
+            </span>
+          ) : null}
         </div>
       ) : null}
     </SortableSidebarMarker>

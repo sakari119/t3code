@@ -1058,7 +1058,7 @@ describe("sidebar thread card layout", () => {
   });
 });
 
-it("defaults to compact local rows and keeps work in place when its status changes", async () => {
+it("keeps working chats in status sections while filtering other computers", async () => {
   using stack = new DisposableStack();
   const previous = getClientSettings();
   stack.defer(() => __setClientSettingsForTests(previous));
@@ -1129,8 +1129,20 @@ it("defaults to compact local rows and keeps work in place when its status chang
     newer,
   ]);
   await screen.rerender(view());
+  const workingSection = screen.getByRole("button", { name: /^Working\s*1$/ });
+  if (workingSection.element().getAttribute("aria-expanded") !== "true")
+    await workingSection.click();
+  const workingParent = () =>
+    screen.container
+      .querySelector(`[data-thread-item$="${older.id}"] [data-sidebar-row]`)
+      ?.getAttribute("data-sidebar-parent");
+  expect(workingParent()).toBe("shelf:working");
   expect(rowOrder()).toEqual(order);
   await screen.getByRole("button", { name: "Thread filters" }).click();
+  await page.getByRole("menuitemradio", { name: "Sparse", exact: true }).click();
+  expect(workingParent()).toBe("shelf:working");
+  await page.getByRole("menuitemradio", { name: "Compact", exact: true }).click();
+  expect(workingParent()).toBe("shelf:working");
   await page.getByRole("menuitemcheckbox", { name: "Other computers", exact: true }).click();
   await expect.element(screen.getByText(away.title, { exact: true })).toBeVisible();
 });

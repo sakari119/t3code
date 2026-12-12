@@ -483,12 +483,12 @@ function useSidebarThreads(input: {
   } = input;
   const localEnvironmentId = usePrimaryEnvironmentId();
   const includeOtherComputers = useWorkspaceInterface("includeRemoteChats");
+  const workspaceInterface = useClientSettings((settings) => settings.workspaceInterface);
   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
   // Folders already separate the work, so boring mode has no Working shelf.
+  const workingShelfPreference = useClientSettings((s) => s.sidebarWorkingShelfEnabled);
   const workingShelfEnabled =
-    useClientSettings((s) => s.sidebarWorkingShelfEnabled) &&
-    folderGroups === null &&
-    !input.compactList;
+    folderGroups === null && (input.compactList || workingShelfPreference);
   const inboxReturnsVersion = useSyncExternalStore(
     inboxReturns.subscribe,
     inboxReturns.getSnapshot,
@@ -496,21 +496,27 @@ function useSidebarThreads(input: {
   const nowMinute = useNowMinute();
   // Minute-quantized clocks would delay second-precise snooze wakes by up to a minute.
   const snoozeWakeClock = useSnoozeWakeClock(threads);
-  const [settledShelfExpanded, setSettledShelfExpanded] = useLocalStorage(
+  const [storedSettledShelfExpanded, setSettledShelfExpanded] = useLocalStorage(
     SETTLED_SHELF_EXPANDED_KEY,
     false,
     Schema.Boolean,
   );
-  const [snoozedShelfExpanded, setSnoozedShelfExpanded] = useLocalStorage(
+  const [storedSnoozedShelfExpanded, setSnoozedShelfExpanded] = useLocalStorage(
     SNOOZED_SHELF_EXPANDED_KEY,
     false,
     Schema.Boolean,
   );
   const [workingShelfExpanded, setWorkingShelfExpanded] = useLocalStorage(
     WORKING_SHELF_EXPANDED_KEY,
-    false,
+    input.compactList,
     Schema.Boolean,
   );
+  const settledShelfExpanded = input.compactList
+    ? input.includeSettled
+    : storedSettledShelfExpanded;
+  const snoozedShelfExpanded = input.compactList
+    ? input.includeSnoozed
+    : storedSnoozedShelfExpanded;
   // Shared with the old per-project sidebar, so folders keep their open state.
   const projectExpandedById = useUiStateStore((store) => store.projectExpandedById);
   const setProjectExpanded = useUiStateStore((store) => store.setProjectExpanded);
@@ -527,7 +533,7 @@ function useSidebarThreads(input: {
       ? settledTail.count
       : THREAD_LIST_SETTLED_INITIAL_COUNT;
 
-  const originalPartition = partitionSidebarThreads({
+  const partition = partitionSidebarThreads({
     threads,
     scopedProjectKeys,
     delegatedUnderParent,
@@ -535,31 +541,9 @@ function useSidebarThreads(input: {
     connectedEnvironmentIds,
     optimisticDrop,
     workingShelfEnabled,
-    sortActiveBySend: folderGroups !== null,
+    sortActiveBySend: folderGroups !== null || input.compactList,
     clockKey: `${nowMinute}:${snoozeWakeClock}:${inboxReturnsVersion}`,
   });
-
-  const partition = input.compactList
-    ? {
-        ...originalPartition,
-        pinnedThreads: [],
-        activeThreads: [
-          ...originalPartition.pinnedThreads,
-          ...originalPartition.activeThreads,
-          ...originalPartition.workingThreads,
-          ...(input.includeSettled ? originalPartition.settledThreads : []),
-          ...(input.includeSnoozed ? originalPartition.snoozedThreads : []),
-        ].sort(
-          (a, b) =>
-            (b.latestUserAuthoredMessageAt ?? b.latestUserMessageAt ?? b.createdAt).localeCompare(
-              a.latestUserAuthoredMessageAt ?? a.latestUserMessageAt ?? a.createdAt,
-            ) || String(a.id).localeCompare(String(b.id)),
-        ),
-        workingThreads: [],
-        snoozedThreads: [],
-        settledThreads: [],
-      }
-    : originalPartition;
 
   const { pinnedThreads, activeThreads, workingThreads, snoozedThreads, settledThreads } =
     partition;
@@ -572,7 +556,7 @@ function useSidebarThreads(input: {
           : [...serverConfigs.keys()],
       scopedProjectKeys,
     }),
-    expanded: input.compactList ? input.includeSettled : settledShelfExpanded,
+    expanded: settledShelfExpanded,
     visibleCount: settledVisibleCount,
   });
   const shelves = deriveThreadListShelves({
@@ -588,10 +572,7 @@ function useSidebarThreads(input: {
     isListedSettled: olderSettledShelf.isListed,
     unloadedSettledCount: olderSettledShelf.unloadedCount(partition.visibleThreads),
   });
-  useOlderSettledShelfGrowth(
-    olderSettledShelf,
-    input.compactList ? originalPartition.settledThreads : shelves.listedSettledThreads,
-  );
+  useOlderSettledShelfGrowth(olderSettledShelf, shelves.listedSettledThreads);
   const {
     settledCount,
     hiddenSettledCount,
@@ -665,9 +646,21 @@ function useSidebarThreads(input: {
         count: current.count + THREAD_LIST_SETTLED_PAGE_COUNT,
       })),
     settledShelfExpanded,
-    toggleSettledShelf: () => setSettledShelfExpanded((value) => !value),
+    toggleSettledShelf: () => {
+      if (input.compactList)
+        void updateClientSettings({
+          workspaceInterface: { ...workspaceInterface, includeSettledChats: !input.includeSettled },
+        });
+      else setSettledShelfExpanded((value) => !value);
+    },
     snoozedShelfExpanded,
-    toggleSnoozedShelf: () => setSnoozedShelfExpanded((value) => !value),
+    toggleSnoozedShelf: () => {
+      if (input.compactList)
+        void updateClientSettings({
+          workspaceInterface: { ...workspaceInterface, includeSnoozedChats: !input.includeSnoozed },
+        });
+      else setSnoozedShelfExpanded((value) => !value);
+    },
     workingShelfExpanded,
     toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
     projectFolders,
@@ -686,8 +679,8 @@ function useSidebarThreads(input: {
     visibleWorkingThreads,
     orderedThreadKeys: orderedThreads.map(threadShellKey),
     threadByKey: new Map(orderedThreads.map((thread) => [threadShellKey(thread), thread] as const)),
-    settledThreadKeys: new Set(originalPartition.settledThreads.map(threadShellKey)),
-    snoozedThreadKeys: new Set(originalPartition.snoozedThreads.map(threadShellKey)),
+    settledThreadKeys: new Set(partition.settledThreads.map(threadShellKey)),
+    snoozedThreadKeys: new Set(partition.snoozedThreads.map(threadShellKey)),
     sectionByThreadKey,
     pinnedKeys: pinnedThreads.map(threadShellKey),
     activeKeys: activeThreads.map(threadShellKey),
@@ -2211,6 +2204,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       });
     // Boring mode keeps a pinned open project or one the user filtered to, so it can start a thread.
     if (
+      !compactChatList &&
       !hasProjectFolders &&
       pinnedThreads.length +
         activeThreads.length +
@@ -2221,7 +2215,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ) {
       return [];
     }
-    if (compactChatList) return rowsOf(activeThreads, "active");
     const items: SidebarListItem[] = [{ kind: "marker", marker: "pinned-header" }];
     const pinnedRows = rowsOf(pinnedThreads, "pinned");
     items.push(...pinnedRows);
@@ -2229,11 +2222,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const activeRows = rowsOf(activeThreads, "active");
     items.push({ kind: "marker", marker: "active-placeholder" });
     items.push(...activeRows);
-    if (workingThreads.length > 0) {
+    if (compactChatList || workingThreads.length > 0) {
       items.push({ kind: "marker", marker: "working-header" });
       items.push(...rowsOf(visibleWorkingThreads, "working"));
     }
-    if (snoozedThreads.length > 0) {
+    if (compactChatList || snoozedThreads.length > 0) {
       items.push({ kind: "marker", marker: "snoozed-header" });
       items.push(...rowsOf(visibleSnoozedThreads, "snoozed"));
     }
@@ -4072,7 +4065,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="pinned-header"
                               marker="pinned-header"
                               label={gt({ context: "sidebar section" })`Pinned`}
-                              visible={from !== null}
+                              visible={compactChatList || from !== null}
+                              persistent={compactChatList}
+                              count={compactChatList ? pinnedThreads.length : undefined}
                               isDropTarget={dragTargetSection === "pinned"}
                             />,
                           );
@@ -4083,7 +4078,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="pinned-divider"
                               marker="pinned-divider"
                               label={gt({ context: "sidebar section" })`Active`}
-                              visible={from !== null}
+                              visible={compactChatList || from !== null}
+                              persistent={compactChatList}
+                              count={compactChatList ? activeThreads.length : undefined}
                               isDropTarget={dragTargetSection === "active"}
                             />,
                           );
@@ -4111,7 +4108,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarSectionHeader
                               key="working-shelf-header"
                               marker="working-header"
-                              className="mt-auto"
+                              className={compactChatList ? "" : "mt-auto"}
                               label={gt({ context: "sidebar section" })`Working`}
                               count={workingThreads.length}
                               toggle={{
@@ -4126,7 +4123,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarSectionHeader
                               key="snoozed-shelf-header"
                               marker="snoozed-header"
-                              className={cn(workingThreads.length === 0 && "mt-auto")}
+                              className={cn(
+                                !compactChatList && workingThreads.length === 0 && "mt-auto",
+                              )}
                               label={gt({ context: "sidebar section" })`Snoozed`}
                               count={snoozedThreads.length}
                               toggle={{
@@ -4142,7 +4141,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="settled-shelf-header"
                               marker="settled-header"
                               className={cn(
-                                workingThreads.length + snoozedThreads.length === 0 && "mt-auto",
+                                !compactChatList &&
+                                  workingThreads.length + snoozedThreads.length === 0 &&
+                                  "mt-auto",
                               )}
                               label={gt({ context: "sidebar section" })`Settled`}
                               count={settledCount}
@@ -4177,23 +4178,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     }
                     return items;
                   })()}
-                  {compactChatList &&
-                  includeSettledChats &&
-                  olderSettledShelf.unloadedCount(listedThreads) > 0 ? (
-                    <li className="list-none">
-                      <button
-                        type="button"
-                        className={REVEAL_ROW_CLASS_NAME}
-                        disabled={olderSettledShelf.loading}
-                        onClick={() => {
-                          olderSettledShelf.retry();
-                          if (!olderSettledShelf.failed) showMoreSettled();
-                        }}
-                      >
-                        {olderSettledShelf.loading ? gt`Loading` : gt`Load older chats`}
-                      </button>
-                    </li>
-                  ) : null}
                   {settledShelfExpanded && hiddenSettledCount > 0 ? (
                     <li className="list-none">
                       <button
