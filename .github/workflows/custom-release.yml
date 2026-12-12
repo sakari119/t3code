@@ -15,6 +15,18 @@ on:
         description: "Build Android APK (disable for a Linux-only verification run)"
         type: boolean
         default: true
+      android_artifact_run:
+        description: "Reuse the Android artifact from this run when the Android build is disabled"
+        type: string
+        default: ""
+      android_version_code:
+        description: "Verified version code of the reused APK"
+        type: string
+        default: ""
+      android_sha256:
+        description: "Verified SHA256 of the reused APK"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -35,9 +47,19 @@ jobs:
     steps:
       - id: version
         shell: bash
+        env:
+          BUILD_ANDROID: ${{ inputs.android }}
+          ANDROID_ARTIFACT_RUN: ${{ inputs.android_artifact_run }}
+          ANDROID_VERSION_CODE: ${{ inputs.android_version_code }}
+          ANDROID_SHA256: ${{ inputs.android_sha256 }}
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-custom\.[0-9]{12}$ ]] || exit 1
-          echo "code=$(date -u +%s | awk '{print int($1/60)}')" >> "$GITHUB_OUTPUT"
+          if [[ "$BUILD_ANDROID" == "false" && -n "$ANDROID_ARTIFACT_RUN" ]]; then
+            [[ "$ANDROID_ARTIFACT_RUN" =~ ^[1-9][0-9]*$ && "$ANDROID_VERSION_CODE" =~ ^[1-9][0-9]*$ && "$ANDROID_SHA256" =~ ^[a-f0-9]{64}$ ]] || exit 1
+            echo "code=$ANDROID_VERSION_CODE" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=$(date -u +%s | awk '{print int($1/60)}')" >> "$GITHUB_OUTPUT"
+          fi
 
   desktop:
     needs: validate
@@ -167,7 +189,7 @@ jobs:
 
   draft:
     needs: [validate, desktop, android, linux]
-    if: always() && needs.validate.result == 'success' && (needs.desktop.result == 'success' || needs.desktop.result == 'skipped') && needs.android.result == 'success' && needs.linux.result == 'success'
+    if: always() && needs.validate.result == 'success' && (needs.desktop.result == 'success' || needs.desktop.result == 'skipped') && (needs.android.result == 'success' || (needs.android.result == 'skipped' && inputs.android_artifact_run != '')) && needs.linux.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -179,14 +201,31 @@ jobs:
           pattern: custom-*
           path: Agent_Test_Output/release/assets
           merge-multiple: true
+      - name: Download verified Android artifact
+        if: ${{ !inputs.android && inputs.android_artifact_run != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: custom-android
+          run-id: ${{ inputs.android_artifact_run }}
+          github-token: ${{ github.token }}
+          path: Agent_Test_Output/release/assets
       - name: Prepare draft and update manifest
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION_CODE: ${{ needs.validate.outputs.code }}
+          REUSED_ANDROID_SHA256: ${{ !inputs.android && inputs.android_sha256 || '' }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ -n "$REUSED_ANDROID_SHA256" ]]; then
+            printf '%s  %s\n' "$REUSED_ANDROID_SHA256" "Agent_Test_Output/release/assets/T3-Custom-$VERSION-android.apk" | sha256sum --check
+          fi
           python3 .github/scripts/custom-release-manifest.py Agent_Test_Output/release/assets
           printf '%s\n' 'Unofficial fork based on T3 Code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc.' '' 'Windows: install the NSIS executable. Future updates use this repository.' 'Android: install the APK. Future updates require Android installation confirmation.' '' 'Windows builds are unsigned. Android APKs use the persistent T3 Custom signing key.' > "$RUNNER_TEMP/notes.md"
-          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "T3 Custom $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
-          gh release upload "v$VERSION" Agent_Test_Output/release/assets/*
+          if gh release view "v$VERSION" --json isDraft --jq .isDraft > "$RUNNER_TEMP/draft-state"; then
+            [[ "$(cat "$RUNNER_TEMP/draft-state")" == "true" ]] || { echo 'Cannot replace a published release.' >&2; exit 1; }
+            gh release edit "v$VERSION" --target "$GITHUB_SHA"
+          else
+            gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "T3 Custom $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          gh release upload "v$VERSION" Agent_Test_Output/release/assets/* --clobber
