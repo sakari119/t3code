@@ -16,6 +16,7 @@ import * as Schema from "effect/Schema";
 
 import { mergeUsage, type EnvironmentUsage } from "./usageMerge.ts";
 import { buildUsageAttribution } from "./usageAttribution.ts";
+import { quotaActivityHours } from "./usageQuotaAttribution.ts";
 
 const decodeSummary = Schema.decodeUnknownSync(UsageSummary);
 
@@ -146,6 +147,48 @@ describe("project usage rollups", () => {
     ]);
     expect(linkedOnly.projects.map((project) => project.totals.costUsd)).toEqual([0, 3]);
     expect(view.unassigned.costUsd).toBe(2);
+    const hourly = attribution();
+    const hourStart = "2026-08-07T10:00:00Z";
+    const hourlySummary = {
+      ...hourly,
+      buckets: hourly.buckets.map((entry) => ({ ...entry, hourStart })),
+    };
+    const activity = quotaActivityHours(
+      [
+        { environmentId: env, label: "One", summary: hourlySummary },
+        { environmentId: other, label: "Duplicate mount", summary: hourlySummary },
+      ],
+      "claude",
+    );
+    const hour = activity.hours.get(Date.parse(hourStart));
+    expect(hour?.total.costUsd).toBe(15);
+    expect(hour?.total.tokens).toBe(3 * 1160);
+    expect([...hour!.chats.values()].map((row) => row.costUsd).sort((a, b) => a - b)).toEqual([
+      3, 10,
+    ]);
+    expect([...hour!.projects.values()].map((row) => row.costUsd).sort((a, b) => a - b)).toEqual([
+      3, 10,
+    ]);
+    expect(hour?.unassigned.costUsd).toBe(2);
+    const reported = quotaActivityHours(
+      [
+        {
+          environmentId: env,
+          label: "One",
+          summary: {
+            ...hourlySummary,
+            buckets: hourlySummary.buckets.map((entry) => ({
+              ...entry,
+              costSource: "providerReported" as const,
+              providerReportedCostUsd: entry.costUsd,
+            })),
+          },
+        },
+      ],
+      "claude",
+    ).hours.get(Date.parse(hourStart));
+    expect(reported?.total.costUsd).toBe(0);
+    expect(reported?.total.reportedCostUsd).toBe(15);
     expect(
       view.projects.reduce((sum, project) => sum + project.totals.costUsd, view.unassigned.costUsd),
     ).toBe(view.total.costUsd);

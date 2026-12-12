@@ -7,10 +7,11 @@ import {
   quotaPoolHistory,
   smoothQuotaReading,
   quotaPoolTotals,
+  quotaGraphSample,
 } from "@t3tools/shared/usageLimitHistory";
 import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
 import { useGT } from "gt-react-native";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { View } from "react-native";
 import {
   Circle,
@@ -29,6 +30,8 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SegmentedControl } from "../../components/ui/SegmentedControl";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { serverEnvironment } from "../../state/server";
+import { Button } from "../../components/ui/Button";
+import { UsageQuotaAttribution } from "./UsageQuotaAttribution";
 
 const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
 
@@ -36,16 +39,22 @@ export function UsageQuotaHistory({
   pool,
   color,
   now,
+  scopeEligible = false,
 }: {
   readonly pool: LimitPoolWindow;
   readonly color: string;
   readonly now: number;
+  readonly scopeEligible?: boolean;
 }) {
   const gt = useGT();
   const [width, setWidth] = useState(0);
   const [hours, setHours] = useState<1 | 3 | 6 | 12 | 24>(6);
   const [multiplier, setMultiplier] = useState(1);
   const [showPace, setShowPace] = useState(true);
+  const [zoom, setZoom] = useState<{ from: number; to: number } | null>(null);
+  const [inspectAt, setInspectAt] = useState<number | null>(null);
+  const [drag, setDrag] = useState<{ start: number; end: number } | null>(null);
+  const touch = useRef<{ x: number; y: number } | null>(null);
   const environmentIds = [
     ...new Set(
       pool.members.flatMap((member) =>
@@ -53,11 +62,17 @@ export function UsageQuotaHistory({
       ),
     ),
   ].sort();
-  const { from, to, horizonMs, historyDays, hourlyLabels } = quotaGraphRange({
+  const graphRange = quotaGraphRange({
     kind: pool.kind,
     windows: pool.members.map((member) => member.window),
     now,
   });
+  const { horizonMs, historyDays } = graphRange;
+  const from = zoom?.from ?? graphRange.from;
+  const to = zoom?.to ?? graphRange.to;
+  const hourlyLabels = to - from <= 86400000;
+  const atX = (position: number) =>
+    from + Math.max(0, Math.min(1, position / Math.max(1, width))) * (to - from);
   const histories = useAtomValue(
     historyAtom(JSON.stringify({ environmentIds, days: historyDays })),
   );
@@ -69,7 +84,7 @@ export function UsageQuotaHistory({
     hours,
     multiplier,
     horizonMs,
-    fromMs: from,
+    fromMs: Math.floor(Math.min(graphRange.from, now - 7 * 86400000) / 3600000) * 3600000,
   });
   const combined = quotaPoolHistory(individualLines, from, to);
   const lines = pool.members.slice(0, 1).map((member) => ({
@@ -84,6 +99,7 @@ export function UsageQuotaHistory({
   }));
   const clipId = `quota-plot-${useId().replace(/:/g, "")}`;
   const gradientId = `${clipId}-fill`;
+  const inspected = inspectAt === null ? null : quotaGraphSample(lines[0] ?? combined, inspectAt);
   const path = (points: readonly { readonly atMs: number; readonly usedPercent: number }[]) =>
     points
       .map(
@@ -140,17 +156,76 @@ export function UsageQuotaHistory({
         </View>
         <View className="flex-row justify-between">
           <Text className="text-2xs text-foreground-muted">{capacity}%</Text>
-          <Text className="text-2xs text-foreground-muted">{gt`Now`}</Text>
+          <Text className="text-2xs text-foreground-muted">
+            {now >= from && now <= to ? gt`Now` : gt`History`}
+          </Text>
           <Text className="text-2xs text-foreground-muted">{gt`Forecast`}</Text>
         </View>
         <View
           onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+          onTouchStart={(event) => {
+            touch.current = { x: event.nativeEvent.locationX, y: event.nativeEvent.locationY };
+          }}
+          onMoveShouldSetResponder={(event) => {
+            const start = touch.current;
+            return (
+              start !== null &&
+              Math.abs(event.nativeEvent.locationX - start.x) > 8 &&
+              Math.abs(event.nativeEvent.locationX - start.x) >
+                Math.abs(event.nativeEvent.locationY - start.y)
+            );
+          }}
+          onResponderGrant={(event) => {
+            const start = atX(touch.current?.x ?? event.nativeEvent.locationX);
+            setDrag({ start, end: atX(event.nativeEvent.locationX) });
+            setInspectAt(null);
+          }}
+          onResponderMove={(event) => {
+            if (drag) setDrag({ ...drag, end: atX(event.nativeEvent.locationX) });
+          }}
+          onResponderRelease={(event) => {
+            if (drag) {
+              const end = atX(event.nativeEvent.locationX);
+              if (Math.abs(x(end) - x(drag.start)) >= 8 && Math.abs(end - drag.start) >= 60000)
+                setZoom({ from: Math.min(end, drag.start), to: Math.max(end, drag.start) });
+            }
+            setDrag(null);
+            touch.current = null;
+          }}
+          onResponderTerminate={() => {
+            setDrag(null);
+            touch.current = null;
+          }}
+          onResponderTerminationRequest={() => false}
+          onTouchEnd={(event) => {
+            const start = touch.current;
+            if (
+              !drag &&
+              start &&
+              Math.abs(event.nativeEvent.locationX - start.x) < 8 &&
+              Math.abs(event.nativeEvent.locationY - start.y) < 8
+            )
+              setInspectAt(atX(event.nativeEvent.locationX));
+          }}
           style={{ height: 180 }}
-          accessibilityRole="image"
+          accessibilityRole="adjustable"
+          accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+          onAccessibilityAction={(event) =>
+            setInspectAt(
+              Math.max(
+                from,
+                Math.min(
+                  to,
+                  (inspectAt ?? from) +
+                    ((event.nativeEvent.actionName === "increment" ? 1 : -1) * (to - from)) / 100,
+                ),
+              ),
+            )
+          }
           accessibilityLabel={gt`Recorded quota and estimated future quota, from left to right`}
         >
           {width > 0 ? (
-            <Svg width={width} height={180} accessible={false}>
+            <Svg width={width} height={180} accessible={false} pointerEvents="none">
               <G pointerEvents="none">
                 {days.map((day) => (
                   <G key={day.startMs}>
@@ -277,9 +352,41 @@ export function UsageQuotaHistory({
                     .map((at) => (
                       <Path key={at} d={`M${x(at) - 3},174 l3,-5 l3,5 Z`} fill={color} />
                     ))}
-                  <Circle cx={x(now)} cy={y(member.window.usedPercent)} r={3} fill={color} />
+                  {now >= from && now <= to ? (
+                    <Circle cx={x(now)} cy={y(member.window.usedPercent)} r={3} fill={color} />
+                  ) : null}
                 </G>
               ))}
+              {drag ? (
+                <Rect
+                  x={Math.min(x(drag.start), x(drag.end))}
+                  y={8}
+                  width={Math.abs(x(drag.end) - x(drag.start))}
+                  height={154}
+                  fill={color}
+                  opacity={0.15}
+                />
+              ) : null}
+              {inspected ? (
+                <G pointerEvents="none">
+                  <Line
+                    x1={x(inspected.atMs)}
+                    x2={x(inspected.atMs)}
+                    y1={8}
+                    y2={162}
+                    stroke={color}
+                    strokeDasharray="2 3"
+                  />
+                  {"usedPercent" in inspected ? (
+                    <Circle
+                      cx={x(inspected.atMs)}
+                      cy={y(inspected.usedPercent)}
+                      r={4}
+                      fill={color}
+                    />
+                  ) : null}
+                </G>
+              ) : null}
             </Svg>
           ) : null}
         </View>
@@ -289,6 +396,50 @@ export function UsageQuotaHistory({
           <Text className="text-2xs text-foreground-muted">{axisTime(to)}</Text>
         </View>
       </View>
+      <Text className="text-xs text-foreground-muted">{gt`Tap to inspect. Drag horizontally to zoom.`}</Text>
+      {zoom ? (
+        <Button
+          size="compact"
+          tone="text"
+          label={gt`Reset zoom`}
+          onPress={() => {
+            setZoom(null);
+            setInspectAt(null);
+          }}
+        />
+      ) : null}
+      {inspected ? (
+        <View className="gap-2 rounded-xl border border-border p-3">
+          <Text className="text-xs text-foreground">
+            {new Date(inspected.atMs).toLocaleString()}
+          </Text>
+          <Text className="text-xs text-foreground">
+            {inspected.kind === "forecast"
+              ? gt`Forecast`
+              : inspected.kind === "reading"
+                ? gt`Smoothed reading`
+                : gt`No readings`}
+          </Text>
+          {"usedPercent" in inspected ? (
+            <Text className="text-xs text-foreground">{gt`${{ percent: (capacity - inspected.usedPercent).toFixed(1) }}% remaining of ${{ capacity }}%`}</Text>
+          ) : null}
+          {"drainPerHour" in inspected && inspected.drainPerHour !== null ? (
+            <Text className="text-xs text-foreground">{gt`${{ rate: inspected.drainPerHour.toFixed(2) }}% per hour`}</Text>
+          ) : null}
+          {inspected.atMs <= now ? (
+            <UsageQuotaAttribution
+              pool={pool}
+              environmentIds={environmentIds}
+              history={combined}
+              atMs={Math.floor(inspected.atMs / 3600000) * 3600000}
+              now={now}
+              sinceMs={Math.min(graphRange.from, now - 7 * 86400000)}
+              scopeEligible={scopeEligible}
+            />
+          ) : null}
+          <Button size="compact" tone="text" label={gt`Close`} onPress={() => setInspectAt(null)} />
+        </View>
+      ) : null}
       {lines.map(({ member, forecast }, index) => (
         <Text key={member.account.key} className="text-xs text-foreground-muted">
           {pool.members.length > 1

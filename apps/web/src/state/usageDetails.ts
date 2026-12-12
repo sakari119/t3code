@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { UsageDay, type UsageSummaryInput } from "@t3tools/contracts";
+import { UsageDay, type UsageSummaryInput, type EnvironmentId } from "@t3tools/contracts";
 import { createUsageDetailsViewAtomFamily } from "@t3tools/client-runtime/state/usageDetails";
 import { buildUsageDetails, type UsageDetailsSelection } from "@t3tools/shared/usageDetails";
 import { useNowMinute } from "../hooks/useNowMinute";
@@ -13,7 +13,10 @@ const usageView = createUsageDetailsViewAtomFamily({
   sessions: environmentSession,
 });
 
-export function useUsageDetailsView(input?: UsageSummaryInput) {
+export function useUsageDetailsView(
+  input?: UsageSummaryInput,
+  environmentIds?: readonly EnvironmentId[],
+) {
   const nowMinute = useNowMinute();
   const window: UsageSummaryInput = input ?? {
     sinceDay: UsageDay.make("1970-01-01"),
@@ -21,7 +24,9 @@ export function useUsageDetailsView(input?: UsageSummaryInput) {
     timeZone: "UTC",
     resolution: "day",
   };
-  return useAtomValue(usageView(JSON.stringify(window)));
+  return useAtomValue(
+    usageView(JSON.stringify({ ...window, ...(environmentIds ? { environmentIds } : {}) })),
+  );
 }
 
 export function useUsageDetails(selection: UsageDetailsSelection) {

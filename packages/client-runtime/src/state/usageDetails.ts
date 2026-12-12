@@ -1,5 +1,6 @@
 import {
   AuthDiagnosticsReadScope,
+  EnvironmentId,
   UsageSummaryInput,
   sessionGrantsScope,
 } from "@t3tools/contracts";
@@ -11,7 +12,14 @@ import type { createServerEnvironmentAtoms } from "./server.ts";
 import type { createEnvironmentSessionAtoms } from "./session.ts";
 import { createUsageAttributionAtomFamily } from "./usage.ts";
 
-const decodeInput = Schema.decodeUnknownSync(Schema.fromJsonString(UsageSummaryInput));
+const decodeInput = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      ...UsageSummaryInput.fields,
+      environmentIds: Schema.optional(Schema.Array(EnvironmentId)),
+    }),
+  ),
+);
 
 /** Mounted detail views share a scan by time span. Sidebar rows do not start scans until their tooltip opens. */
 export function createUsageDetailsViewAtomFamily({
@@ -26,9 +34,10 @@ export function createUsageDetailsViewAtomFamily({
   const attribution = createUsageAttributionAtomFamily(server);
   return Atom.family((inputKey: string) =>
     Atom.make((get) => {
-      const input = decodeInput(inputKey);
+      const { environmentIds, ...input } = decodeInput(inputKey);
       const environments = [];
       for (const [environmentId, presentation] of get(presentations.presentationsAtom)) {
+        if (environmentIds && !environmentIds.includes(environmentId)) continue;
         if (presentation.connection.phase !== "connected") continue;
         const result = get(sessions.sessionStateAtom(environmentId));
         const session = AsyncResult.getOrElse(result, () => null);

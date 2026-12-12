@@ -606,12 +606,14 @@ function PoolWindowCard({
   now,
   label,
   description,
+  scopeEligible,
 }: {
   readonly pool: LimitPoolWindow;
   readonly color: string;
   readonly now: number;
   readonly label?: string | null | undefined;
   readonly description?: string | undefined;
+  readonly scopeEligible: boolean;
 }) {
   const totals = quotaPoolTotals(pool);
   const showForecasts = useUsageInterfaceOption("quotaForecasts");
@@ -650,7 +652,9 @@ function PoolWindowCard({
         ) : null}
       </div>
       <PoolBar pool={pool} color={color} now={now} />
-      {showForecasts ? <UsageQuotaHistory pool={pool} color={color} now={now} /> : null}
+      {showForecasts ? (
+        <UsageQuotaHistory pool={pool} color={color} now={now} scopeEligible={scopeEligible} />
+      ) : null}
       {description ? (
         <p className="text-xs text-muted-foreground md:col-span-2">{description}</p>
       ) : null}
@@ -686,6 +690,12 @@ function PoolSection({ pool, now }: { readonly pool: LimitPool; readonly now: nu
             now={now}
             label={details?.label}
             description={details?.description}
+            scopeEligible={
+              window.members.length === pool.accounts.length &&
+              window.members.every(
+                ({ window }) => !window.modelIds?.length && !window.providerIds?.length,
+              )
+            }
           />
         );
       })}

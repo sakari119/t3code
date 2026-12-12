@@ -203,6 +203,7 @@ function PoolWindowCard({
   label,
   description,
   wide,
+  scopeEligible,
 }: {
   readonly pool: LimitPoolWindow;
   readonly color: string;
@@ -211,6 +212,7 @@ function PoolWindowCard({
   readonly label?: string | null;
   readonly description?: string;
   readonly wide: boolean;
+  readonly scopeEligible: boolean;
 }) {
   const totals = quotaPoolTotals(pool);
   const navigation = useNavigation();
@@ -382,7 +384,7 @@ function PoolWindowCard({
           <View className="w-44 gap-1">{summary}</View>
           <View className="min-w-0 flex-1 gap-1">{bar}</View>
         </View>
-        <UsageQuotaHistory pool={pool} color={color} now={now} />
+        <UsageQuotaHistory pool={pool} color={color} now={now} scopeEligible={scopeEligible} />
       </View>
     );
   }
@@ -390,7 +392,7 @@ function PoolWindowCard({
     <View className="gap-3 rounded-[24px] border-continuous bg-grouped-card p-4">
       {summary}
       {bar}
-      <UsageQuotaHistory pool={pool} color={color} now={now} />
+      <UsageQuotaHistory pool={pool} color={color} now={now} scopeEligible={scopeEligible} />
     </View>
   );
 }
@@ -484,6 +486,12 @@ export function UsageLimitsSection({
                     label={details?.label}
                     description={details?.description}
                     wide={wide}
+                    scopeEligible={
+                      window.members.length === pool.accounts.length &&
+                      window.members.every(
+                        ({ window }) => !window.modelIds?.length && !window.providerIds?.length,
+                      )
+                    }
                   />
                 );
               })}

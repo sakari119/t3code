@@ -17,10 +17,134 @@ import {
   startOfLocalDay,
   sumQuotaSeries,
   quotaPacePoints,
+  quotaGraphSample,
+  observedQuotaConsumption,
+  type QuotaGraphHistory,
 } from "./usageLimitHistory.ts";
+import { estimateQuotaActivity, type QuotaActivityHour } from "./usageQuotaAttribution.ts";
 
 const HOUR = 60 * 60 * 1000;
 const MIN15 = 15 * 60 * 1000;
+
+describe("quota graph inspection and calibration", () => {
+  const history: QuotaGraphHistory = {
+    segments: [
+      {
+        kind: "reading",
+        points: [
+          { atMs: 0, usedPercent: 0 },
+          { atMs: HOUR, usedPercent: 2 },
+        ],
+      },
+      {
+        kind: "gap",
+        points: [
+          { atMs: HOUR, usedPercent: 2 },
+          { atMs: 2 * HOUR, usedPercent: 4 },
+        ],
+      },
+      {
+        kind: "reading",
+        points: [
+          { atMs: 2 * HOUR, usedPercent: 4 },
+          { atMs: 3 * HOUR, usedPercent: 0 },
+        ],
+      },
+    ],
+    resets: [3 * HOUR],
+    forecast: null,
+  };
+  it("interpolates the plotted value and never turns a gap or reset into measured consumption", () => {
+    expect(quotaGraphSample(history, HOUR / 2)).toMatchObject({
+      kind: "reading",
+      usedPercent: 1,
+      drainPerHour: 2,
+    });
+    expect(quotaGraphSample(history, 1.5 * HOUR)).toEqual({ kind: "gap", atMs: 1.5 * HOUR });
+    expect(quotaGraphSample(history, 4 * HOUR)).toEqual({ kind: "missing", atMs: 4 * HOUR });
+    expect(observedQuotaConsumption(history, 0, HOUR)).toBe(2);
+    expect(observedQuotaConsumption(history, 0, 2 * HOUR)).toBeNull();
+    expect(observedQuotaConsumption(history, 2 * HOUR, 3 * HOUR)).toBeNull();
+  });
+  it("keeps an unseen quota increase in the residual and excludes incomplete or mismatched data", () => {
+    const hours = new Map<number, QuotaActivityHour>();
+    for (let index = 0; index <= 8; index++)
+      hours.set(index * HOUR, {
+        atMs: index * HOUR,
+        total: { tokens: 100, costUsd: 1, unpricedTokens: 0 },
+        unassigned: { tokens: 0, costUsd: 0, unpricedTokens: 0 },
+        projects: new Map(),
+        chats: new Map(),
+      });
+    const series: QuotaGraphHistory = {
+      segments: [
+        {
+          kind: "reading",
+          points: Array.from({ length: 10 }, (_, index) => ({
+            atMs: index * HOUR,
+            usedPercent: index < 9 ? index * 2 : 26,
+          })),
+        },
+      ],
+      resets: [],
+      forecast: null,
+    };
+    const input = {
+      hours,
+      history: series,
+      atMs: 8 * HOUR,
+      now: 10 * HOUR,
+      scopeEligible: true,
+      partial: false,
+    };
+    expect(estimateQuotaActivity(input)).toMatchObject({
+      kind: "estimate",
+      samples: 8,
+      quotaPerUsd: 2,
+      consumed: 10,
+      predicted: 2,
+      residual: 8,
+    });
+    expect(estimateQuotaActivity({ ...input, scopeEligible: false })).toEqual({
+      kind: "unavailable",
+      reason: "scope",
+    });
+    expect(estimateQuotaActivity({ ...input, partial: true })).toEqual({
+      kind: "unavailable",
+      reason: "partial",
+    });
+    expect(
+      estimateQuotaActivity({
+        ...input,
+        history: {
+          ...series,
+          members: [series, { ...series, segments: [] }],
+        },
+      }),
+    ).toEqual({ kind: "unavailable", reason: "history" });
+    const reportedHours = new Map(hours);
+    reportedHours.set(input.atMs, {
+      ...hours.get(input.atMs)!,
+      total: {
+        tokens: 100,
+        costUsd: 0,
+        reportedCostUsd: 1,
+        unpricedTokens: 0,
+      },
+    });
+    expect(estimateQuotaActivity({ ...input, hours: reportedHours })).toEqual({
+      kind: "unavailable",
+      reason: "unpriced",
+    });
+    expect(estimateQuotaActivity({ ...input, now: 8.5 * HOUR })).toEqual({
+      kind: "unavailable",
+      reason: "current",
+    });
+    expect(
+      estimateQuotaActivity({ ...input, history: { ...series, resets: [8.5 * HOUR] } }),
+    ).toEqual({ kind: "unavailable", reason: "history" });
+  });
+});
 
 /** A local-time anchor so day boundaries match the helpers in any time zone. */
 const day0 = startOfLocalDay(new Date(2026, 10, 20, 12).getTime());

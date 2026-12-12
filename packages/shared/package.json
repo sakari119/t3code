@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./usageQuotaAttribution": "./src/usageQuotaAttribution.ts",
     "./usageAttribution": "./src/usageAttribution.ts",
     "./usageDetails": "./src/usageDetails.ts",
     "./usageDetailPresentation": "./src/usageDetailPresentation.ts",

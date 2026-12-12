@@ -185,6 +185,94 @@ export function quotaPoolTotals(pool: LimitPoolWindow) {
   return { capacity, used, remaining: Math.round(capacity - used) };
 }
 
+export type QuotaGraphHistory = Pick<
+  ReturnType<typeof quotaPoolHistory>,
+  "segments" | "resets" | "forecast"
+> & {
+  readonly members?: readonly Pick<
+    ReturnType<typeof quotaPoolHistory>,
+    "segments" | "resets" | "forecast"
+  >[];
+};
+
+export function quotaGraphSample(history: QuotaGraphHistory, atMs: number) {
+  const interpolate = (points: readonly ProjectionPoint[], kind: "reading" | "forecast") => {
+    if (atMs < (points[0]?.atMs ?? Infinity) || atMs > (points.at(-1)?.atMs ?? -Infinity))
+      return null;
+    const index = points.findLastIndex((point) => point.atMs <= atMs);
+    const before = points[index];
+    if (!before) return null;
+    const after = points[index + 1];
+    const previous = after ? before : points[index - 1];
+    const next = after ?? before;
+    const duration = previous ? next.atMs - previous.atMs : 0;
+    const drainPerHour =
+      previous && duration > 0 && next.usedPercent >= previous.usedPercent
+        ? ((next.usedPercent - previous.usedPercent) * HOUR_MS) / duration
+        : null;
+    return {
+      kind,
+      atMs,
+      usedPercent:
+        after && after.atMs > before.atMs
+          ? before.usedPercent +
+            ((after.usedPercent - before.usedPercent) * (atMs - before.atMs)) /
+              (after.atMs - before.atMs)
+          : before.usedPercent,
+      drainPerHour,
+    };
+  };
+  for (const segment of [...history.segments].reverse()) {
+    if (segment.kind !== "reading") continue;
+    const reading = interpolate(segment.points, "reading");
+    if (reading) return reading;
+  }
+  if (history.forecast) {
+    const forecast = interpolate(history.forecast.points, "forecast");
+    if (forecast) return forecast;
+  }
+  const gap = history.segments.some(
+    (segment) =>
+      segment.kind === "gap" &&
+      atMs > (segment.points[0]?.atMs ?? Infinity) &&
+      atMs < (segment.points.at(-1)?.atMs ?? -Infinity),
+  );
+  return { kind: gap ? ("gap" as const) : ("missing" as const), atMs };
+}
+
+/** Calibration uses complete observed intervals. Gaps and resets cannot count as consumption. */
+export function observedQuotaConsumption(
+  history: QuotaGraphHistory,
+  startMs: number,
+  endMs: number,
+): number | null {
+  if (history.members && history.members.length > 0) {
+    let consumed = 0;
+    for (const member of history.members) {
+      const amount = observedQuotaConsumption(member, startMs, endMs);
+      if (amount === null) return null;
+      consumed += amount;
+    }
+    return consumed;
+  }
+  if (endMs <= startMs || history.resets.some((reset) => reset > startMs && reset <= endMs))
+    return null;
+  if (
+    history.segments.some(
+      (segment) =>
+        segment.kind === "gap" &&
+        (segment.points[0]?.atMs ?? Infinity) < endMs &&
+        (segment.points.at(-1)?.atMs ?? -Infinity) > startMs,
+    )
+  )
+    return null;
+  const start = quotaGraphSample(history, startMs);
+  const end = quotaGraphSample(history, endMs);
+  if (start.kind !== "reading" || end.kind !== "reading" || end.usedPercent < start.usedPercent)
+    return null;
+  return end.usedPercent - start.usedPercent;
+}
+
 export function quotaPoolHistory(
   lines: ReturnType<typeof quotaHistoryLines>,
   from: number,
@@ -193,6 +281,7 @@ export function quotaPoolHistory(
   const single = lines[0];
   if (lines.length === 1 && single)
     return {
+      members: lines,
       segments: single.segments,
       resets: single.resets,
       forecast: single.forecast,
@@ -231,6 +320,7 @@ export function quotaPoolHistory(
       : null;
   const capacity = lines.length * 100;
   return {
+    members: lines,
     segments,
     resets: [...new Set(lines.flatMap((line) => line.resets))].sort((a, b) => a - b),
     pace: sumQuotaSeries(lines.map((line) => quotaPacePoints(line.member.window, from, to))),
