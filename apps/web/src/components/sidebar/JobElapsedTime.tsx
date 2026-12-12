@@ -30,16 +30,13 @@ export function JobElapsedTime({ thread }: { thread: EnvironmentThreadShell }) {
     (memoryRecoveryEnabled &&
       thread.runtime?.lastErrorCode === "oom_kill" &&
       thread.latestRun?.stopRequested !== true);
-  const endMs = thread.latestRun?.completedAt ? Date.parse(thread.latestRun.completedAt) : startMs;
+  if (!live) return null;
   return (
     <span
       className="text-xs tabular-nums"
       aria-description={gt`Total elapsed time since your latest prompt`}
       data-job-elapsed-time
-      ref={tickTextContent(
-        (now) => formatDuration(Math.max(0, (live ? now : Math.max(startMs, endMs)) - startMs), m),
-        live,
-      )}
+      ref={tickTextContent((now) => formatDuration(Math.max(0, now - startMs), m), true)}
     />
   );
 }
