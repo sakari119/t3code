@@ -341,6 +341,7 @@ const MENU_ICONS: Record<MessageLinkMenuItemId, string> = {
   "copy-full-path": "doc.on.doc",
   "copy-relative-path": "doc.on.doc",
   "open-file": "doc.text",
+  download: "arrow.down.to.line",
   save: "square.and.arrow.up",
 };
 
@@ -361,6 +362,8 @@ function menuItemLabel(id: MessageLinkMenuItemId, resolve: MessageResolver): str
       return resolve(msg("Open in file viewer"));
     case "save":
       return resolve(msg("Save or share"));
+    case "download":
+      return resolve(msg({ context: "verb, saves a file" })`Download`);
   }
 }
 
@@ -455,6 +458,7 @@ function runLinkMenuAction(
       if (path != null) copyText(formatFilePathForClipboard(path, paths?.fullPath ?? path));
       return;
     }
+    case "download":
     case "save": {
       const fullPath = fileLinkPaths(target, directory, threadWorkspaceRoot(threadRef))?.fullPath;
       if (fullPath == null) return;
@@ -462,6 +466,7 @@ function runLinkMenuAction(
         _tag: "media-file",
         threadId: threadRef.threadId,
         path: fullPath,
+        disposition: "attachment",
       })
         .then(async (url) => {
           if (url === null) return;

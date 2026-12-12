@@ -14,6 +14,7 @@ import { AccessibilityInfo, Platform, ToastAndroid } from "react-native";
 import {
   downloadAndShareAttachment,
   downloadAttachmentForPreview,
+  downloadAttachmentToDirectory,
 } from "../../lib/attachmentDownload";
 import { mediaLibraryKind, saveToMediaLibrary } from "../../lib/saveToMediaLibrary";
 import { assetEnvironment } from "../../state/assets";
@@ -38,7 +39,7 @@ export function useFileChipShare(
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- aborts the in-flight file share download when the component unmounts
   useEffect(() => () => requestRef.current?.abort(), []);
 
-  return (target: FileChipTarget, mode: "share" | "save-to-library" = "share") => {
+  return (target: FileChipTarget, mode: "share" | "save-to-library" | "download" = "share") => {
     const source = fileChipShareSource(target, threadId);
     if (!source || requestRef.current) return;
     const libraryKind = mode === "save-to-library" ? mediaLibraryKind(source.mimeType) : null;
@@ -55,6 +56,18 @@ export function useFileChipShare(
       const url =
         result._tag === "Success" ? resolveAssetUrl(httpBaseUrl, result.value.relativeUrl) : null;
       if (url === null) throw new Error(gt`The file could not be loaded. Reconnect and try again.`);
+      if (mode === "download") {
+        const saved = await downloadAttachmentToDirectory({
+          url,
+          attachment: source,
+          signal: request.signal,
+        });
+        if (saved) {
+          if (Platform.OS === "android") ToastAndroid.show(gt`File saved`, ToastAndroid.SHORT);
+          else AccessibilityInfo.announceForAccessibility(gt`File saved`);
+        }
+        return;
+      }
       if (mode === "save-to-library") {
         const file = await downloadAttachmentForPreview({
           url,
@@ -88,11 +101,13 @@ export function useFileChipShare(
       .catch((error: unknown) => {
         if (!request.signal.aborted) {
           Dialog.alert(
-            mode === "save-to-library"
-              ? libraryKind === "video"
-                ? gt`Could not save video`
-                : gt`Could not save image`
-              : gt`Could not share file`,
+            mode === "download"
+              ? gt`Could not download file`
+              : mode === "save-to-library"
+                ? libraryKind === "video"
+                  ? gt`Could not save video`
+                  : gt`Could not save image`
+                : gt`Could not share file`,
             errorDisplayMessage(error, m) ?? gt`Try again.`,
           );
         }

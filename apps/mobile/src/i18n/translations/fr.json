@@ -14041,5 +14041,8 @@
   "b1c3af1fe738c7ea": "Mesure lissée",
   "a50c9a0c9e4ff667": "Aucune mesure",
   "2dc14ebf8829e774": [["percent"], "% restants sur ", ["capacity"], "%"],
-  "bdbfc8a8c7720f76": [["rate"], "% par heure"]
+  "bdbfc8a8c7720f76": [["rate"], "% par heure"],
+  "46377bad527326ed": "Télécharger",
+  "5b1c5de444b1e917": "Impossible de télécharger le fichier",
+  "f5ea36fd92d68aca": "Fichier enregistré"
 }

@@ -45,12 +45,14 @@ describe("useFileContextMenu", () => {
   it.each<[string, RemoteOpenResolution]>([
     ["remote-unavailable", { state: { mode: "remote-unavailable" }, isResolved: true }],
     ["unresolved", { state: { mode: "local-exec" }, isResolved: false }],
-  ])("offers no open actions when remote open is %s", async (_mode, resolution) => {
+  ])("keeps Explorer disabled when remote open is %s", async (_mode, resolution) => {
     state.remoteOpen = resolution;
     state.openInEditor.mockClear();
     const menu = useFileContextMenu(BASE_TARGET.environmentId);
 
-    expect(menu.buildItems(BASE_TARGET)).toEqual([]);
+    expect(menu.buildItems(BASE_TARGET)).toEqual([
+      expect.objectContaining({ id: "reveal-in-folder", disabled: true }),
+    ]);
     await menu.activate("open", BASE_TARGET);
     await menu.activate("editor:vscode", BASE_TARGET);
     expect(state.openInEditor).not.toHaveBeenCalled();
@@ -66,6 +68,7 @@ describe("useFileContextMenu", () => {
     const menu = useFileContextMenu(BASE_TARGET.environmentId);
 
     expect(menu.buildItems(BASE_TARGET)).toEqual([
+      expect.objectContaining({ id: "reveal-in-folder", disabled: true }),
       {
         id: "open-with",
         label: "Open with",

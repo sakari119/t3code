@@ -221,7 +221,10 @@ it("removes host actions after revocation while keeping file preview and copying
   await setAllowed(false);
   state.choose.mockResolvedValue("download");
   await screen.openContextMenu();
-  expect(offeredActions()).toEqual(["download", "copy-relative", "copy-full"]);
+  expect(offeredActions()).toEqual(["reveal", "download", "copy-relative", "copy-full"]);
+  expect(state.choose.mock.lastCall![0]).toContainEqual(
+    expect.objectContaining({ id: "reveal", disabled: true }),
+  );
   expect(state.download).toHaveBeenCalledWith("/work", expect.any(Promise));
   await expect(state.download.mock.lastCall![1]).resolves.toBe("/work/docs/readme.md");
   state.choose.mockResolvedValue("copy-full");

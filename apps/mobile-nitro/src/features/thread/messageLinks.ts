@@ -95,6 +95,7 @@ export type MessageLinkMenuItemId =
   | "copy-full-path"
   | "copy-relative-path"
   | "open-file"
+  | "download"
   | "save";
 
 /** apps/mobile's long-press menus for the links that are not plain web links. */
@@ -119,6 +120,7 @@ export function messageLinkMenuItems(
         ...(file?.fullPath ? (["copy-full-path"] as const) : []),
         ...(file?.relativePath ? (["copy-relative-path"] as const) : []),
         "open-file",
+        ...(file.fullPath ? (["download"] as const) : []),
         ...(file?.shareable ? (["save"] as const) : []),
       ];
     default:

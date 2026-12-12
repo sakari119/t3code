@@ -14034,5 +14034,8 @@
   "b1c3af1fe738c7ea": "Geglätteter Messwert",
   "a50c9a0c9e4ff667": "Keine Messwerte",
   "2dc14ebf8829e774": [["percent"], "% von ", ["capacity"], "% verbleibend"],
-  "bdbfc8a8c7720f76": [["rate"], "% pro Stunde"]
+  "bdbfc8a8c7720f76": [["rate"], "% pro Stunde"],
+  "46377bad527326ed": "Herunterladen",
+  "5b1c5de444b1e917": "Datei konnte nicht heruntergeladen werden",
+  "f5ea36fd92d68aca": "Datei gespeichert"
 }

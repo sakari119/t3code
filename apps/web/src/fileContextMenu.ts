@@ -85,13 +85,12 @@ function buildFileContextMenuItems(input: {
       icon: "pencil",
     });
   }
-  if (input.capabilities.revealLabel !== undefined) {
-    items.push({
-      id: "reveal-in-folder",
-      label: input.capabilities.revealLabel,
-      icon: "folder-tree",
-    });
-  }
+  items.push({
+    id: "reveal-in-folder",
+    label: input.capabilities.revealLabel ?? input.resolve(msg("Reveal in File Explorer")),
+    icon: "folder-tree",
+    disabled: input.capabilities.revealLabel === undefined,
+  });
   const editorIds = input.capabilities.editorIds.filter((id) => id !== "file-manager");
   if (editorIds.length > 0) {
     items.push({

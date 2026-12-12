@@ -15083,5 +15083,8 @@
   "b1c3af1fe738c7ea": "Wygładzony odczyt",
   "a50c9a0c9e4ff667": "Brak odczytów",
   "2dc14ebf8829e774": ["Pozostało ", ["percent"], "% z ", ["capacity"], "%"],
-  "bdbfc8a8c7720f76": [["rate"], "% na godzinę"]
+  "bdbfc8a8c7720f76": [["rate"], "% na godzinę"],
+  "46377bad527326ed": "Pobierz",
+  "5b1c5de444b1e917": "Nie można pobrać pliku",
+  "f5ea36fd92d68aca": "Plik zapisany"
 }

@@ -278,7 +278,11 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
           ...(onOpenInBrowser
             ? ([{ id: "open-in-browser", label: gt`Open in integrated browser` }] as const)
             : []),
-          ...(onReveal && revealLabel ? ([{ id: "reveal", label: revealLabel }] as const) : []),
+          {
+            id: "reveal",
+            label: revealLabel ?? gt`Reveal in File Explorer`,
+            disabled: onReveal === undefined,
+          },
           ...(onDownload && !isDirectory
             ? ([
                 { id: "download", label: gt({ context: "verb, saves a file" })`Download` },

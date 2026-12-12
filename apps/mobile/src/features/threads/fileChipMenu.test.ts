@@ -16,6 +16,7 @@ describe("file chip downloads", () => {
   const threadId = ThreadId.make("thread-1");
 
   it.each([
+    ["/tmp/export.bin", "/tmp/export.bin", "application/octet-stream"],
     [
       "/tmp/maria-counter/maria-counter-final.mp4",
       "/tmp/maria-counter/maria-counter-final.mp4",
@@ -23,6 +24,7 @@ describe("file chip downloads", () => {
     ],
   ])("offers a host download for %s", (href, path, mimeType) => {
     const target = resolveFileChipTarget(href, "/repo")!;
+    expect(fileChipMenu(target).actions).toContainEqual({ id: "download", title: "Download" });
     expect(fileChipMenu(target).actions).toContainEqual({
       id: "save",
       title: "Save or share",
@@ -36,7 +38,7 @@ describe("file chip downloads", () => {
     expect(fileChipShareSource(target, threadId)).toEqual({
       name: path.split("/").at(-1),
       mimeType,
-      resource: { _tag: "media-file", threadId, path },
+      resource: { _tag: "media-file", threadId, path, disposition: "attachment" },
     });
   });
 });

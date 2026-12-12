@@ -3875,6 +3875,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         case "save-to-library":
           shareFileChip(target, "save-to-library");
           return;
+        case "download":
+          shareFileChip(target, "download");
+          return;
         case "save":
           shareFileChip(target);
           return;

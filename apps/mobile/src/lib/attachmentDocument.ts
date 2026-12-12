@@ -18,7 +18,12 @@ import { useEffect, useRef, useState } from "react";
 
 import type { FileBackedComposerAttachment } from "./composerImages";
 import { localAttachmentPreviewAtom, localAttachmentPreviewState } from "./localAttachmentPreview";
-import { downloadAndShareAttachment, shareLocalAttachment } from "./attachmentDownload";
+import {
+  downloadAndShareAttachment,
+  downloadAttachmentToDirectory,
+  saveFileToDirectory,
+  shareLocalAttachment,
+} from "./attachmentDownload";
 import { refreshAssetUrl, useFreshAssetUrl, useRefreshAssetUrl } from "../state/assets";
 import { attachmentDocumentPresentation } from "./attachmentDocumentPresentation";
 
@@ -161,7 +166,7 @@ export function useAttachmentDocument(input: {
       ? (Option.getOrNull(AsyncResult.error(remote))?.message ??
         resolve(msg("The attachment is unavailable.")))
       : null;
-  const share = async () => {
+  const share = async (mode: "share" | "download" = "share") => {
     if (!uri || sharing) return;
     setSharing(true);
     const controller = new AbortController();
@@ -171,6 +176,11 @@ export function useAttachmentDocument(input: {
       signal: controller.signal,
     };
     const result = await settlePromise(async () => {
+      if (mode === "download") {
+        if (isLocalUri(uri)) await saveFileToDirectory({ ...request, uri });
+        else await downloadAttachmentToDirectory({ ...request, url: (await refresh()) ?? uri });
+        return;
+      }
       if (isLocalUri(uri)) await shareLocalAttachment({ ...request, uri });
       else await downloadAndShareAttachment({ ...request, url: (await refresh()) ?? uri });
     });
@@ -180,7 +190,7 @@ export function useAttachmentDocument(input: {
     if (AsyncResult.isFailure(result)) {
       const cause = squashAtomCommandFailure(result);
       Dialog.alert(
-        m(msg("Could not share file")),
+        mode === "download" ? m(msg("Could not download file")) : m(msg("Could not share file")),
         errorDisplayMessage(cause, m) ?? m(msg("Please try again.")),
       );
     }
@@ -203,6 +213,7 @@ export function useAttachmentDocument(input: {
       if (attachment) refreshLocalPreview();
     },
     share,
+    download: () => share("download"),
     sharing,
   };
 }

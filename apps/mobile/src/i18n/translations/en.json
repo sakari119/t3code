@@ -13781,5 +13781,8 @@
   "b1c3af1fe738c7ea": "Smoothed reading",
   "a50c9a0c9e4ff667": "No readings",
   "2dc14ebf8829e774": [["percent"], "% remaining of ", ["capacity"], "%"],
-  "bdbfc8a8c7720f76": [["rate"], "% per hour"]
+  "bdbfc8a8c7720f76": [["rate"], "% per hour"],
+  "46377bad527326ed": "Download",
+  "5b1c5de444b1e917": "Could not download file",
+  "f5ea36fd92d68aca": "File saved"
 }

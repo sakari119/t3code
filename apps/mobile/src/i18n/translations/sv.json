@@ -13846,5 +13846,8 @@
   "b1c3af1fe738c7ea": "Utjämnat mätvärde",
   "a50c9a0c9e4ff667": "Inga mätvärden",
   "2dc14ebf8829e774": [["percent"], "% kvar av ", ["capacity"], "%"],
-  "bdbfc8a8c7720f76": [["rate"], "% per timme"]
+  "bdbfc8a8c7720f76": [["rate"], "% per timme"],
+  "46377bad527326ed": "Ladda ned",
+  "5b1c5de444b1e917": "Det gick inte att hämta filen",
+  "f5ea36fd92d68aca": "Filen sparad"
 }

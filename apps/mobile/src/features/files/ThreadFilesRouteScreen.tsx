@@ -834,7 +834,20 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           ...(threadId === null ? {} : { threadId }),
           resource: assetPreview.resource,
         }
-      : undefined;
+      : environmentId !== null && threadId !== null && targetPath !== null && directoryPath === null
+        ? {
+            name: basename(relativePath ?? targetPath),
+            mimeType: "application/octet-stream",
+            environmentId,
+            threadId,
+            resource: {
+              _tag: "media-file",
+              threadId,
+              path: targetPath,
+              disposition: "attachment",
+            },
+          }
+        : undefined;
   const mediaActions = useMediaActions(mediaSource);
   const videoSource: MediaVideoPreviewSource | null =
     environmentId !== null &&
@@ -974,7 +987,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
               icon:
                 action.id === "save"
                   ? ("square.and.arrow.up" as const)
-                  : action.id === "save-to-library"
+                  : action.id === "save-to-library" || action.id === "download"
                     ? ("tray.and.arrow.down" as const)
                     : ("doc.on.doc" as const),
               inline: false,

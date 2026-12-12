@@ -13984,5 +13984,8 @@
   "b1c3af1fe738c7ea": "Leitura suavizada",
   "a50c9a0c9e4ff667": "Sem leituras",
   "2dc14ebf8829e774": [["percent"], "% restantes de ", ["capacity"], "%"],
-  "bdbfc8a8c7720f76": [["rate"], "% por hora"]
+  "bdbfc8a8c7720f76": [["rate"], "% por hora"],
+  "46377bad527326ed": "Baixar",
+  "5b1c5de444b1e917": "Não foi possível baixar o arquivo",
+  "f5ea36fd92d68aca": "Arquivo salvo"
 }

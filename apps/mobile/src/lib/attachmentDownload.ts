@@ -274,6 +274,50 @@ export async function downloadAttachmentForPreview(input: {
   }
 }
 
+export async function saveFileToDirectory(input: {
+  readonly uri: string;
+  readonly attachment: AttachmentFileMetadata;
+  readonly signal: AbortSignal;
+}): Promise<boolean> {
+  if (input.signal.aborted) return false;
+  const { Directory, File } = await import("expo-file-system");
+  const endHandoff = beginForegroundHandoff();
+  let directory: Directory;
+  try {
+    directory = await Directory.pickDirectoryAsync();
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      (error.code === "ERR_PICKER_CANCELLED" || error.code === "ERR_FILE_PICKING_CANCELLED")
+    ) {
+      return false;
+    }
+    throw error;
+  } finally {
+    endHandoff();
+  }
+  if (input.signal.aborted) return false;
+  await new File(input.uri).copy(
+    new File(directory, downloadFileName(input.attachment.name, input.attachment.mimeType)),
+  );
+  return true;
+}
+
+export async function downloadAttachmentToDirectory(input: {
+  readonly url: string;
+  readonly attachment: AttachmentFileMetadata;
+  readonly signal: AbortSignal;
+}): Promise<boolean> {
+  const file = await downloadAttachmentForPreview(input);
+  if (file === null) return false;
+  try {
+    return await saveFileToDirectory({ ...input, uri: file.uri });
+  } finally {
+    file.dispose();
+  }
+}
+
 export async function downloadAndShareAttachment(input: {
   readonly url: string;
   readonly attachment: AttachmentFileMetadata;

@@ -155,6 +155,15 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
       : null,
     uri
       ? ({
+          id: "download",
+          title: gt({ context: "verb, saves a file" })`Download`,
+          icon: "arrow.down.to.line",
+          inline: false,
+          onPress: () => void document.download(),
+        } as const)
+      : null,
+    uri
+      ? ({
           id: "share",
           title: sharing ? gt`Opening share sheet…` : gt`Save or share`,
           icon: "square.and.arrow.up",
