@@ -10,7 +10,7 @@ import {
   quotaGraphSample,
 } from "@t3tools/shared/usageLimitHistory";
 import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
-import { useGT } from "gt-react-native";
+import { msg, part, plural, useGT, useMessages } from "gt-react-native";
 import { useId, useRef, useState } from "react";
 import { View } from "react-native";
 import {
@@ -27,13 +27,55 @@ import {
 } from "react-native-svg";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { SegmentedControl } from "../../components/ui/SegmentedControl";
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { Menu } from "../../components/ui/Menu";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { serverEnvironment } from "../../state/server";
 import { Button } from "../../components/ui/Button";
 import { UsageQuotaAttribution } from "./UsageQuotaAttribution";
 
 const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
+
+function ForecastMenu<Value extends number>({
+  label,
+  selected,
+  options,
+  onSelect,
+}: {
+  readonly label: string;
+  readonly selected: Value;
+  readonly options: ReadonlyArray<{ readonly value: Value; readonly label: string }>;
+  readonly onSelect: (value: Value) => void;
+}) {
+  const gt = useGT();
+  const value = options.find((option) => option.value === selected)?.label ?? "";
+  return (
+    <Menu
+      accessibilityRole="button"
+      accessibilityLabel={gt`${{ label }}, ${{ value }}`}
+      actions={options.map((option) => ({
+        id: String(option.value),
+        title: option.label,
+        state: option.value === selected ? "on" : undefined,
+      }))}
+      onPressAction={({ nativeEvent }) => {
+        const option = options.find((item) => String(item.value) === nativeEvent.event);
+        if (option) onSelect(option.value);
+      }}
+    >
+      <View className="min-h-12 flex-row items-center gap-2 py-1">
+        <Text className="shrink text-sm text-foreground-muted">{label}</Text>
+        <Text className="flex-1 text-right text-sm font-medium text-foreground">{value}</Text>
+        <SymbolView
+          name="chevron.down"
+          size={14}
+          tintColorClassName="accent-chevron"
+          type="monochrome"
+        />
+      </View>
+    </Menu>
+  );
+}
 
 export function UsageQuotaHistory({
   pool,
@@ -47,6 +89,7 @@ export function UsageQuotaHistory({
   readonly scopeEligible?: boolean;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const [width, setWidth] = useState(0);
   const [hours, setHours] = useState<1 | 3 | 6 | 12 | 24>(6);
   const [multiplier, setMultiplier] = useState(1);
@@ -125,35 +168,43 @@ export function UsageQuotaHistory({
       hourlyLabels ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" },
     ).format(at);
   return (
-    <View className="gap-3 border-t border-border pt-4">
-      <View className="flex-row items-center justify-between gap-3">
-        <Text className="text-xs text-foreground-muted">{gt`Drain`}</Text>
-        <SegmentedControl
+    <View className="gap-2 border-t border-border pt-1">
+      <View>
+        <ForecastMenu
+          label={gt`Drain`}
           selected={hours}
           onSelect={setHours}
-          options={([1, 3, 6, 12, 24] as const).map((value) => ({ value, label: `${value}h` }))}
+          options={([1, 3, 6, 12, 24] as const).map((count) => ({
+            value: count,
+            label: m(
+              msg`${plural(
+                { count },
+                { one: part`${{ count }} hour`, other: part`${{ count }} hours` },
+              )}`,
+            ),
+          }))}
         />
-      </View>
-      <Text className="text-xs text-foreground-muted">{gt`Future usage`}</Text>
-      <SegmentedControl
-        selected={multiplier}
-        onSelect={setMultiplier}
-        options={[
-          { value: 0, label: gt`Stop now` },
-          { value: 0.5, label: gt`Half the rate` },
-          { value: 1, label: gt`Same rate` },
-          { value: 2, label: gt`Double the rate` },
-        ]}
-      />
-      <View className="gap-1">
-        <View className="flex-row items-center justify-between">
-          <Text className="text-xs text-foreground-muted">{gt`Pace line`}</Text>
+        <ForecastMenu
+          label={gt`Future usage`}
+          selected={multiplier}
+          onSelect={setMultiplier}
+          options={[
+            { value: 0, label: gt`Stop now` },
+            { value: 0.5, label: gt`Half the rate` },
+            { value: 1, label: gt`Same rate` },
+            { value: 2, label: gt`Double the rate` },
+          ]}
+        />
+        <View className="min-h-12 flex-row items-center justify-between gap-2">
+          <Text className="shrink text-sm text-foreground-muted">{gt`Pace line`}</Text>
           <ThemedSwitch
             value={showPace}
             onValueChange={setShowPace}
             accessibilityLabel={gt`Pace line`}
           />
         </View>
+      </View>
+      <View className="gap-1">
         <View className="flex-row justify-between">
           <Text className="text-2xs text-foreground-muted">{capacity}%</Text>
           <Text className="text-2xs text-foreground-muted">
