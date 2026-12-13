@@ -22911,5 +22911,10 @@
   "b1c3af1fe738c7ea": "Smoothed reading",
   "2dc14ebf8829e774": [["percent"], "% remaining of ", ["capacity"], "%"],
   "f0b05b599d8ada09": "Drag across the graph to zoom. Double-click to reset. Use arrow keys to inspect.",
-  "9176698c9cb05b8d": "Click to pin."
+  "9176698c9cb05b8d": "Click to pin.",
+  "08f4f8461aa3475e": "Create project with selected chats…",
+  "094a7e058ada4707": "Create project with selected chats…",
+  "b8b43e5d048c429b": "Each chat continues in the new project folder. Existing files stay in their original folders.",
+  "ee39ee309f10a619": "Project created",
+  "609f36c98b56c302": "Create project"
 }

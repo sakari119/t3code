@@ -23272,5 +23272,10 @@
   "b1c3af1fe738c7ea": "Geglätteter Messwert",
   "2dc14ebf8829e774": [["percent"], "% von ", ["capacity"], "% verbleibend"],
   "f0b05b599d8ada09": "Zum Vergrößern einen Bereich im Diagramm ziehen. Mit Doppelklick zurücksetzen. Mit den Pfeiltasten prüfen.",
-  "9176698c9cb05b8d": "Zum Anheften klicken."
+  "9176698c9cb05b8d": "Zum Anheften klicken.",
+  "08f4f8461aa3475e": "Projekt mit ausgewählten Chats erstellen…",
+  "094a7e058ada4707": "Projekt mit ausgewählten Chats erstellen…",
+  "b8b43e5d048c429b": "Jeder Chat wird im neuen Projektordner fortgesetzt. Vorhandene Dateien bleiben in ihren ursprünglichen Ordnern.",
+  "ee39ee309f10a619": "Projekt erstellt",
+  "609f36c98b56c302": "Projekt erstellen"
 }

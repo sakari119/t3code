@@ -23308,5 +23308,10 @@
   "b1c3af1fe738c7ea": "Mesure lissée",
   "2dc14ebf8829e774": [["percent"], "% restants sur ", ["capacity"], "%"],
   "f0b05b599d8ada09": "Faites glisser sur le graphique pour zoomer. Double-cliquez pour réinitialiser. Utilisez les flèches pour examiner.",
-  "9176698c9cb05b8d": "Cliquez pour épingler."
+  "9176698c9cb05b8d": "Cliquez pour épingler.",
+  "08f4f8461aa3475e": "Créer un projet avec les discussions sélectionnées…",
+  "094a7e058ada4707": "Créer un projet avec les discussions sélectionnées…",
+  "b8b43e5d048c429b": "Chaque discussion continue dans le nouveau dossier du projet. Les fichiers existants restent dans leurs dossiers d’origine.",
+  "ee39ee309f10a619": "Projet créé",
+  "609f36c98b56c302": "Créer un projet"
 }

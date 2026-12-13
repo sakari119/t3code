@@ -24838,5 +24838,10 @@
   "b1c3af1fe738c7ea": "Wygładzony odczyt",
   "2dc14ebf8829e774": ["Pozostało ", ["percent"], "% z ", ["capacity"], "%"],
   "f0b05b599d8ada09": "Przeciągnij na wykresie, aby przybliżyć. Kliknij dwukrotnie, aby zresetować. Sprawdzaj wartości strzałkami.",
-  "9176698c9cb05b8d": "Kliknij, aby przypiąć."
+  "9176698c9cb05b8d": "Kliknij, aby przypiąć.",
+  "08f4f8461aa3475e": "Utwórz projekt z wybranych czatów…",
+  "094a7e058ada4707": "Utwórz projekt z wybranych czatów…",
+  "b8b43e5d048c429b": "Każdy czat będzie kontynuowany w nowym folderze projektu. Istniejące pliki pozostaną w pierwotnych folderach.",
+  "ee39ee309f10a619": "Utworzono projekt",
+  "609f36c98b56c302": "Utwórz projekt"
 }

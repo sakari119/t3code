@@ -23213,5 +23213,10 @@
   "b1c3af1fe738c7ea": "Leitura suavizada",
   "2dc14ebf8829e774": [["percent"], "% restantes de ", ["capacity"], "%"],
   "f0b05b599d8ada09": "Arraste sobre o gráfico para ampliar. Clique duas vezes para redefinir. Use as setas para inspecionar.",
-  "9176698c9cb05b8d": "Clique para fixar."
+  "9176698c9cb05b8d": "Clique para fixar.",
+  "08f4f8461aa3475e": "Criar projeto com as conversas selecionadas…",
+  "094a7e058ada4707": "Criar projeto com as conversas selecionadas…",
+  "b8b43e5d048c429b": "Cada conversa continua na nova pasta do projeto. Os arquivos existentes permanecem nas pastas originais.",
+  "ee39ee309f10a619": "Projeto criado",
+  "609f36c98b56c302": "Criar projeto"
 }

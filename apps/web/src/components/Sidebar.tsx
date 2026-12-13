@@ -196,6 +196,10 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
+import {
+  CreateProjectWithChatsDialog,
+  selectedChatsProjectRoot,
+} from "./sidebar/CreateProjectWithChatsDialog";
 import { openThreadWorkspaceDialog, readCanMoveThreadWorkspace } from "../state/threadWorkspace";
 import { openThreadHandoffDialog, readCanMoveThreads } from "../state/threadHandoff";
 import {
@@ -2563,6 +2567,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   );
 
+  const [projectChats, setProjectChats] = useState<readonly SidebarThreadSummary[] | null>(null);
   const handleMultiSelectContextMenu = useStableCallback(
     async (position: { x: number; y: number }, source: ContextMenuSource) => {
       const api = readLocalApi();
@@ -2617,6 +2622,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       const clicked = await settlePromise(() =>
         api.contextMenu.show(
           [
+            {
+              id: "create-project-with-chats",
+              label: gt`Create project with selected chats…`,
+              disabled:
+                selectedThreads.length !== selectedThreadKeys.length ||
+                !canOperateThreads(selectedThreads) ||
+                !selectedChatsProjectRoot(selectedThreads),
+            },
             ...(unpinMenuItem
               ? [{ ...unpinMenuItem, disabled: !canOperateThreads(pinnedSelectedThreads) }]
               : []),
@@ -2678,6 +2691,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ),
       );
       if (clicked._tag === "Failure" || clicked.value === null) return;
+      if (clicked.value === "create-project-with-chats") {
+        if (
+          selectedThreads.length === selectedThreadKeys.length &&
+          checkThreadOperations(selectedThreads) &&
+          selectedChatsProjectRoot(selectedThreads)
+        ) {
+          setProjectChats(selectedThreads);
+        }
+        return;
+      }
       const actionTargets =
         clicked.value === "unpin"
           ? pinnedSelectedThreads
@@ -3345,6 +3368,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   return (
     <SidebarFolderDrop>
+      {projectChats && (
+        <CreateProjectWithChatsDialog
+          chats={projectChats}
+          close={() => setProjectChats(null)}
+          onCreated={clearSelection}
+        />
+      )}
       <SidebarChromeHeader isElectron={isElectron} />
       <SidebarContent
         ref={sidebarContentRef}

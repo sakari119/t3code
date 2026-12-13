@@ -23046,5 +23046,10 @@
   "b1c3af1fe738c7ea": "Utjämnat mätvärde",
   "2dc14ebf8829e774": [["percent"], "% kvar av ", ["capacity"], "%"],
   "f0b05b599d8ada09": "Dra över grafen för att zooma. Dubbelklicka för att återställa. Använd piltangenterna för att granska.",
-  "9176698c9cb05b8d": "Klicka för att fästa."
+  "9176698c9cb05b8d": "Klicka för att fästa.",
+  "08f4f8461aa3475e": "Skapa projekt med markerade chattar…",
+  "094a7e058ada4707": "Skapa projekt med markerade chattar…",
+  "b8b43e5d048c429b": "Varje chatt fortsätter i den nya projektmappen. Befintliga filer finns kvar i sina ursprungliga mappar.",
+  "ee39ee309f10a619": "Projektet skapades",
+  "609f36c98b56c302": "Skapa projekt"
 }

@@ -23197,5 +23197,10 @@
   "b1c3af1fe738c7ea": "Lectura suavizada",
   "2dc14ebf8829e774": ["Queda un ", ["percent"], "% de ", ["capacity"], "%"],
   "f0b05b599d8ada09": "Arrastra sobre el gráfico para ampliar. Haz doble clic para restablecer. Usa las flechas para inspeccionar.",
-  "9176698c9cb05b8d": "Haz clic para fijar."
+  "9176698c9cb05b8d": "Haz clic para fijar.",
+  "08f4f8461aa3475e": "Crear proyecto con los chats seleccionados…",
+  "094a7e058ada4707": "Crear proyecto con los chats seleccionados…",
+  "b8b43e5d048c429b": "Cada chat continúa en la nueva carpeta del proyecto. Los archivos existentes permanecen en sus carpetas originales.",
+  "ee39ee309f10a619": "Proyecto creado",
+  "609f36c98b56c302": "Crear proyecto"
 }
