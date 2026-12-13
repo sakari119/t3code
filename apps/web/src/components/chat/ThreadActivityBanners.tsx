@@ -26,7 +26,9 @@ import {
   TerminalIcon,
   TriangleAlertIcon,
 } from "lucide-react";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
+import { deadlineAfter } from "@t3tools/client-runtime/clock";
+import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { m, type MessageResolver } from "~/i18n/messages";
 import { tickTextContent } from "~/lib/tickTextContent";
 import { BackgroundTaskButton } from "./BackgroundWorkDetails";
@@ -200,12 +202,48 @@ export function runStopNowItem(input: {
   };
 }
 
+type DockTasks = ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
+
+/** Retain only the display rows. A finished command must never count as active work. */
+export function useRecentCommands(threadKey: string | null, tasks: DockTasks): DockTasks {
+  const [last, setLast] = useState<{
+    key: string;
+    commands: DockTasks;
+    until: number | null;
+  } | null>(null);
+  const expired = useDeadlinePassed(last?.until ?? null);
+  const commands = tasks.filter((task) => task.kind === "command");
+  if (threadKey && commands.length > 0) {
+    if (
+      last?.key !== threadKey ||
+      last.until !== null ||
+      last.commands.length !== commands.length ||
+      commands.some(
+        (task, i) =>
+          task.taskId !== last.commands[i]?.taskId ||
+          task.description !== last.commands[i]?.description,
+      )
+    ) {
+      setLast({ key: threadKey, commands, until: null });
+    }
+    return [];
+  }
+  if (!last) return [];
+  if (last.key !== threadKey || expired) {
+    setLast(null);
+    return [];
+  }
+  if (last.until === null) setLast({ ...last, until: deadlineAfter(2_000) });
+  return last.commands;
+}
+
 /** Background commands and subagents, for the end of the timeline. */
 export function backgroundWorkNowItem(
   input: {
     readonly environmentId: EnvironmentId;
     readonly threadId: ThreadId;
-    readonly tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
+    readonly tasks: DockTasks;
+    readonly recentCommands?: DockTasks;
     readonly turnItems: ThreadStructure["turnItems"];
     readonly stopDisabled: boolean;
     readonly stopping: boolean;
@@ -214,8 +252,10 @@ export function backgroundWorkNowItem(
   },
   resolve: MessageResolver = m,
 ): ThreadNowItem | null {
-  if (input.tasks.length === 0) return null;
-  const presentation = presentPendingBackgroundWork(input.tasks, resolve);
+  const rows = input.recentCommands?.length
+    ? [...input.tasks, ...input.recentCommands]
+    : input.tasks;
+  const presentation = presentPendingBackgroundWork(rows, resolve);
   if (presentation === null) return null;
   return {
     id: `background-work:${input.threadId}`,
@@ -225,7 +265,7 @@ export function backgroundWorkNowItem(
     description: (
       <span className="flex flex-col gap-2 pt-2" data-background-work-dock>
         {(["subagent", "command"] as const).map((kind) => {
-          const tasks = input.tasks.filter((task) =>
+          const tasks = rows.filter((task) =>
             kind === "subagent" ? task.kind === "subagent" : task.kind !== "subagent",
           );
           if (tasks.length === 0) return null;
@@ -244,20 +284,32 @@ export function backgroundWorkNowItem(
                   </>
                 )}
               </span>
-              {tasks.map((task) => (
-                <BackgroundTaskButton
-                  key={task.taskId}
-                  environmentId={input.environmentId}
-                  threadId={input.threadId}
-                  task={task}
-                  turnItems={input.turnItems}
-                  onOpenThread={input.onOpenThread}
-                  label={
-                    presentation.items.find((item) => item.taskId === task.taskId)?.label ??
-                    task.taskId
-                  }
-                />
-              ))}
+              {tasks.map((task) => {
+                const label =
+                  presentation.items.find((item) => item.taskId === task.taskId)?.label ??
+                  task.taskId;
+                return input.recentCommands?.includes(task) ? (
+                  <Button
+                    key={task.taskId}
+                    size="xs"
+                    variant="outline"
+                    className="max-w-64"
+                    disabled
+                  >
+                    <span className="truncate">{label}</span>
+                  </Button>
+                ) : (
+                  <BackgroundTaskButton
+                    key={task.taskId}
+                    environmentId={input.environmentId}
+                    threadId={input.threadId}
+                    task={task}
+                    turnItems={input.turnItems}
+                    onOpenThread={input.onOpenThread}
+                    label={label}
+                  />
+                );
+              })}
             </span>
           );
         })}
@@ -265,7 +317,8 @@ export function backgroundWorkNowItem(
     ),
     actions: (
       <InlineButton
-        disabled={input.stopDisabled}
+        className={input.tasks.length === 0 ? "invisible" : undefined}
+        disabled={input.stopDisabled || input.tasks.length === 0}
         onClick={(event) => {
           if (event.detail === 0) void input.onStop();
         }}

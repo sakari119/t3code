@@ -80,6 +80,7 @@ import {
   childInputNowItem,
   goalNowItem,
   runStopNowItem,
+  useRecentCommands,
 } from "./ThreadActivityBanners";
 import { useForceStopThread } from "./useForceStopThread";
 import { useAtomValue } from "@effect/atom-react";
@@ -649,12 +650,17 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
           onForceStop: () => void forceStop.forceStopThread(activeThread.id, runStop.runId),
         })
       : null;
+  const recentCommands = useRecentCommands(
+    activeThread ? scopedThreadKey(scopeThreadRef(environmentId, activeThread.id)) : null,
+    activeBackgroundTasks,
+  );
   const backgroundWorkNow = activeThread
     ? backgroundWorkNowItem(
         {
           environmentId,
           threadId: activeThread.id,
           tasks: activeBackgroundTasks,
+          recentCommands,
           turnItems,
           // Interrupt stops the active run first, not this work; the composer owns that Stop.
           stopDisabled: runIsLive || !canOperateThread || isStoppingBackgroundWork,

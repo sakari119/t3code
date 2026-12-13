@@ -36,9 +36,63 @@ vi.mock(import("../../state/orchestration"), async (importOriginal) => {
   };
 });
 
-import { render } from "../../../test/render";
-import { backgroundWorkNowItem } from "./ThreadActivityBanners";
+import { act, fakeTimers, render } from "../../../test/render";
+import { backgroundWorkNowItem, useRecentCommands } from "./ThreadActivityBanners";
 import { ThreadNow } from "./ThreadNow";
+
+it("keeps the command row through short gaps and drops it immediately on thread change", async () => {
+  function Dock({ command, id = "a" }: { command?: string; id?: string }) {
+    const tasks = command
+      ? [{ taskId: command, kind: "command" as const, description: command, command }]
+      : [];
+    const recentCommands = useRecentCommands(id, tasks);
+    return (
+      <ThreadNow
+        attention={null}
+        goal={null}
+        work={backgroundWorkNowItem({
+          environmentId: EnvironmentId.make("test"),
+          threadId: ThreadId.make(id),
+          tasks,
+          recentCommands,
+          turnItems: [],
+          stopDisabled: false,
+          stopping: false,
+          onStop: async () => undefined,
+          onOpenThread: () => undefined,
+        })}
+      />
+    );
+  }
+  await using screen = await render(<Dock command="first" />);
+  using _timers = fakeTimers();
+  const dock = () => screen.container.querySelector("[data-background-work-dock]");
+  const original = dock();
+  expect(original).not.toBeNull();
+  const height = screen.container.getBoundingClientRect().height;
+  await screen.rerender(<Dock />);
+  expect(dock()).toBe(original);
+  expect(screen.container.getBoundingClientRect().height).toBe(height);
+  expect(dock()?.querySelector("button")?.disabled).toBe(true);
+  await act(() => {
+    vi.advanceTimersByTime(1_500);
+  });
+  await screen.rerender(<Dock command="second" />);
+  expect(dock()?.textContent).toContain("second");
+  expect(dock()?.textContent).not.toContain("first");
+  await screen.rerender(<Dock />);
+  await act(() => {
+    vi.advanceTimersByTime(1_999);
+  });
+  expect(dock()).toBe(original);
+  await act(() => {
+    vi.advanceTimersByTime(1);
+  });
+  expect(dock()).toBeNull();
+  await screen.rerender(<Dock command="third" />);
+  await screen.rerender(<Dock id="b" />);
+  expect(dock()).toBeNull();
+});
 
 it("offers to open a subagent running in a linked environment", async () => {
   const remoteItemId = TurnItemId.make("subagent-item-1");
