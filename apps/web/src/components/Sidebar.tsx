@@ -263,7 +263,8 @@ import {
   snoozeWakeLabel,
   type SnoozePreset,
 } from "./Sidebar.snooze";
-import { ProjectFavicon } from "./ProjectFavicon";
+import { SidebarProjectIcon } from "./sidebar/SidebarIcons";
+import { chatIconColorLabel } from "./settings/workspaceInterfaceOptions";
 import { deriveProviderEntriesByEnvironment } from "../providerInstances";
 import { useStableCallback } from "../hooks/useStableCallback";
 import {
@@ -1068,6 +1069,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   });
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
   const compactChatList = useWorkspaceInterface("compactChatList");
+  const coloredChatIcons = useWorkspaceInterface("coloredChatIcons");
   const compactChatRows = useWorkspaceInterface("compactChatRows");
   const includeRemoteChats = useWorkspaceInterface("includeRemoteChats");
   const includeSettledChats = useWorkspaceInterface("includeSettledChats");
@@ -3449,7 +3451,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 : "-ml-1 flex rounded-[25%] bg-sidebar ring-2 ring-sidebar"
                             }
                           >
-                            <ProjectFavicon
+                            <SidebarProjectIcon
                               project={project}
                               fallbackProjects={groupIconFallbacks(project.memberProjects, project)}
                               className="size-3.5"
@@ -3459,7 +3461,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       </span>
                     ) : scopedProjectGroups[0] ? (
                       <span className="flex shrink-0">
-                        <ProjectFavicon
+                        <SidebarProjectIcon
                           project={scopedProjectGroups[0]}
                           fallbackProjects={groupIconFallbacks(
                             scopedProjectGroups[0].memberProjects,
@@ -3560,7 +3562,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           >
                             <ProjectScopeRowIcon isSelected={isSelected}>
                               {project ? (
-                                <ProjectFavicon
+                                <SidebarProjectIcon
                                   project={project}
                                   fallbackProjects={groupIconFallbacks(
                                     project.memberProjects,
@@ -3665,6 +3667,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           <T>Sparse</T>
                         </MenuRadioItem>
                       </MenuRadioGroup>
+                      <MenuSeparator />
+                      <MenuCheckboxItem
+                        checked={coloredChatIcons}
+                        onCheckedChange={(checked) =>
+                          updateClientSettings({
+                            workspaceInterface: {
+                              ...workspaceInterface,
+                              coloredChatIcons: checked,
+                            },
+                          })
+                        }
+                        closeOnClick={false}
+                      >
+                        {messages(chatIconColorLabel)}
+                      </MenuCheckboxItem>
                       <MenuSeparator />
                       <MenuCheckboxItem
                         checked={includeRemoteChats}

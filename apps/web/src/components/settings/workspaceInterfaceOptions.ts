@@ -1,7 +1,10 @@
 import { msg } from "gt-react";
 
+export const chatIconColorLabel = msg("Show chat icons in color");
+
 export const WORKSPACE_INTERFACE_OPTIONS = [
   { id: "compactChatList", label: msg("Compact local chat list"), defaultValue: true },
+  { id: "coloredChatIcons", label: chatIconColorLabel, defaultValue: true },
   { id: "compactChatRows", label: msg("Compact chat rows"), defaultValue: true },
   {
     id: "includeRemoteChats",

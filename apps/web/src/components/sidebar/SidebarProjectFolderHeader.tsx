@@ -11,7 +11,7 @@ import { contextMenuSourceOf } from "../../contextMenuSource";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useUiStateStore } from "../../uiStateStore";
 import { resolveSidebarFolderDot, resolveThreadLastVisitedAt } from "../Sidebar.logic";
-import { ProjectFavicon } from "../ProjectFavicon";
+import { SidebarProjectIcon } from "./SidebarIcons";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { ThreadHoverCardTrigger } from "../ThreadHoverCard";
@@ -98,7 +98,7 @@ export const SidebarProjectFolderHeader = memo(function SidebarProjectFolderHead
           />
         }
       >
-        <ProjectFavicon
+        <SidebarProjectIcon
           project={group}
           fallbackProjects={groupIconFallbacks(group.memberProjects, group)}
           className="size-4 shrink-0"
