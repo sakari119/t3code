@@ -1838,7 +1838,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       <AlarmClockIcon aria-hidden className="size-3" />
                       {props.snoozeWakeLabelText}
                     </span>
-                  ) : (inFolder ? isWokeStatus : isWoke) ? (
+                  ) : isWokeStatus ? (
                     <SharedTooltipTrigger
                       holdPositionOnExit
                       render={
@@ -1860,19 +1860,21 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         </>
                       }
                     />
-                  ) : inFolder && topStatus ? (
-                    // Folder rows have no status line, so the status takes the time slot.
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 text-xs font-medium",
-                        topStatus.className,
+                  ) : topStatus || showJobElapsed ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs">
+                      {topStatus && (
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1 font-medium",
+                            topStatus.className,
+                          )}
+                        >
+                          <TopStatusIcon icon={topStatus.icon} className="size-3" />
+                          {topStatus.label}
+                        </span>
                       )}
-                    >
-                      <TopStatusIcon icon={topStatus.icon} className="size-3" />
-                      {topStatus.label}
+                      {showJobElapsed && <JobElapsedTime thread={thread} />}
                     </span>
-                  ) : showJobElapsed ? (
-                    <JobElapsedTime thread={thread} />
                   ) : (
                     <span className="text-xs">
                       <RelativeTimeLabel
