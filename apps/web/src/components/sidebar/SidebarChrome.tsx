@@ -304,9 +304,9 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
             />
           ) : null}
           {!hiddenEntries.includes("usage") ? (
-            <SidebarMenuItem>
+            <SidebarMenuItem className="min-w-0">
               <div className="flex min-w-0 items-center gap-1">
-                <div className="empty:hidden">
+                <div className="min-w-0 empty:hidden">
                   {primaryEnvironmentId === null ? null : (
                     <ProviderQuotaRings environmentId={primaryEnvironmentId} mode="windows" />
                   )}
