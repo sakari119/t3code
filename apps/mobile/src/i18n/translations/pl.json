@@ -15086,5 +15086,6 @@
   "bdbfc8a8c7720f76": [["rate"], "% na godzinę"],
   "46377bad527326ed": "Pobierz",
   "5b1c5de444b1e917": "Nie można pobrać pliku",
-  "f5ea36fd92d68aca": "Plik zapisany"
+  "f5ea36fd92d68aca": "Plik zapisany",
+  "d69119a3189ead69": "Aktualizacje wymagają aktywnego połączenia. Android może je wstrzymać w tle."
 }

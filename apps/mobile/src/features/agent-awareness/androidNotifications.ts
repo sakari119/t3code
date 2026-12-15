@@ -5,6 +5,15 @@ import { Linking, Platform } from "react-native";
 interface AndroidAgentNotifications {
   configure(deviceId: string, userId: string, scheme: string, ongoingEnabled: boolean): void;
   clear(): void;
+  updateLocal?(
+    scheme: string,
+    path: string,
+    title: string,
+    body: string,
+    alert: boolean,
+    ongoing: boolean,
+  ): void;
+  cancelLocal?(path: string | null): void;
   setThreadOnScreen?(path: string | null): void;
   openLiveUpdateSettings?(): boolean;
   showShowcaseActivity?(scheme: string, data: Record<string, string>): void;
@@ -14,6 +23,20 @@ const native =
   Platform.OS === "android"
     ? requireOptionalNativeModule<AndroidAgentNotifications>("T3AgentNotifications")
     : null;
+
+export function updateLocalNotification(
+  path: string,
+  title: string,
+  body: string,
+  alert: boolean,
+  ongoing: boolean,
+) {
+  native?.updateLocal?.(appScheme(), path, title, body, alert, ongoing);
+}
+
+export function cancelLocalNotification(path: string | null) {
+  native?.cancelLocal?.(path);
+}
 
 export function supportsAndroidAgentNotifications(): boolean {
   return typeof native?.configure === "function" && typeof native?.clear === "function";

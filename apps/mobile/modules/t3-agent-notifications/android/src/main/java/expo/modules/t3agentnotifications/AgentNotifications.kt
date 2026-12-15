@@ -43,6 +43,41 @@ class AgentActivityExpiryReceiver : BroadcastReceiver() {
 
 /** Handles data pushes natively so delivery does not depend on a running JS bridge. */
 object AgentNotifications {
+  private const val LOCAL_TAG = "t3-local:"
+  private const val LOCAL_ID = 73002
+
+  fun cancelLocal(context: Context, path: String?) {
+    val service = manager(context)
+    if (path != null) {
+      service.cancel(LOCAL_TAG + path, LOCAL_ID)
+    } else {
+      service.activeNotifications.filter { it.id == LOCAL_ID && it.tag?.startsWith(LOCAL_TAG) == true }
+        .forEach { service.cancel(it.tag, it.id) }
+    }
+  }
+
+  fun updateLocal(
+    context: Context, scheme: String, path: String, title: String, body: String,
+    alert: Boolean, ongoing: Boolean
+  ) {
+    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+    channels(context)
+    val tag = LOCAL_TAG + path
+    if (alert) manager(context).cancel(tag, LOCAL_ID)
+    val notification = base(context, if (alert) ALERT_CHANNEL else ACTIVITY_CHANNEL)
+      .setContentTitle(title)
+      .setContentText(body)
+      .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+      .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+      .setOnlyAlertOnce(true)
+      .setOngoing(ongoing)
+      .setAutoCancel(!ongoing)
+      .setTimeoutAfter(if (ongoing) RUNNING_LIFETIME_MS else MAX_LIFETIME_MS)
+      .setContentIntent(contentIntent(context, scheme, path, LOCAL_ID))
+      .build()
+    manager(context).notify(tag, LOCAL_ID, notification)
+  }
+
   private const val STORE = "t3-agent-notifications"
   private const val ACTIVITY_CHANNEL = "agent-activity"
   private const val ALERT_CHANNEL = "agent-alerts"

@@ -14044,5 +14044,6 @@
   "bdbfc8a8c7720f76": [["rate"], "% par heure"],
   "46377bad527326ed": "Télécharger",
   "5b1c5de444b1e917": "Impossible de télécharger le fichier",
-  "f5ea36fd92d68aca": "Fichier enregistré"
+  "f5ea36fd92d68aca": "Fichier enregistré",
+  "d69119a3189ead69": "Les mises à jour nécessitent une connexion active. Android peut les suspendre en arrière-plan."
 }

@@ -471,6 +471,7 @@ const config: ExpoConfig = {
   extra: {
     githubApkUpdates: APP_VARIANT === "production",
     appVariant: APP_VARIANT,
+    androidLocalNotifications: !repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE,
     iosPersonalTeamBuild: isIosPersonalTeamBuild,
     relay: {
       url: repoEnv.T3CODE_RELAY_URL ?? null,

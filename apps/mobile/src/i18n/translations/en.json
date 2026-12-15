@@ -13784,5 +13784,6 @@
   "bdbfc8a8c7720f76": [["rate"], "% per hour"],
   "46377bad527326ed": "Download",
   "5b1c5de444b1e917": "Could not download file",
-  "f5ea36fd92d68aca": "File saved"
+  "f5ea36fd92d68aca": "File saved",
+  "d69119a3189ead69": "Updates require an active connection. Android can pause them in the background."
 }

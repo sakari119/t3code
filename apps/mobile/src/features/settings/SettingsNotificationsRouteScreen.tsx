@@ -13,7 +13,7 @@ import { serverEnvironment } from "../../state/server";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useAuth } from "@clerk/expo";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import * as Notifications from "expo-notifications";
+
 import { useNavigation } from "@react-navigation/native";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -34,7 +34,10 @@ import {
   settlePromise,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import { supportsAgentAwarenessPush } from "../agent-awareness/capabilities";
+import {
+  supportsAgentAwarenessPush,
+  usesLocalAgentNotifications,
+} from "../agent-awareness/capabilities";
 import {
   openAndroidLiveUpdateSettings,
   supportsAndroidLiveUpdateSettings,
@@ -58,7 +61,7 @@ import {
 } from "../cloud/linkEnvironment";
 import { refreshManagedRelayEnvironments } from "../cloud/managedRelayState";
 import { hasCloudPublicConfig, resolveRelayClerkTokenOptions } from "../cloud/publicConfig";
-import { makePermissionStatusAtom } from "../../lib/permissionStatusAtom";
+import { notificationStatusAtom } from "../agent-awareness/notificationPermissions";
 import { runtime } from "../../lib/runtime";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
@@ -135,22 +138,7 @@ function canManageConnect(
   );
 }
 
-type NotificationStatus = "checking" | "enabled" | "disabled" | "unsupported";
 type LiveActivityStatus = "checking" | "enabled" | "disabled" | "signed-out" | "linking";
-
-const notificationStatusAtom = makePermissionStatusAtom<NotificationStatus>({
-  label: "mobile:notification-permission",
-  initial: "checking",
-  read: async () => {
-    if (Platform.OS !== "ios" && Platform.OS !== "android") return "unsupported";
-    const result = await settlePromise(() => Notifications.getPermissionsAsync());
-    if (result._tag === "Failure") {
-      reportAtomCommandResult(result, { label: "notification permission refresh" });
-      return "disabled";
-    }
-    return result.value.granted ? "enabled" : "disabled";
-  },
-});
 
 type LiveActivityBasis = {
   readonly isLoaded: boolean;
@@ -189,6 +177,7 @@ function useNotificationsReady(): boolean {
 
 export function SettingsNotificationsRouteScreen() {
   const gt = useGT();
+  if (usesLocalAgentNotifications()) return <LocalNotificationsScreen />;
   if (!hasCloudPublicConfig()) {
     return (
       <SettingsScreen title={gt`Notifications`}>
@@ -205,6 +194,63 @@ export function SettingsNotificationsRouteScreen() {
   }
 
   return <ConfiguredSettingsNotificationsRouteScreen />;
+}
+
+function LocalNotificationsScreen() {
+  const gt = useGT();
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const status = useAtomValue(notificationStatusAtom);
+  const setStatus = useAtomSet(notificationStatusAtom);
+  const granted = status === "enabled";
+  const changePermission = async (enabled: boolean) => {
+    if (!enabled) {
+      await Linking.openSettings();
+      return;
+    }
+    const result = await settleAsyncResult(() =>
+      runtime.runPromiseExit(requestAgentNotificationPermission),
+    );
+    if (result._tag === "Failure") {
+      Dialog.alert(gt`Notifications unavailable`, gt`Could not request notification permission.`);
+    } else if (result.value.type === "granted") {
+      setStatus("enabled");
+    } else if (result.value.type === "denied" && !result.value.canAskAgain) {
+      await Linking.openSettings();
+    }
+  };
+  return (
+    <SettingsScreen title={gt`Notifications`}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerClassName="px-5 pt-4">
+        <SettingsSection title={gt`Agent activity`}>
+          <SettingsSwitchRow
+            icon="bell.badge"
+            label={gt`Device Notifications`}
+            subtitle={gt`Updates require an active connection. Android can pause them in the background.`}
+            disabled={status === "checking" || status === "unsupported"}
+            value={granted}
+            onValueChange={(enabled) => void changePermission(enabled)}
+          />
+          <SettingsSwitchRow
+            icon="bolt.circle"
+            label={gt`Ongoing Agent Activity`}
+            disabled={!granted || !AsyncResult.isSuccess(preferences)}
+            value={
+              granted &&
+              AsyncResult.isSuccess(preferences) &&
+              preferences.value.liveActivitiesEnabled !== false
+            }
+            onValueChange={(enabled) =>
+              void settleAsyncResult(() =>
+                runtime.runPromiseExit(saveLocalPreference(enabled)),
+              ).then((result) =>
+                reportAtomCommandResult(result, { label: "local activity preference" }),
+              )
+            }
+          />
+        </SettingsSection>
+      </ScrollView>
+    </SettingsScreen>
+  );
 }
 
 function ConfiguredSettingsNotificationsRouteScreen() {

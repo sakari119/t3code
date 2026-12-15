@@ -22,6 +22,17 @@ class T3AgentNotificationsModule : Module() {
       }
     }
 
+    Function("updateLocal") {
+        scheme: String, path: String, title: String, body: String, alert: Boolean, ongoing: Boolean ->
+      appContext.reactContext?.let {
+        AgentNotifications.updateLocal(it, scheme, path, title, body, alert, ongoing)
+      }
+    }
+
+    Function("cancelLocal") { path: String? ->
+      appContext.reactContext?.let { AgentNotifications.cancelLocal(it, path) }
+    }
+
     Function("clear") {
       appContext.reactContext?.let { AgentNotifications.clear(it) }
     }
