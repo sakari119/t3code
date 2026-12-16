@@ -25,6 +25,8 @@ jobs:
             !/.repos/
           sparse-checkout-cone-mode: false
       - uses: ./.github/actions/setup-ci-deps
+      - name: Install Chromium for browser tests
+        run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
       - name: Check changed source
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
