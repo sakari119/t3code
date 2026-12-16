@@ -95,7 +95,7 @@ export function useOpenInPreferredEditor(
 
   return async (
     targetPath: string,
-    editorOverride?: EditorId,
+    options?: EditorId | { readonly exactPath?: boolean },
   ): Promise<
     AtomCommandResult<
       EditorId,
@@ -124,6 +124,7 @@ export function useOpenInPreferredEditor(
         ),
       );
     }
+    const editorOverride = typeof options === "string" ? options : undefined;
     const editor = editorOverride
       ? availableEditors.includes(editorOverride)
         ? editorOverride
@@ -146,7 +147,11 @@ export function useOpenInPreferredEditor(
       environmentId,
       input: {
         cwd: uri ? safeDecodeURIComponent(uri.path) : targetPath,
-        ...(uri ? { position: { line, column } } : {}),
+        ...(uri
+          ? { position: { line, column } }
+          : typeof options === "object" && options.exactPath
+            ? { position: {} }
+            : {}),
         editor,
         ...(projectRoot ? { projectRoot } : {}),
       },

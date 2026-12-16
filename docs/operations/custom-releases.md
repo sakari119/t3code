@@ -7,7 +7,7 @@ Official T3 Code keeps its own identifiers, storage, and update feed.
 
 1. Commit the source and run `vp run check:changed` against the previous release.
 2. Start the **T3 Custom release** workflow on `main`.
-3. Enter a new version such as `0.1.15-custom.202612101600`.
+3. Enter a new version such as `0.1.16-custom.202612170900`.
 4. Inspect the draft release and the build logs.
 5. Publish the draft after all required assets pass verification.
 

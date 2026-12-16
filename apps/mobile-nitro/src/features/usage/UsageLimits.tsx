@@ -1,3 +1,4 @@
+import { preferencesAtom } from "../../state/preferences.ts";
 import { quotaPoolTotals } from "@t3tools/shared/usageLimitHistory";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { minuteTick } from "@t3tools/client-runtime/clock";
@@ -164,6 +165,7 @@ function PoolWindowCard(props: {
   readonly description?: string;
 }) {
   const { pool, now } = props;
+  const showUsed = useAtomValue(preferencesAtom, (preferences) => preferences.usageLimitsShowUsed);
   const totals = quotaPoolTotals(pool);
   const theme = useTheme();
   const m = useMessages();
@@ -194,10 +196,14 @@ function PoolWindowCard(props: {
           )}
           <View layout={{ flexDirection: "row", alignItems: "baseline", gap: 6 }}>
             <Text fontSize={30} fontWeight="bold" color={theme.foreground}>
-              {`${totals.remaining}%`}
+              {showUsed
+                ? m(msg`${{ used: Math.round(totals.used) }}% used`)
+                : `${totals.remaining}%`}
             </Text>
             <Text fontSize={14} color={theme.secondary}>
-              {m(msg({ context: "follows a bold percentage, as in 40% left" })`left`)}
+              {showUsed
+                ? ""
+                : m(msg({ context: "follows a bold percentage, as in 40% left" })`left`)}
               {totals.capacity > 100 ? ` ${m(msg`of ${{ capacity: totals.capacity }}%`)}` : ""}
             </Text>
           </View>
@@ -287,7 +293,7 @@ function PoolWindowCard(props: {
                   {accountName(account, m)}
                 </Text>
                 <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
-                  {`${remainingPercent(window)}%`}
+                  {`${showUsed ? 100 - remainingPercent(window) : remainingPercent(window)}%`}
                 </Text>
                 {reset ? (
                   <View layout={{ flexDirection: "row", alignItems: "center", gap: 4 }}>

@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off -- Usage panels group by calendar day and hour in the viewer's zone.
+// oxlint-disable effecttsgo/global-date -- Usage panels group by calendar day and hour in the viewer's zone.
 import type {
   EnvironmentId,
   ServerProvider,

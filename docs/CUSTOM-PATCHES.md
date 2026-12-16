@@ -1,6 +1,6 @@
-# Custom patches on `custom-0.1.15`
+# Custom patches on `main`
 
-This branch uses the stable upstream tag `v0.1.15` from `pingdotgg/t3code`, plus the usage features below.
+This branch uses the stable upstream tag `v0.1.16` from `pingdotgg/t3code`, plus the usage features below.
 It preserves the upstream database migrations. The history service creates its own tables without a migration number.
 The previous `custom` branch remains available for reference.
 

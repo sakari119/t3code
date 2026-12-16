@@ -72,12 +72,12 @@ const layerSeededLogs = Layer.effectDiscard(
 
 const layerTest = UsageLimitHistory.layer.pipe(
   Layer.provide(layerSeededLogs),
-  Layer.provide(
-    Layer.mock(ProviderRegistry.ProviderRegistry)({
-      getProviders: Effect.succeed([claude]),
-      streamChanges: Stream.empty,
-    }),
-  ),
+  Layer.updateService(ProviderRegistry.ProviderRegistry, (registry) => ({
+    ...registry,
+    getProviders: Effect.succeed([claude]),
+    streamChanges: Stream.empty,
+  })),
+  Layer.provide(ProviderRegistry.layerEmpty),
   Layer.provide(NodeSqliteClient.layer({ filename: ":memory:" })),
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "t3-usage-limit-history-" })),
   Layer.provideMerge(NodeServices.layer),

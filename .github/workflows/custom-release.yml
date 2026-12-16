@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "New version, for example 0.1.15-custom.202612101600"
+        description: "New version, for example 0.1.16-custom.202612170900"
         required: true
         type: string
       desktop:

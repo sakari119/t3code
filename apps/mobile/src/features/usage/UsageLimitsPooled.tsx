@@ -1,3 +1,4 @@
+import { usageLimitsShowUsedAtom } from "../../state/preferences";
 import { quotaPoolTotals } from "@t3tools/shared/usageLimitHistory";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
@@ -216,6 +217,7 @@ function PoolWindowCard({
   readonly wide: boolean;
   readonly scopeEligible: boolean;
 }) {
+  const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const totals = quotaPoolTotals(pool);
   const navigation = useNavigation();
   const gt = useGT();
@@ -243,12 +245,16 @@ function PoolWindowCard({
           ) : null}
           <View className="flex-row flex-wrap items-baseline gap-x-1.5">
             <Text className="text-sm leading-(--text-3xl--line-height) text-foreground-muted">
-              <T>
-                <Text className="text-3xl font-t3-bold tabular-nums text-foreground">
-                  <Var>{totals.remaining}</Var>%
-                </Text>{" "}
-                left
-              </T>
+              {showUsed ? (
+                <Text className="text-3xl font-t3-bold tabular-nums text-foreground">{gt`${{ used: Math.round(totals.used) }}% used`}</Text>
+              ) : (
+                <T>
+                  <Text className="text-3xl font-t3-bold tabular-nums text-foreground">
+                    <Var>{totals.remaining}</Var>%
+                  </Text>{" "}
+                  left
+                </T>
+              )}
               {totals.capacity > 100 ? ` ${gt`of ${{ capacity: totals.capacity }}%`}` : null}
             </Text>
             {drain != null ? (
@@ -363,7 +369,7 @@ function PoolWindowCard({
                 {accountName(account, m)}
               </Text>
               <Text className="text-sm font-t3-medium tabular-nums text-foreground">
-                {remainingPercent(window)}%
+                {showUsed ? 100 - remainingPercent(window) : remainingPercent(window)}%
               </Text>
               <View className="flex-row items-center gap-1">
                 {resetsIn ? (
@@ -506,6 +512,7 @@ export function UsageLimitsSection({
   readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
   readonly wide?: boolean;
 }) {
+  const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const presentations = useAtomValueWhileVisible(
     environmentPresentations.presentationsWithProvidersAtom,
     use(NativeWorkspaceTabActivityContext)?.active ?? true,
@@ -552,7 +559,9 @@ export function UsageLimitsSection({
                   <View key={window.id} className="flex-row justify-between gap-3">
                     <Text className="shrink text-sm text-foreground-muted">{window.label}</Text>
                     <Text className="text-sm text-foreground-muted">
-                      {gt`${{ remaining: remainingPercent(window) }}% left`}
+                      {showUsed
+                        ? gt`${{ used: 100 - remainingPercent(window) }}% used`
+                        : gt`${{ remaining: remainingPercent(window) }}% left`}
                       {reset ? ` · ${reset.compact}` : ""}
                     </Text>
                   </View>
@@ -668,6 +677,7 @@ type AccountScreenProps = StaticScreenProps<{
 }>;
 
 export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
+  const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const insets = useSafeAreaInsets();
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
   const { accountKey, windowId, windowKind, environmentIds } = route.params;
@@ -737,9 +747,15 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
             <View className="gap-3 rounded-[24px] border-continuous bg-grouped-card p-4">
               <Text className="text-sm font-t3-medium text-foreground">{window.label}</Text>
               <Text className="text-3xl font-t3-bold tabular-nums text-foreground">
-                <T>
-                  <Var>{remainingPercent(window)}</Var>% left
-                </T>
+                {showUsed ? (
+                  <T>
+                    <Var>{100 - remainingPercent(window)}</Var>% used
+                  </T>
+                ) : (
+                  <T>
+                    <Var>{remainingPercent(window)}</Var>% left
+                  </T>
+                )}
               </Text>
               {window.resetsAt ? (
                 <Text selectable className="text-sm text-foreground-muted">

@@ -1,4 +1,4 @@
-// @effect-diagnostics globalDate:off -- Fixtures are local calendar times, matching the helpers under test.
+// oxlint-disable effecttsgo/global-date -- Fixtures are local calendar times, matching the helpers under test.
 import { describe, expect, it } from "vite-plus/test";
 
 import {
