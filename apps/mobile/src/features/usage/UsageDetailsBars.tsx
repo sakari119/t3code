@@ -60,7 +60,7 @@ function BarRow({
         <Text className="w-20 text-[10px] leading-3 text-foreground-muted" numberOfLines={1}>
           {label}
         </Text>
-        <View className="h-2 flex-1 flex-row gap-0.5 overflow-hidden rounded-full bg-foreground/10">
+        <View className="h-2 flex-1 flex-row overflow-hidden rounded-full bg-foreground/10">
           {[...groups].map(([key, group]) => {
             const groupTotal = group.reduce((sum, part) => sum + part.value, 0);
             return (

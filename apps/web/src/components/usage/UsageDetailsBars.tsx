@@ -154,7 +154,7 @@ function UsageSegmentBar({
   return (
     <div className="min-w-0">
       <div
-        className="flex h-2 min-w-0 gap-0.5 overflow-hidden rounded-full bg-muted-foreground/10"
+        className="flex h-2 min-w-0 overflow-hidden rounded-full bg-muted-foreground/10"
         role="group"
         aria-label={label}
       >

@@ -73,7 +73,7 @@ function BarRow({
           {label}
         </Text>
         <View
-          layout={{ height: 8, flex: 1, flexDirection: "row", gap: 2, overflow: "hidden" }}
+          layout={{ height: 8, flex: 1, flexDirection: "row", overflow: "hidden" }}
           style={{ background: theme.separator, cornerRadius: 4 }}
         >
           {[...groups].map(([key, group]) => (
