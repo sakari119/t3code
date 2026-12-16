@@ -5,7 +5,11 @@ import {
   usageSubjectKey,
 } from "@t3tools/contracts";
 import type { EnvironmentUsageAttribution } from "./usageAttribution.ts";
-import { selectUsageContributions, isCompatibleUsageContractVersion } from "./usageMerge.ts";
+import {
+  usageTokenCount,
+  selectUsageContributions,
+  isCompatibleUsageContractVersion,
+} from "./usageMerge.ts";
 import { observedQuotaConsumption, type QuotaGraphHistory } from "./usageLimitHistory.ts";
 
 const HOUR = 3_600_000;
@@ -40,11 +44,7 @@ const add = (target: QuotaActivityAmount, amount: QuotaActivityAmount) => {
   target.reportedCostUsd = (target.reportedCostUsd ?? 0) + (amount.reportedCostUsd ?? 0);
 };
 const amountOf = (bucket: UsageAttributedBucket): QuotaActivityAmount => {
-  const tokens =
-    bucket.totals.uncachedInputTokens +
-    bucket.totals.cachedInputTokens +
-    bucket.totals.cacheCreationTokens +
-    bucket.totals.outputTokens;
+  const tokens = usageTokenCount(bucket.totals);
   const reportedCostUsd =
     bucket.providerReportedCostUsd ??
     (bucket.costSource === "providerReported" ? bucket.costUsd : 0);

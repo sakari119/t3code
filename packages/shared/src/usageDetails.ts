@@ -1,3 +1,4 @@
+import { usageTokenCount } from "./usageMerge.ts";
 import type {
   EnvironmentId,
   ProjectId,
@@ -105,15 +106,6 @@ interface MutableTotals {
   records: number;
 }
 
-function totalTokens(totals: UsageTokenTotals): number {
-  return (
-    totals.uncachedInputTokens +
-    totals.cachedInputTokens +
-    totals.cacheCreationTokens +
-    totals.outputTokens
-  );
-}
-
 function addBucket(target: MutableTotals, bucket: UsageAttributedBucket): void {
   const source = bucket.totals;
   target.tokenTypes.uncachedInputTokens += source.uncachedInputTokens;
@@ -121,7 +113,7 @@ function addBucket(target: MutableTotals, bucket: UsageAttributedBucket): void {
   target.tokenTypes.cacheCreationTokens += source.cacheCreationTokens;
   target.tokenTypes.outputTokens += source.outputTokens;
   target.tokenTypes.reasoningTokens += source.reasoningTokens;
-  target.tokens += totalTokens(source);
+  target.tokens += usageTokenCount(source);
   target.costUsd += bucket.costUsd;
   target.unpricedTokens += bucket.unpricedTokens ?? 0;
   target.records += bucket.records;

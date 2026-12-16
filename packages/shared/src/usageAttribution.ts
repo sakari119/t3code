@@ -7,7 +7,11 @@ import {
   type UsageSubject,
   usageSubjectKey,
 } from "@t3tools/contracts";
-import { isCompatibleUsageContractVersion, selectUsageContributions } from "./usageMerge.ts";
+import {
+  usageTokenCount,
+  isCompatibleUsageContractVersion,
+  selectUsageContributions,
+} from "./usageMerge.ts";
 
 export interface EnvironmentUsageAttribution {
   readonly environmentId: EnvironmentId;
@@ -49,11 +53,7 @@ const add = (a: AttributedUsageTotals, b: AttributedUsageTotals): AttributedUsag
   records: a.records + b.records,
 });
 const bucketTotals = (bucket: UsageAttributedBucket): AttributedUsageTotals => ({
-  tokens:
-    bucket.totals.uncachedInputTokens +
-    bucket.totals.cachedInputTokens +
-    bucket.totals.cacheCreationTokens +
-    bucket.totals.outputTokens,
+  tokens: usageTokenCount(bucket.totals),
   costUsd: bucket.costUsd,
   unpricedTokens: bucket.unpricedTokens ?? 0,
   records: bucket.records,

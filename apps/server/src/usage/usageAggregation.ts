@@ -9,6 +9,7 @@ import type {
   UsageTokenTotals,
 } from "@t3tools/contracts";
 
+import { usageTokenCount } from "@t3tools/shared/usageMerge";
 import { EMPTY_TOTALS, type UsageRecord } from "@t3tools/provider-core/server/usage";
 import { lookupRate, priceUsageWithCacheSavings, type RateTable } from "./usagePricing.ts";
 
@@ -66,6 +67,24 @@ interface MutableBucket {
   unpricedTokens: number;
   providerReportedRecords: number;
   sessions: Set<string>;
+}
+
+function emptyBucket(): MutableBucket {
+  return {
+    totals: { ...EMPTY_TOTALS },
+    costUsd: 0,
+    providerReportedCostUsd: 0,
+    cacheSavingsUsd: 0,
+    categoryCostUsd: null,
+    fastCostUsd: 0,
+    ultrafastCostUsd: 0,
+    speedPremiumUsd: 0,
+    records: 0,
+    unpricedRecords: 0,
+    unpricedTokens: 0,
+    providerReportedRecords: 0,
+    sessions: new Set<string>(),
+  };
 }
 
 interface AggregateBucket extends MutableBucket {
@@ -244,21 +263,7 @@ export function preAggregateFileRecords(
         ...(record.reasoningEffort === undefined
           ? {}
           : { reasoningEffort: record.reasoningEffort }),
-        bucket: {
-          totals: { ...EMPTY_TOTALS },
-          costUsd: 0,
-          providerReportedCostUsd: 0,
-          cacheSavingsUsd: 0,
-          categoryCostUsd: null,
-          fastCostUsd: 0,
-          ultrafastCostUsd: 0,
-          speedPremiumUsd: 0,
-          records: 0,
-          unpricedRecords: 0,
-          unpricedTokens: 0,
-          providerReportedRecords: 0,
-          sessions: new Set<string>(),
-        },
+        bucket: emptyBucket(),
       };
       buckets.set(key, entry);
     }
@@ -330,11 +335,7 @@ function accumulateRecord(
   bucket.records += 1;
   if (priced.costSource === "unpriced") {
     bucket.unpricedRecords += 1;
-    bucket.unpricedTokens +=
-      record.totals.uncachedInputTokens +
-      record.totals.cachedInputTokens +
-      record.totals.cacheCreationTokens +
-      record.totals.outputTokens;
+    bucket.unpricedTokens += usageTokenCount(record.totals);
   }
   if (priced.costSource === "providerReported") bucket.providerReportedRecords += 1;
 }
@@ -637,19 +638,7 @@ export class UsageAggregator {
           ...(source === "" ? {} : { sourcePath: source }),
           ...(session === undefined ? {} : { session }),
         },
-        totals: { ...EMPTY_TOTALS },
-        costUsd: 0,
-        providerReportedCostUsd: 0,
-        cacheSavingsUsd: 0,
-        categoryCostUsd: null,
-        fastCostUsd: 0,
-        ultrafastCostUsd: 0,
-        speedPremiumUsd: 0,
-        records: 0,
-        unpricedRecords: 0,
-        unpricedTokens: 0,
-        providerReportedRecords: 0,
-        sessions: new Set<string>(),
+        ...emptyBucket(),
       };
       this.#buckets.set(key, bucket);
     }

@@ -32,18 +32,6 @@ export interface ProjectionPoint {
   readonly usedPercent: number;
 }
 
-export interface LimitProjection {
-  readonly fromMs: number;
-  readonly resetsAtMs: number | null;
-  /** Expected percent at the reset time (capped at 100), or at the horizon without a reset. */
-  readonly percentAtEnd: number;
-  /** First time the projection reaches 100%, when that happens before the reset. */
-  readonly runsOutAtMs: number | null;
-  readonly points: ReadonlyArray<ProjectionPoint>;
-  /** "profile" uses same-hour averages from past days; "recent" uses the last few hours' rate. */
-  readonly method: "profile" | "recent" | "none";
-}
-
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 /** A reset time moving forward by more than this means the window rolled over. */
@@ -54,8 +42,6 @@ const MAX_SPREAD_MS = DAY_MS;
 const DROP_NOISE_PERCENT = 1;
 /** A drop to this level or below, with no reset time to go by, starts a new window. */
 const ROLLOVER_FLOOR_PERCENT = 5;
-/** Upper bound on projection steps (35 days of hours), so bad input cannot loop forever. */
-const MAX_PROJECTION_STEPS = 35 * 24 + 2;
 
 export function quotaGraphRange({
   kind,
@@ -366,21 +352,6 @@ export function quotaPoolHistory(
   };
 }
 
-function localHourOf(ms: number): number {
-  return new Date(ms).getHours();
-}
-
-/**
- * The next local hour boundary after `ms`, always later than `ms`. Snapping wall time with
- * setMinutes is ambiguous in the repeated hour when clocks go back, so this walks forward in
- * absolute time instead.
- */
-function nextLocalHourBoundary(ms: number): number {
-  const date = new Date(ms);
-  const minutes = date.getMinutes() * 60_000 + date.getSeconds() * 1000 + date.getMilliseconds();
-  return ms - minutes + HOUR_MS;
-}
-
 /**
  * When `next` belongs to a later window than `previous`, the time that window began (the old
  * reset time when known); otherwise null.
@@ -442,139 +413,6 @@ function consumptionBetween(
   let total = 0;
   for (const slice of slices) total += overlapShare(slice, fromMs, toMs);
   return total;
-}
-
-export interface DailyUsage {
-  readonly dayStartMs: number;
-  readonly percent: number;
-  /** False when no reading covers this day, so the bar is unknown rather than zero. */
-  readonly hasData: boolean;
-}
-
-function coveredDays(points: ReadonlyArray<LimitHistoryPoint>): Set<number> {
-  const days = new Set<number>();
-  for (const point of points) days.add(startOfLocalDay(point[0]));
-  return days;
-}
-
-/** Usage per local day for `dayCount` days ending with the day containing `nowMs`. */
-export function dailyUsage(
-  points: ReadonlyArray<LimitHistoryPoint>,
-  nowMs: number,
-  dayCount: number,
-): DailyUsage[] {
-  const slices = consumptionSlices(points);
-  const covered = coveredDays(points);
-  const today = startOfLocalDay(nowMs);
-  const days: DailyUsage[] = [];
-  for (let offset = dayCount - 1; offset >= 0; offset -= 1) {
-    const dayStartMs = addLocalDays(today, -offset);
-    const dayEndMs = addLocalDays(dayStartMs, 1);
-    days.push({
-      dayStartMs,
-      percent: consumptionBetween(slices, dayStartMs, dayEndMs),
-      hasData: covered.has(dayStartMs),
-    });
-  }
-  return days;
-}
-
-function averageOf(values: ReadonlyArray<number>): number | null {
-  if (values.length === 0) return null;
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
-}
-
-/** Average daily usage over days that have readings. */
-export function averageDailyUsage(days: ReadonlyArray<DailyUsage>): number | null {
-  return averageOf(days.filter((day) => day.hasData).map((day) => day.percent));
-}
-
-/** Usage per local hour of one day. */
-export function hourlyUsage(
-  points: ReadonlyArray<LimitHistoryPoint>,
-  dayStartMs: number,
-): number[] {
-  return hourlyUsageFromSlices(consumptionSlices(points), dayStartMs);
-}
-
-function hourlyUsageFromSlices(
-  slices: ReadonlyArray<ConsumptionSlice>,
-  dayStartMs: number,
-): number[] {
-  // Indexed by wall-clock hour: a day with a clock change still has 24 bars, one of them empty
-  // or holding the repeated hour twice.
-  const hours = Array.from({ length: 24 }, () => 0);
-  const dayEndMs = addLocalDays(dayStartMs, 1);
-  for (let hourStart = dayStartMs; hourStart < dayEndMs;) {
-    const hourEnd = Math.min(nextLocalHourBoundary(hourStart), dayEndMs);
-    const hour = localHourOf(hourStart);
-    hours[hour] = (hours[hour] ?? 0) + consumptionBetween(slices, hourStart, hourEnd);
-    hourStart = hourEnd;
-  }
-  return hours;
-}
-
-/**
- * The latest level in each slot of one local day, or null for slots without a reading.
- * Slots after the last reading stay null so the chart can draw the projection there.
- */
-export function levelSlots(
-  points: ReadonlyArray<LimitHistoryPoint>,
-  dayStartMs: number,
-  slotMinutes = 30,
-): Array<number | null> {
-  const slotMs = slotMinutes * 60 * 1000;
-  const dayEndMs = addLocalDays(dayStartMs, 1);
-  const slots: Array<number | null> = Array.from(
-    { length: Math.round((dayEndMs - dayStartMs) / slotMs) },
-    () => null,
-  );
-  for (const point of points) {
-    if (point[0] < dayStartMs || point[0] >= dayEndMs) continue;
-    slots[Math.floor((point[0] - dayStartMs) / slotMs)] = point[1];
-  }
-  return slots;
-}
-
-/**
- * Average usage for each local hour of the day over the `lookbackDays` before `nowMs`,
- * counting only days with readings. Returns null with fewer than `minDays` such days.
- */
-export function hourOfDayProfile(
-  points: ReadonlyArray<LimitHistoryPoint>,
-  nowMs: number,
-  lookbackDays = 14,
-  minDays = 2,
-): number[] | null {
-  const today = startOfLocalDay(nowMs);
-  const fromMs = addLocalDays(today, -lookbackDays);
-  const inRange = points.filter((point) => point[0] >= fromMs && point[0] < today);
-  const days = coveredDays(inRange);
-  if (days.size < minDays) return null;
-  const slices = consumptionSlices(inRange);
-  const totals = Array.from({ length: 24 }, () => 0);
-  for (const dayStartMs of days) {
-    const hours = hourlyUsageFromSlices(slices, dayStartMs);
-    hours.forEach((value, hour) => {
-      totals[hour] = (totals[hour] ?? 0) + value;
-    });
-  }
-  return totals.map((total) => total / days.size);
-}
-
-/** Percent per hour over the last `hours` of readings, or null without enough data. */
-function recentRatePerHour(
-  points: ReadonlyArray<LimitHistoryPoint>,
-  nowMs: number,
-  hours = 6,
-): number | null {
-  const fromMs = nowMs - hours * HOUR_MS;
-  const recent = points.filter((point) => point[0] >= fromMs && point[0] <= nowMs);
-  if (recent.length < 2) return null;
-  const span = recent[recent.length - 1]![0] - recent[0]![0];
-  if (span < HOUR_MS) return null;
-  const used = consumptionBetween(consumptionSlices(recent), fromMs, nowMs + 1);
-  return (used / span) * HOUR_MS;
 }
 
 /** Readings further apart than this draw as a gap instead of a recorded line. */
@@ -821,70 +659,6 @@ export function quotaHistoryLines(
       ),
     };
   });
-}
-
-/**
- * Projects the current window forward hour by hour until its reset (or `horizonMs` when the
- * reset is unknown), like a phone's battery estimate. The hour-of-day profile is preferred;
- * the recent rate is the fallback for new installs.
- */
-export function projectLimit(
-  points: ReadonlyArray<LimitHistoryPoint>,
-  nowMs: number,
-  options: { readonly horizonMs?: number; readonly lookbackDays?: number } = {},
-): LimitProjection | null {
-  const latest = points[points.length - 1];
-  if (!latest) return null;
-  const resetsAtMs = latest[2] !== null && latest[2] > nowMs ? latest[2] : null;
-  const endMs = resetsAtMs ?? nowMs + (options.horizonMs ?? DAY_MS);
-  const start = { atMs: nowMs, usedPercent: latest[1] };
-
-  const profile = hourOfDayProfile(points, nowMs, options.lookbackDays);
-  const recent = profile ? null : recentRatePerHour(points, nowMs);
-  if (!profile && recent === null) {
-    return {
-      fromMs: nowMs,
-      resetsAtMs,
-      percentAtEnd: latest[1],
-      runsOutAtMs: null,
-      points: [start],
-      method: "none",
-    };
-  }
-
-  const projected: ProjectionPoint[] = [start];
-  let level = latest[1];
-  let runsOutAtMs: number | null = level >= 100 ? nowMs : null;
-  let cursor = nowMs;
-  for (
-    let steps = 0;
-    cursor < endMs && runsOutAtMs === null && steps < MAX_PROJECTION_STEPS;
-    steps += 1
-  ) {
-    const stepEnd = Math.min(nextLocalHourBoundary(cursor), endMs);
-    const fraction = (stepEnd - cursor) / HOUR_MS;
-    const ratePerHour = profile ? (profile[localHourOf(cursor)] ?? 0) : recent!;
-    const step = ratePerHour * fraction;
-    if (level + step >= 100) {
-      const reachMs = cursor + ((100 - level) / step) * (stepEnd - cursor);
-      level = 100;
-      runsOutAtMs = reachMs;
-      projected.push({ atMs: reachMs, usedPercent: 100 });
-      break;
-    }
-    level += step;
-    cursor = stepEnd;
-    projected.push({ atMs: cursor, usedPercent: level });
-  }
-
-  return {
-    fromMs: nowMs,
-    resetsAtMs,
-    percentAtEnd: Math.min(100, level),
-    runsOutAtMs,
-    points: projected,
-    method: profile ? "profile" : "recent",
-  };
 }
 
 export function smoothQuotaReading(points: readonly ProjectionPoint[]): readonly ProjectionPoint[] {

@@ -342,13 +342,13 @@ export function selectUsageContributions(
   };
 }
 
-function bucketTokens(bucket: UsageBucket): number {
-  // reasoningTokens is a subset of outputTokens and must not be added again.
+export function usageTokenCount(totals: UsageTokenTotals): number {
+  // Output already includes reasoning tokens.
   return (
-    bucket.totals.uncachedInputTokens +
-    bucket.totals.cachedInputTokens +
-    bucket.totals.cacheCreationTokens +
-    bucket.totals.outputTokens
+    totals.uncachedInputTokens +
+    totals.cachedInputTokens +
+    totals.cacheCreationTokens +
+    totals.outputTokens
   );
 }
 
@@ -496,7 +496,7 @@ export function mergeUsage(
     }
 
     for (const bucket of buckets) {
-      const tokens = bucketTokens(bucket);
+      const tokens = usageTokenCount(bucket.totals);
 
       costUsd += bucket.costUsd;
       if (bucket.providerReportedCostUsd !== undefined)
