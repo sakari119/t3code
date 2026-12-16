@@ -1,71 +1,28 @@
-import type { EnvironmentId } from "@t3tools/contracts";
-import { UsageDay } from "@t3tools/contracts";
-import type { QuotaGraphHistory } from "@t3tools/shared/usageLimitHistory";
 import {
-  quotaActivityHours,
+  type QuotaInspection,
+  quotaInspectionWindow,
+  inspectQuotaActivity,
   rankQuotaActivity,
-  estimateQuotaActivity,
 } from "@t3tools/shared/usageQuotaAttribution";
 import { formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
-import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
 import { useGT, useLocale } from "gt-react";
 import { useUsageDetailsView } from "../../state/usageDetails";
 import { PROVIDER_ORDER, PROVIDER_PRESENTATION } from "./usageProviders";
 
-export function UsageQuotaAttribution({
-  pool,
-  environmentIds,
-  history,
-  atMs,
-  now,
-  sinceMs,
-  scopeEligible,
-}: {
-  readonly pool: LimitPoolWindow;
-  readonly environmentIds: readonly EnvironmentId[];
-  readonly history: QuotaGraphHistory;
-  readonly atMs: number;
-  readonly now: number;
-  readonly sinceMs: number;
-  readonly scopeEligible: boolean;
-}) {
+export function UsageQuotaAttribution(props: QuotaInspection) {
+  const { atMs, environmentIds, pool } = props;
   const gt = useGT();
   const locale = useLocale();
-  const hour = 3_600_000;
-  const untilMs = Math.ceil((now + 1) / hour) * hour;
-  const startMs = Math.floor(Math.max(sinceMs, untilMs - 30 * 86400000) / hour) * hour;
-  const state = useUsageDetailsView(
-    {
-      sinceDay: UsageDay.make(new Date(startMs).toISOString().slice(0, 10)),
-      untilDay: UsageDay.make(new Date(untilMs).toISOString().slice(0, 10)),
-      sinceTime: new Date(startMs).toISOString(),
-      untilTime: new Date(untilMs).toISOString(),
-      timeZone: "UTC",
-      resolution: "hour",
-    },
-    environmentIds,
-  );
-  const environments = state.environments.filter((entry) =>
-    environmentIds.includes(entry.environmentId),
-  );
+  const window = quotaInspectionWindow(props);
+  const state = useUsageDetailsView(window.input, environmentIds);
   const driver = pool.members[0]?.account.driver;
   const provider = PROVIDER_ORDER.find((kind) => PROVIDER_PRESENTATION[kind].driverKind === driver);
-  const activity = quotaActivityHours(environments, provider);
-  const available = provider !== undefined && atMs >= startMs && atMs < untilMs;
-  const current = activity.hours.get(atMs);
-  const estimate = estimateQuotaActivity({
-    hours: activity.hours,
-    history,
-    atMs,
-    now,
-    scopeEligible: scopeEligible && provider !== undefined,
-    partial:
-      activity.partial ||
-      !available ||
-      environmentIds.length === 0 ||
-      environments.length !== environmentIds.length ||
-      state.failed.some((id) => environmentIds.includes(id)),
-  });
+  const { available, current, estimate, until } = inspectQuotaActivity(
+    props,
+    window,
+    state,
+    provider ?? undefined,
+  );
   const amount = (value: { tokens: number; costUsd: number; reportedCostUsd?: number }) =>
     `${formatTokens(value.tokens, locale)} · ${formatUsd(value.costUsd, locale)}${(value.reportedCostUsd ?? 0) > 0 ? ` · ${formatUsd(value.reportedCostUsd ?? 0, locale)} ${gt`reported`}` : ""}`;
   const estimateUnavailable =
@@ -85,9 +42,9 @@ export function UsageQuotaAttribution({
       <div className="text-muted-foreground">
         {new Date(atMs).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}
         {" – "}
-        {new Date(atMs + hour).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}
+        {new Date(until).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}
       </div>
-      {environments.length === 0 || !available ? (
+      {!available ? (
         <div>{state.loading ? gt`Loading usage…` : gt`Recorded usage unavailable.`}</div>
       ) : (
         <>

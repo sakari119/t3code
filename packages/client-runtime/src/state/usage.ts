@@ -51,6 +51,23 @@ const decodeAttributionKey = Schema.decodeUnknownSync(
   ),
 );
 
+export function usageAttributionKey(
+  input: UsageSummaryInput,
+  environments: readonly {
+    readonly environmentId: EnvironmentId;
+    readonly label: string;
+    readonly canReadDiagnostics: boolean;
+    readonly isConnected: boolean;
+  }[],
+) {
+  return JSON.stringify({
+    input,
+    environments: environments
+      .filter((e) => e.canReadDiagnostics && e.isConnected)
+      .map(({ environmentId, label }) => ({ environmentId, label })),
+  });
+}
+
 export function createUsageAttributionAtomFamily(
   server: Pick<
     ReturnType<typeof createServerEnvironmentAtoms>,
@@ -60,7 +77,7 @@ export function createUsageAttributionAtomFamily(
   return Atom.family((key: string) =>
     Atom.make((get) => {
       const { input, environments } = decodeAttributionKey(key);
-      return environments.map(({ environmentId, label }) => ({
+      const responses = environments.map(({ environmentId, label }) => ({
         environmentId,
         label,
         result: get(
@@ -73,6 +90,11 @@ export function createUsageAttributionAtomFamily(
           }),
         ),
       }));
+      const ready = responses.flatMap(({ environmentId, label, result }) => {
+        const summary = AsyncResult.getOrElse(result, () => null);
+        return summary ? [{ environmentId, label, summary }] : [];
+      });
+      return { ready, responses };
     }),
   );
 }

@@ -7,19 +7,9 @@ The previous `custom` branch remains available for reference.
 Native Windows builds omit the prepared bytecode cache to keep the packaged file count within the upstream limit.
 The runtime creates its own cache after launch.
 
-Translation catalogs conflict on almost every rebase. Resolve them by taking the upstream file and
-re-appending our keys (the English values are listed under "Resolving rebase conflicts").
+## Usage limit history
 
-## Usage-limit history (A7)
-
-Android-battery-style history for every provider's subscription limits: level over the day with
-a projected run-out, daily usage against last week's average, and hourly usage.
-
-| Commit                                        | Touches                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `custom: record provider usage-limit history` | `packages/contracts/src/usageLimitHistory.ts` (new), `contracts/src/{index,rpc}.ts`, `apps/server/src/usage/{UsageLimitHistory,usageLimitLogBackfill}.ts` (new), `server.ts`, `ws.ts`, `ws.test.ts`, `auth/RpcAuthorization.ts`, `observability/RpcInstrumentation.ts`, `apps/web/src/rpc/requestLatencyState.ts`, `packages/client-runtime/src/state/server.ts`, `packages/shared/src/usageLimitHistory.ts` (new), `packages/shared/package.json` |
-| `custom: web usage-limit history panels`      | `apps/web/src/components/usage/UsageLimitHistory.tsx` (new), `UsagePage.tsx`, web i18n catalogs (8 appended keys)                                                                                                                                                                                                                                                                                                                                  |
-| `custom: mobile usage-limit history panels`   | `apps/mobile/src/features/usage/UsageLimitHistory.tsx` (new), `UsageRouteScreen.tsx`, mobile i18n catalogs (8 appended keys)                                                                                                                                                                                                                                                                                                                       |
+The web and mobile graphs use the same forecast and reset calculations.
 
 ### Resolving rebase conflicts
 
@@ -33,14 +23,7 @@ a projected run-out, daily usage against last week's average, and hourly usage.
 - **`server.ts`**: ours wraps `layerRuntimeCoreDependencies` as
   `UsageLimitHistory.layer.pipe(Layer.provideMerge(layerRuntimeCoreDependencies), …)`. If upstream
   renames that layer, apply the same wrapping to whatever provides `ProviderRegistry` and SQL.
-- **i18n catalogs**: never take a regenerated catalog in a conflict. Take upstream's file and
-  re-append our 8 keys, then run `vp run i18n:check`. Their English values: "Limit level",
-  "Daily usage", "Hourly usage", "At your usual pace, this limit runs out around {time}.",
-  "At your usual pace, about {percent} used when it resets {time}.", "At your usual pace, about
-  {percent} used in a day.", "Average: {percent}", "Last week's average: {percent}". Other locales
-  use the English text until translated.
-- **Usage pages**: ours mounts one component after `UsageLimitsSection` (web `UsagePage.tsx`,
-  mobile `UsageRouteScreen.tsx`). Re-add it wherever upstream moves that section.
+- Keep existing translations when you merge the catalogs. Run `vp run i18n:check` after the merge.
 
 ### Checks for this feature
 

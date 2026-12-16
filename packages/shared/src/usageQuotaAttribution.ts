@@ -1,9 +1,13 @@
+import * as DateTime from "effect/DateTime";
 import {
   USAGE_CONTRACT_VERSION,
+  UsageDay,
+  type EnvironmentId,
   type UsageAttributedBucket,
   type UsageProviderKind,
   usageSubjectKey,
 } from "@t3tools/contracts";
+import type { LimitPoolWindow } from "./usageLimits.ts";
 import type { EnvironmentUsageAttribution } from "./usageAttribution.ts";
 import {
   usageTokenCount,
@@ -212,4 +216,66 @@ export function estimateQuotaActivity({
     residualHigh: Math.max(0, consumed - recordedCost * low),
     overestimate: Math.max(0, predicted - consumed),
   };
+}
+
+export interface QuotaInspection {
+  readonly pool: LimitPoolWindow;
+  readonly environmentIds: readonly EnvironmentId[];
+  readonly history: QuotaGraphHistory;
+  readonly atMs: number;
+  readonly now: number;
+  readonly sinceMs: number;
+  readonly scopeEligible: boolean;
+}
+
+export function quotaInspectionWindow({ sinceMs, now }: QuotaInspection) {
+  const untilMs = Math.ceil((now + 1) / HOUR) * HOUR;
+  const startMs = Math.floor(Math.max(sinceMs, untilMs - 30 * 86400000) / HOUR) * HOUR;
+  const sinceTime = DateTime.formatIso(DateTime.makeUnsafe(startMs));
+  const untilTime = DateTime.formatIso(DateTime.makeUnsafe(untilMs));
+  return {
+    startMs,
+    untilMs,
+    input: {
+      sinceDay: UsageDay.make(sinceTime.slice(0, 10)),
+      untilDay: UsageDay.make(untilTime.slice(0, 10)),
+      sinceTime,
+      untilTime,
+      timeZone: "UTC",
+      resolution: "hour" as const,
+    },
+  };
+}
+
+export function inspectQuotaActivity(
+  { environmentIds, history, atMs, now, scopeEligible }: QuotaInspection,
+  window: ReturnType<typeof quotaInspectionWindow>,
+  state: {
+    readonly environments: readonly EnvironmentUsageAttribution[];
+    readonly failed: readonly EnvironmentId[];
+  },
+  provider: UsageProviderKind | undefined,
+) {
+  const environments = state.environments.filter((entry) =>
+    environmentIds.includes(entry.environmentId),
+  );
+  const activity = quotaActivityHours(environments, provider);
+  const available =
+    provider !== undefined &&
+    atMs >= window.startMs &&
+    atMs < window.untilMs &&
+    environments.length > 0;
+  const estimate = estimateQuotaActivity({
+    hours: activity.hours,
+    history,
+    atMs,
+    now,
+    scopeEligible: scopeEligible && provider !== undefined,
+    partial:
+      activity.partial ||
+      !available ||
+      environments.length !== environmentIds.length ||
+      state.failed.some((id) => environmentIds.includes(id)),
+  });
+  return { available, current: activity.hours.get(atMs), estimate, until: atMs + HOUR };
 }

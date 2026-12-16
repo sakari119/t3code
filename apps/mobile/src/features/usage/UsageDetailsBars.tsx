@@ -1,32 +1,15 @@
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { useGT, useLocale, useMessages } from "gt-react-native";
-import type {
-  UsageDetails,
-  UsageDetailsAmount,
-  UsageDetailsMetric,
-  UsagePartKey,
-} from "@t3tools/shared/usageDetailPresentation";
 import {
-  usageGrayShade,
-  usageAgentTierLabel,
-  usageTypeParts,
+  mobileUsageMetric,
+  type UsageBarPart as Part,
+  type UsageDetails,
+  type UsageDetailsMetric,
 } from "@t3tools/shared/usageDetailPresentation";
 import { formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import { AppText as Text } from "../../components/ui/AppText";
 import { PROVIDER_LABEL, useProviderColors, useUsageMixColors } from "./usageProviders";
-
-interface Part {
-  readonly key: string;
-  readonly label: string;
-  readonly value: number;
-  readonly color: string;
-  readonly opacity?: number;
-  readonly group?: string;
-  readonly typeTotal?: number;
-}
-const amountOf = (amount: UsageDetailsAmount, metric: UsageDetailsMetric) =>
-  metric === "cost" ? amount.costUsd : amount.tokens;
 
 function BarRow({
   label,
@@ -43,13 +26,6 @@ function BarRow({
   const locale = useLocale();
   const [selected, setSelected] = useState<string | null>(null);
   const total = parts.reduce((sum, part) => sum + part.value, 0);
-  const groups = new Map<string, Part[]>();
-  for (const part of parts.filter((part) => part.value > 0)) {
-    const key = part.group ?? part.key;
-    const group = groups.get(key);
-    if (group) group.push(part);
-    else groups.set(key, [part]);
-  }
   const format = (value: number) =>
     metric === "cost" ? formatUsd(value, locale) : formatTokens(value, locale);
   const message = (part: Part) =>
@@ -61,37 +37,25 @@ function BarRow({
           {label}
         </Text>
         <View className="h-2 flex-1 flex-row overflow-hidden rounded-full bg-foreground/10">
-          {[...groups].map(([key, group]) => {
-            const groupTotal = group.reduce((sum, part) => sum + part.value, 0);
-            return (
-              <View
-                key={key}
-                className="h-2 flex-row"
+          {parts
+            .filter((part) => part.value > 0)
+            .map((part) => (
+              <Pressable
+                key={part.key}
+                accessibilityRole="button"
+                accessibilityLabel={message(part)}
+                accessibilityState={{ selected: selected === part.key }}
+                onPress={() => setSelected(selected === part.key ? null : part.key)}
                 style={{
-                  width: `${scaleTotal > 0 ? (groupTotal / scaleTotal) * 100 : 0}%`,
+                  width: `${scaleTotal > 0 ? (part.value / scaleTotal) * 100 : 0}%`,
+                  minWidth: 1,
                   flexShrink: 1,
+                  height: 8,
+                  backgroundColor: part.color,
+                  opacity: part.opacity ?? 1,
                 }}
-              >
-                {group.map((part) => (
-                  <Pressable
-                    key={part.key}
-                    accessibilityRole="button"
-                    accessibilityLabel={message(part)}
-                    accessibilityState={{ selected: selected === part.key }}
-                    onPress={() => setSelected(selected === part.key ? null : part.key)}
-                    style={{
-                      width: `${(part.value / groupTotal) * 100}%`,
-                      minWidth: 1,
-                      flexShrink: 1,
-                      height: 8,
-                      backgroundColor: part.color,
-                      opacity: part.opacity ?? 1,
-                    }}
-                  />
-                ))}
-              </View>
-            );
-          })}
+              />
+            ))}
         </View>
       </View>
       {parts
@@ -121,36 +85,16 @@ function MetricSection({
   const m = useMessages();
   const providerColors = useProviderColors();
   const mix = useUsageMixColors();
-  const colors = { ...mix, unallocated: mix.other };
-  const labels: Record<UsagePartKey, string> = {
-    input: gt`Input`,
-    cacheRead: gt`Cache read`,
-    cacheWrite: gt`Cache write`,
-    output: gt`Output`,
-    unallocated: gt`Unallocated`,
-  };
-  const total = amountOf(details.total, metric);
+  const { rows, total, parts, cache } = mobileUsageMetric(
+    details,
+    metric,
+    m,
+    PROVIDER_LABEL,
+    providerColors,
+    mix,
+  );
   const format = (value: number) =>
     metric === "cost" ? formatUsd(value, locale) : formatTokens(value, locale);
-  const typeParts = (amount: UsageDetailsAmount, color?: string): readonly Part[] =>
-    usageTypeParts(amount, metric).map((part) => ({
-      ...part,
-      label: labels[part.key],
-      color: color ?? colors[part.key],
-      opacity: color
-        ? { input: 0.6, cacheRead: 0.3, cacheWrite: 0.72, output: 1, unallocated: 0.44 }[part.key]
-        : 1,
-    }));
-  const parts = usageTypeParts(details.total, metric);
-  const cache = (parts[1]?.value ?? 0) + (parts[2]?.value ?? 0);
-  const groups = [
-    ...(details.reasoningEfforts.length > 1
-      ? [{ key: "reasoning", label: gt`Reasoning`, rows: details.reasoningEfforts }]
-      : []),
-    ...(details.models.length > 1
-      ? [{ key: "models", label: gt`Models`, rows: details.models }]
-      : []),
-  ];
   return (
     <View>
       <Text className="text-xs font-t3-medium text-foreground">
@@ -163,48 +107,11 @@ function MetricSection({
         className="pt-1 text-[10px] text-foreground-muted"
         numberOfLines={1}
       >{gt`Input ${{ input: format(parts[0]?.value ?? 0) }} · Cache ${{ cache: format(cache) }} · Out ${{ output: format(parts[3]?.value ?? 0) }}`}</Text>
-      <BarRow
-        label={gt`Total`}
-        parts={typeParts(details.total)}
-        metric={metric}
-        scaleTotal={total}
-      />
-      {details.providers.map((row) => (
+      {rows.map((row) => (
         <BarRow
           key={row.key}
-          label={row.provider ? PROVIDER_LABEL[row.provider] : row.label}
-          parts={typeParts(row.totals, row.provider ? providerColors[row.provider] : undefined)}
-          metric={metric}
-          scaleTotal={total}
-        />
-      ))}
-      {details.agentTiers.some((tier) => tier.depth !== 0 && tier.totals.records > 0) ? (
-        <BarRow
-          label={gt`Agents`}
-          parts={details.agentTiers.map((tier) => ({
-            key: String(tier.depth),
-            label: usageAgentTierLabel(tier.depth, m),
-            value: amountOf(tier.totals, metric),
-            color: usageGrayShade(tier.depth),
-          }))}
-          metric={metric}
-          scaleTotal={total}
-        />
-      ) : null}
-      {groups.map((group) => (
-        <BarRow
-          key={group.key}
-          label={group.label}
-          parts={group.rows.map((row, index) => ({
-            key: row.key,
-            label: row.label === "Unknown" ? gt`Unknown` : row.label,
-            value: amountOf(row.totals, metric),
-            color:
-              group.key === "models" && "provider" in row && row.provider
-                ? providerColors[row.provider]
-                : usageGrayShade(index),
-            opacity: group.key === "models" ? 1 - (index % 4) * 0.13 : 1,
-          }))}
+          label={row.label}
+          parts={row.parts}
           metric={metric}
           scaleTotal={total}
         />

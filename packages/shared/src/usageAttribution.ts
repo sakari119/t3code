@@ -226,3 +226,9 @@ export function buildUsageAttribution(
 }
 
 export type UsageAttributionView = ReturnType<typeof buildUsageAttribution>;
+
+export function usageProjectRoots(subjects: readonly UsageSubjectTotals[]) {
+  const nested = new Set(subjects.flatMap((row) => row.children));
+  const roots = subjects.filter((row) => !nested.has(row.key) && row.inclusive.records > 0);
+  return roots.length ? roots : subjects.filter((row) => row.direct.records > 0);
+}

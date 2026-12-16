@@ -49,13 +49,13 @@ export function createUsageDetailsViewAtomFamily({
           continue;
         environments.push({ environmentId, label: presentation.entry.target.label });
       }
-      const responses = get(attribution(JSON.stringify({ input, environments })));
-      const ready = responses.flatMap(({ environmentId, label, result }) => {
-        const summary = AsyncResult.getOrElse(result, () => null);
-        return summary ? [{ environmentId, label, summary }] : [];
-      });
+      const { responses, ready } = get(attribution(JSON.stringify({ input, environments })));
+      // Hourly graphs and filtered tooltips only need the raw summaries.
+      let view: ReturnType<typeof buildUsageAttribution> | undefined;
       return {
-        view: buildUsageAttribution(ready),
+        get view() {
+          return (view ??= buildUsageAttribution(ready));
+        },
         environments: ready,
         loading: responses.some((response) => response.result.waiting),
         failed: responses

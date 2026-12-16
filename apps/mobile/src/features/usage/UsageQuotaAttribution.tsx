@@ -1,12 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createUsageDetailsViewAtomFamily } from "@t3tools/client-runtime/state/usageDetails";
-import { UsageDay, type EnvironmentId } from "@t3tools/contracts";
-import type { QuotaGraphHistory } from "@t3tools/shared/usageLimitHistory";
-import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
 import {
-  quotaActivityHours,
+  type QuotaInspection,
+  quotaInspectionWindow,
+  inspectQuotaActivity,
   rankQuotaActivity,
-  estimateQuotaActivity,
 } from "@t3tools/shared/usageQuotaAttribution";
 import { formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import { useGT, useLocale } from "gt-react-native";
@@ -23,62 +21,20 @@ const usageView = createUsageDetailsViewAtomFamily({
   sessions: environmentSession,
 });
 
-export function UsageQuotaAttribution({
-  pool,
-  environmentIds,
-  history,
-  atMs,
-  now,
-  sinceMs,
-  scopeEligible,
-}: {
-  readonly pool: LimitPoolWindow;
-  readonly environmentIds: readonly EnvironmentId[];
-  readonly history: QuotaGraphHistory;
-  readonly atMs: number;
-  readonly now: number;
-  readonly sinceMs: number;
-  readonly scopeEligible: boolean;
-}) {
+export function UsageQuotaAttribution(props: QuotaInspection) {
+  const { atMs, environmentIds, pool } = props;
   const gt = useGT();
   const locale = useLocale();
-  const hour = 3600000;
-  const untilMs = Math.ceil((now + 1) / hour) * hour;
-  const startMs = Math.floor(Math.max(sinceMs, untilMs - 30 * 86400000) / hour) * hour;
-  const state = useAtomValue(
-    usageView(
-      JSON.stringify({
-        environmentIds,
-        sinceDay: UsageDay.make(new Date(startMs).toISOString().slice(0, 10)),
-        untilDay: UsageDay.make(new Date(untilMs).toISOString().slice(0, 10)),
-        sinceTime: new Date(startMs).toISOString(),
-        untilTime: new Date(untilMs).toISOString(),
-        timeZone: "UTC",
-        resolution: "hour",
-      }),
-    ),
-  );
-  const environments = state.environments.filter((entry) =>
-    environmentIds.includes(entry.environmentId),
-  );
+  const window = quotaInspectionWindow(props);
+  const state = useAtomValue(usageView(JSON.stringify({ environmentIds, ...window.input })));
   const driver = pool.members[0]?.account.driver;
   const provider = driver ? usageProviderKind(driver) : null;
-  const activity = quotaActivityHours(environments, provider ?? undefined);
-  const available = provider !== null && atMs >= startMs && atMs < untilMs;
-  const current = activity.hours.get(atMs);
-  const estimate = estimateQuotaActivity({
-    hours: activity.hours,
-    history,
-    atMs,
-    now,
-    scopeEligible: scopeEligible && provider !== null,
-    partial:
-      activity.partial ||
-      !available ||
-      environmentIds.length === 0 ||
-      environments.length !== environmentIds.length ||
-      state.failed.some((id) => environmentIds.includes(id)),
-  });
+  const { available, current, estimate, until } = inspectQuotaActivity(
+    props,
+    window,
+    state,
+    provider ?? undefined,
+  );
   const amount = (value: { tokens: number; costUsd: number; reportedCostUsd?: number }) =>
     `${formatTokens(value.tokens, locale)} · ${formatUsd(value.costUsd, locale)}${(value.reportedCostUsd ?? 0) > 0 ? ` · ${formatUsd(value.reportedCostUsd ?? 0, locale)} ${gt`reported`}` : ""}`;
   const unavailable =
@@ -98,9 +54,9 @@ export function UsageQuotaAttribution({
       <Text className="text-xs text-foreground-muted">
         {new Date(atMs).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}
         {" – "}
-        {new Date(atMs + hour).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}
+        {new Date(until).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" })}
       </Text>
-      {environments.length === 0 || !available ? (
+      {!available ? (
         <Text className="text-xs text-foreground-muted">
           {state.loading ? gt`Loading usage…` : gt`Recorded usage unavailable.`}
         </Text>

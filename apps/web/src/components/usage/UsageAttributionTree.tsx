@@ -1,13 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { UsageSummaryInput } from "@t3tools/contracts";
 import type { UsageProviderKind } from "@t3tools/contracts";
-import { createUsageAttributionAtomFamily } from "@t3tools/client-runtime/state/usage";
+import {
+  createUsageAttributionAtomFamily,
+  usageAttributionKey,
+} from "@t3tools/client-runtime/state/usage";
 import {
   buildUsageAttribution,
   type AttributedUsageTotals,
 } from "@t3tools/shared/usageAttribution";
 import { formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
-import { AsyncResult } from "effect/reactivity";
 import { useGT, useLocale } from "gt-react";
 
 import { serverEnvironment } from "../../state/server";
@@ -29,20 +31,9 @@ export function UsageAttributionTree({
 }) {
   const gt = useGT();
   const locale = useLocale();
-  const responses = useAtomValue(
-    attributionAtom(
-      JSON.stringify({
-        input,
-        environments: environments
-          .filter((environment) => environment.canReadDiagnostics && environment.isConnected)
-          .map(({ environmentId, label }) => ({ environmentId, label })),
-      }),
-    ),
+  const { responses, ready } = useAtomValue(
+    attributionAtom(usageAttributionKey(input, environments)),
   );
-  const ready = responses.flatMap(({ environmentId, label, result }) => {
-    const summary = AsyncResult.getOrElse(result, () => null);
-    return summary ? [{ environmentId, label, summary }] : [];
-  });
   const view = buildUsageAttribution(ready, hiddenProviders);
   const hasCoverage = ready.length > view.incompatibleEnvironmentIds.length;
   const format = (totals: AttributedUsageTotals) =>

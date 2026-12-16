@@ -59,6 +59,90 @@ export function usageTypeParts(
   }));
 }
 
+export interface UsageBarPart {
+  readonly key: string;
+  readonly label: string;
+  readonly value: number;
+  readonly color: string;
+  readonly opacity?: number;
+}
+
+export function mobileUsageMetric(
+  details: UsageDetails,
+  metric: UsageDetailsMetric,
+  m: M,
+  providerLabels: Record<UsageProviderKind, string>,
+  providerColors: Record<UsageProviderKind, string>,
+  mix: Record<Exclude<UsagePartKey, "unallocated"> | "other", string>,
+) {
+  const amountOf = (amount: UsageDetailsAmount) =>
+    metric === "cost" ? amount.costUsd : amount.tokens;
+  const labels = {
+    input: m(msg("Input")),
+    cacheRead: m(msg("Cache read")),
+    cacheWrite: m(msg("Cache write")),
+    output: m(msg("Output")),
+    unallocated: m(msg("Unallocated")),
+  };
+  const colors = { ...mix, unallocated: mix.other };
+  const typeParts = (amount: UsageDetailsAmount, color?: string) =>
+    usageTypeParts(amount, metric).map((part) => ({
+      ...part,
+      label: labels[part.key],
+      color: color ?? colors[part.key],
+      opacity: color
+        ? { input: 0.6, cacheRead: 0.3, cacheWrite: 0.72, output: 1, unallocated: 0.44 }[part.key]
+        : 1,
+    }));
+  const parts = typeParts(details.total);
+  const rows: { key: string; label: string; parts: UsageBarPart[] }[] = [
+    { key: "total", label: m(msg("Total")), parts },
+  ];
+  for (const row of details.providers)
+    rows.push({
+      key: "provider:" + row.key,
+      label: row.provider ? providerLabels[row.provider] : row.label,
+      parts: typeParts(row.totals, row.provider ? providerColors[row.provider] : undefined),
+    });
+  if (details.agentTiers.some((tier) => tier.depth !== 0 && tier.totals.records > 0))
+    rows.push({
+      key: "agents",
+      label: m(msg("Agents")),
+      parts: details.agentTiers.map((tier) => ({
+        key: String(tier.depth),
+        label: usageAgentTierLabel(tier.depth, m),
+        value: amountOf(tier.totals),
+        color: usageGrayShade(tier.depth),
+      })),
+    });
+  for (const group of [
+    { key: "reasoning", label: m(msg("Reasoning")), items: details.reasoningEfforts },
+    { key: "models", label: m(msg("Models")), items: details.models },
+  ]) {
+    if (group.items.length <= 1) continue;
+    rows.push({
+      key: group.key,
+      label: group.label,
+      parts: group.items.map((row, index) => ({
+        key: row.key,
+        label: row.label === "Unknown" ? m(msg("Unknown")) : row.label,
+        value: amountOf(row.totals),
+        color:
+          group.key === "models" && "provider" in row && row.provider
+            ? providerColors[row.provider]
+            : usageGrayShade(index),
+        opacity: group.key === "models" ? 1 - (index % 4) * 0.13 : 1,
+      })),
+    });
+  }
+  return {
+    rows,
+    total: amountOf(details.total),
+    parts,
+    cache: (parts[1]?.value ?? 0) + (parts[2]?.value ?? 0),
+  };
+}
+
 export interface UsageLegendPart {
   readonly key: string;
   readonly value: number;

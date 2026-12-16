@@ -1,13 +1,16 @@
 import { useAtomValue } from "@effect/atom-react";
-import { createUsageAttributionAtomFamily } from "@t3tools/client-runtime/state/usage";
+import {
+  createUsageAttributionAtomFamily,
+  usageAttributionKey,
+} from "@t3tools/client-runtime/state/usage";
 import type { UsageSummaryInput } from "@t3tools/contracts";
 import {
   buildUsageAttribution,
+  usageProjectRoots,
   type AttributedUsageTotals,
   type UsageSubjectTotals,
 } from "@t3tools/shared/usageAttribution";
 import { formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
-import { AsyncResult } from "effect/reactivity";
 import { useGT, useLocale } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
@@ -32,20 +35,9 @@ export function UsageAttributionTree({
   const gt = useGT();
   const locale = useLocale();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const responses = useAtomValue(
-    attributionAtom(
-      JSON.stringify({
-        input,
-        environments: environments
-          .filter((environment) => environment.canReadDiagnostics && environment.isConnected)
-          .map(({ environmentId, label }) => ({ environmentId, label })),
-      }),
-    ),
+  const { responses, ready } = useAtomValue(
+    attributionAtom(usageAttributionKey(input, environments)),
   );
-  const ready = responses.flatMap(({ environmentId, label, result }) => {
-    const summary = AsyncResult.getOrElse(result, () => null);
-    return summary ? [{ environmentId, label, summary }] : [];
-  });
   const view = buildUsageAttribution(ready);
   const hasCoverage = ready.length > view.incompatibleEnvironmentIds.length;
   const cost = (totals: AttributedUsageTotals) =>
@@ -158,13 +150,6 @@ export function UsageAttributionTree({
         <Text className="text-xs text-foreground-muted">{gt`Partial usage`}</Text>
       ) : null}
       {view.projects.map((project) => {
-        const own = new Set(project.subjects.map((row) => row.key));
-        const nested = new Set(
-          project.subjects.flatMap((row) => row.children.filter((key) => own.has(key))),
-        );
-        const roots = project.subjects.filter(
-          (row) => !nested.has(row.key) && row.inclusive.records > 0,
-        );
         return (
           <View key={project.key}>
             <Pressable
@@ -185,10 +170,9 @@ export function UsageAttributionTree({
               </Text>
             </Pressable>
             {expanded.has(project.key)
-              ? (roots.length
-                  ? roots
-                  : project.subjects.filter((row) => row.direct.records > 0)
-                ).map((row) => renderRow(row, new Set(), amount(project.totals)))
+              ? usageProjectRoots(project.subjects).map((row) =>
+                  renderRow(row, new Set(), amount(project.totals)),
+                )
               : null}
             {expanded.has(project.key) && project.subjects[0] ? (
               <UsageDetailsBars
