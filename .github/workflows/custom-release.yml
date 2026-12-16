@@ -93,8 +93,6 @@ jobs:
           node scripts/update-release-package-versions.ts $env:VERSION
           node apps/server/scripts/cli.ts build-exe --target win-x64 --verbose
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml --target x86_64-pc-windows-msvc
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $monitor = Join-Path $env:RUNNER_TEMP 'monitor/win32-x64'
           New-Item -ItemType Directory -Path $monitor -Force | Out-Null
           Copy-Item native/resource-monitor/target/x86_64-pc-windows-msvc/release/t3-resource-monitor.exe $monitor
