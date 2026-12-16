@@ -236,7 +236,7 @@ function PoolWindowCard({
   const drain = plot.lines[0]?.forecast?.drainPerHour;
   const summary = (
     <>
-      <View className="flex-row items-center justify-between gap-1">
+      <View className="flex-row items-start justify-between gap-1">
         <View className="min-w-0 flex-1 gap-1">
           {label !== null ? (
             <Text className="text-sm font-t3-medium text-foreground">{label ?? pool.label}</Text>
@@ -276,7 +276,9 @@ function PoolWindowCard({
             </Text>
           ) : null}
         </View>
-        <GraphToggle expanded={plot.expanded} onPress={plot.toggle} label={label ?? pool.label} />
+        <View className="-mt-3">
+          <GraphToggle expanded={plot.expanded} onPress={plot.toggle} label={label ?? pool.label} />
+        </View>
       </View>
       {description ? <Text className="text-xs text-foreground-muted">{description}</Text> : null}
     </>
@@ -653,6 +655,11 @@ export function UsageLimitsSection({
   );
 }
 
+function AccountGraph({ pool, now, color }: { pool: LimitPoolWindow; now: number; color: string }) {
+  const plot = useQuotaPlot([{ pool, color, label: pool.label }], now, true);
+  return <UsageQuotaHistory plot={plot} />;
+}
+
 type AccountScreenProps = StaticScreenProps<{
   accountKey: string;
   windowId: string;
@@ -673,10 +680,16 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
       : new Map([...presentations].filter(([id]) => selectedIds.has(id)));
   const accounts = collectLimitAccounts(selected);
   const account = accounts.find((candidate) => candidate.key === accountKey);
+  const colors = useProviderColors();
+  const findWindow = (candidate: LimitPoolWindow) =>
+    candidate.id === windowId && candidate.kind === windowKind;
   const pool = collectLimitPools(accounts, now)
     .find((candidate) => candidate.driver === account?.driver)
-    ?.windows.find((candidate) => candidate.id === windowId && candidate.kind === windowKind);
-  const window = pool?.members.find((member) => member.account.key === accountKey)?.window;
+    ?.windows.find(findWindow);
+  const single = account
+    ? collectLimitPools([account], now)[0]?.windows.find(findWindow)
+    : undefined;
+  const window = single?.members[0]?.window;
   const evenPace = window ? paceRemainingPercent(window, now) : null;
   const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);
   const [revealed, setRevealed] = useState(false);
@@ -688,7 +701,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
         contentContainerClassName="gap-5 p-5"
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
       >
-        {!account || !window ? (
+        {!account || !single || !window ? (
           <Text className="text-base text-foreground-muted">
             <T>This account is no longer reporting limits on the selected environments.</T>
           </Text>
@@ -755,6 +768,15 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                   </T>
                 </Text>
               ) : null}
+              <AccountGraph
+                key={JSON.stringify([accountKey, windowKind, windowId])}
+                pool={single}
+                color={
+                  normalizeProviderAccentColor(account.accentColor) ??
+                  colors[usageProviderKind(account.driver) ?? "codex"]
+                }
+                now={now}
+              />
             </View>
             <View className="gap-2 rounded-[24px] border-continuous bg-grouped-card p-4">
               <Text className="text-sm font-t3-medium text-foreground">

@@ -114,11 +114,15 @@ export function GraphToggle({
   );
 }
 
-export function useQuotaPlot(series: readonly QuotaSeries[], now: number) {
+export function useQuotaPlot(
+  series: readonly QuotaSeries[],
+  now: number,
+  initiallyExpanded = false,
+) {
   const [hours, setHours] = useState<1 | 3 | 6 | 12 | 24>(6);
   const [multiplier, setMultiplier] = useState(1);
   const [showPace, setShowPace] = useState(true);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(initiallyExpanded);
   const toggle = () => setExpanded((value) => !value);
   const comparing = series.length > 1;
   const sources = comparing && !expanded ? [] : series;
@@ -189,7 +193,7 @@ export function useQuotaPlot(series: readonly QuotaSeries[], now: number) {
 
 export function UsageQuotaHistory({
   plot,
-  scopeEligible = false,
+  scopeEligible,
 }: {
   readonly plot: ReturnType<typeof useQuotaPlot>;
   readonly scopeEligible?: boolean;
@@ -573,7 +577,7 @@ export function UsageQuotaHistory({
               ) : null}
             </View>
           ))}
-          {!comparing && inspectAt <= now ? (
+          {!comparing && scopeEligible !== undefined && inspectAt <= now ? (
             <UsageQuotaAttribution
               pool={first.pool}
               environmentIds={environmentIds}
