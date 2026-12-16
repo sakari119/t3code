@@ -48,12 +48,14 @@ export function UsageAttributionTree({
   });
   const view = buildUsageAttribution(ready);
   const hasCoverage = ready.length > view.incompatibleEnvironmentIds.length;
+  const cost = (totals: AttributedUsageTotals) =>
+    totals.costUsd === 0 && totals.unpricedTokens > 0
+      ? gt`Unpriced`
+      : formatUsd(totals.costUsd, locale);
   const format = (totals: AttributedUsageTotals) =>
-    metric === "tokens"
-      ? formatTokens(totals.tokens, locale)
-      : totals.costUsd === 0 && totals.unpricedTokens > 0
-        ? gt`Unpriced`
-        : formatUsd(totals.costUsd, locale);
+    metric === "tokens" ? formatTokens(totals.tokens, locale) : cost(totals);
+  const amount = (totals: AttributedUsageTotals) =>
+    metric === "tokens" ? totals.tokens : totals.costUsd;
   const toggle = (key: string) =>
     setExpanded((current) => {
       const next = new Set(current);
@@ -64,10 +66,14 @@ export function UsageAttributionTree({
   const renderRow = (
     row: UsageSubjectTotals,
     ancestors: ReadonlySet<string>,
+    parentTotal: number,
     linked = false,
   ): ReactNode => {
     if (ancestors.has(row.key)) return null;
     const path = new Set([...ancestors, row.key]);
+    const contribution = amount(row.inclusive) - (ancestors.size ? 0 : amount(row.linked));
+    const share =
+      parentTotal > 0 ? Math.min(100, Math.max(0, (100 * contribution) / parentTotal)) : null;
     const subagents = {
       tokens: row.inclusive.tokens - row.direct.tokens,
       costUsd: row.inclusive.costUsd - row.direct.costUsd,
@@ -86,11 +92,27 @@ export function UsageAttributionTree({
             {expanded.has(row.key) ? "▾ " : "▸ "}
             {row.subject.title || gt`Untitled`}
           </Text>
-          <Text className="text-sm font-t3-medium tabular-nums text-foreground">
-            {format(row.inclusive)}
-            {row.inclusive.unpricedTokens > 0 ? " *" : ""}
-          </Text>
+          <View className="items-end">
+            <Text className="text-sm font-t3-medium tabular-nums text-foreground">
+              {format(row.inclusive)}
+              {metric === "cost" && row.inclusive.unpricedTokens > 0 ? " *" : ""}
+            </Text>
+            <Text className="text-xs tabular-nums text-foreground-muted">
+              {metric === "tokens"
+                ? cost(row.inclusive)
+                : formatTokens(row.inclusive.tokens, locale)}
+              {metric === "tokens" && row.inclusive.unpricedTokens > 0 ? " *" : ""}
+            </Text>
+          </View>
         </Pressable>
+        {share !== null ? (
+          <View className="my-1 h-1 overflow-hidden rounded-full bg-border">
+            <View
+              className="h-full rounded-full bg-foreground-muted"
+              style={{ width: `${share}%` }}
+            />
+          </View>
+        ) : null}
         {linked ? <Text className="text-xs text-foreground-muted">{gt`Other project`}</Text> : null}
         {row.missingChildren > 0 ? (
           <Text className="text-xs text-foreground-muted">{gt`Some linked usage is unavailable.`}</Text>
@@ -107,6 +129,7 @@ export function UsageAttributionTree({
                 ? renderRow(
                     child,
                     path,
+                    amount(row.inclusive),
                     child.environmentId !== row.environmentId ||
                       child.subject.projectId !== row.subject.projectId,
                   )
@@ -161,6 +184,12 @@ export function UsageAttributionTree({
                 {format(project.totals)}
               </Text>
             </Pressable>
+            {expanded.has(project.key)
+              ? (roots.length
+                  ? roots
+                  : project.subjects.filter((row) => row.direct.records > 0)
+                ).map((row) => renderRow(row, new Set(), amount(project.totals)))
+              : null}
             {expanded.has(project.key) && project.subjects[0] ? (
               <UsageDetailsBars
                 details={buildUsageDetails(view, {
@@ -174,12 +203,6 @@ export function UsageAttributionTree({
                 })}
               />
             ) : null}
-            {expanded.has(project.key)
-              ? (roots.length
-                  ? roots
-                  : project.subjects.filter((row) => row.direct.records > 0)
-                ).map((row) => renderRow(row, new Set()))
-              : null}
           </View>
         );
       })}

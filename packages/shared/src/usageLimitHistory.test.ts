@@ -187,6 +187,20 @@ describe("quota forecast", () => {
     ]);
   });
 
+  it("anchors pace to early resets and clips partial intervals", () => {
+    const window = { windowDurationMins: 240, resetsAt: new Date(9 * HOUR).toISOString() };
+    expect(quotaPacePoints(window, 2 * HOUR, 10 * HOUR, [HOUR, 3 * HOUR, 5 * HOUR])).toEqual([
+      { atMs: 2 * HOUR, usedPercent: 50 },
+      { atMs: 3 * HOUR, usedPercent: 100 },
+      { atMs: 3 * HOUR, usedPercent: 0 },
+      { atMs: 5 * HOUR, usedPercent: 100 },
+      { atMs: 5 * HOUR, usedPercent: 0 },
+      { atMs: 9 * HOUR, usedPercent: 100 },
+      { atMs: 9 * HOUR, usedPercent: 0 },
+      { atMs: 10 * HOUR, usedPercent: 25 },
+    ]);
+  });
+
   it("uses observed consumption and resets without counting the reset as drain", () => {
     const now = at(0, 12);
     const points: LimitHistoryPoint[] = [

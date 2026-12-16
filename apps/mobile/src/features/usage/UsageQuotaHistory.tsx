@@ -12,7 +12,7 @@ import {
 import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
 import { msg, part, plural, useGT, useMessages } from "gt-react-native";
 import { useId, useRef, useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import {
   Circle,
   ClipPath,
@@ -39,11 +39,13 @@ const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
 function ForecastMenu<Value extends number>({
   label,
   selected,
+  compact,
   options,
   onSelect,
 }: {
   readonly label: string;
   readonly selected: Value;
+  readonly compact: string;
   readonly options: ReadonlyArray<{ readonly value: Value; readonly label: string }>;
   readonly onSelect: (value: Value) => void;
 }) {
@@ -63,9 +65,10 @@ function ForecastMenu<Value extends number>({
         if (option) onSelect(option.value);
       }}
     >
-      <View className="min-h-12 flex-row items-center gap-2 py-1">
-        <Text className="shrink text-sm text-foreground-muted">{label}</Text>
-        <Text className="flex-1 text-right text-sm font-medium text-foreground">{value}</Text>
+      <View className="min-h-11 flex-row items-center justify-center gap-1 px-2">
+        <Text numberOfLines={1} className="text-sm font-medium tabular-nums text-foreground">
+          {compact}
+        </Text>
         <SymbolView
           name="chevron.down"
           size={14}
@@ -77,77 +80,166 @@ function ForecastMenu<Value extends number>({
   );
 }
 
-export function UsageQuotaHistory({
-  pool,
-  color,
-  now,
-  scopeEligible = false,
-}: {
+interface QuotaSeries {
   readonly pool: LimitPoolWindow;
   readonly color: string;
-  readonly now: number;
+  readonly label: string;
+}
+
+export function GraphToggle({
+  expanded,
+  onPress,
+  label,
+}: {
+  readonly expanded: boolean;
+  readonly onPress: () => void;
+  readonly label: string;
+}) {
+  const gt = useGT();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded }}
+      accessibilityLabel={`${label}, ${expanded ? gt`Show less` : gt`Show more`}`}
+      className="size-11 items-center justify-center -mr-2"
+      onPress={onPress}
+    >
+      <SymbolView
+        name={expanded ? "chevron.up" : "chevron.down"}
+        size={16}
+        tintColorClassName="accent-chevron"
+        type="monochrome"
+      />
+    </Pressable>
+  );
+}
+
+export function useQuotaPlot(series: readonly QuotaSeries[], now: number) {
+  const [hours, setHours] = useState<1 | 3 | 6 | 12 | 24>(6);
+  const [multiplier, setMultiplier] = useState(1);
+  const [showPace, setShowPace] = useState(true);
+  const [expanded, setExpanded] = useState(false);
+  const toggle = () => setExpanded((value) => !value);
+  const comparing = series.length > 1;
+  const sources = comparing && !expanded ? [] : series;
+  const environmentIds = [
+    ...new Set(
+      sources.flatMap(({ pool }) =>
+        pool.members.flatMap((member) =>
+          member.account.environments.map((environment) => environment.environmentId),
+        ),
+      ),
+    ),
+  ].sort();
+  const ranges = series.map(({ pool }) =>
+    quotaGraphRange({
+      kind: pool.kind,
+      windows: pool.members.map((member) => member.window),
+      now,
+    }),
+  );
+  const graphRange = ranges.reduce((a, b) => (a.horizonMs <= b.horizonMs ? a : b));
+  const { horizonMs, historyDays } = graphRange;
+  const histories = useAtomValue(
+    historyAtom(JSON.stringify({ environmentIds, days: historyDays })),
+  );
+  const lines = sources.map(({ pool, color, label }) => {
+    const { capacity, used } = quotaPoolTotals(pool);
+    const members = quotaHistoryLines(pool, histories, now, {
+      hours,
+      multiplier,
+      horizonMs,
+      fromMs: Math.floor(Math.min(graphRange.from, now - 7 * 86400000) / 3600000) * 3600000,
+    });
+    const combined = quotaPoolHistory(members, graphRange.from, graphRange.to);
+    const scale = comparing ? 100 / capacity : 1;
+    return {
+      ...combined,
+      pool,
+      color,
+      label,
+      capacity,
+      used,
+      scale,
+      segments: expanded
+        ? combined.segments.map((segment) =>
+            segment.kind === "reading"
+              ? { ...segment, points: smoothQuotaReading(segment.points) }
+              : segment,
+          )
+        : combined.segments,
+    };
+  });
+  return {
+    now,
+    expanded,
+    toggle,
+    lines,
+    comparing,
+    environmentIds,
+    graphRange,
+    hours,
+    setHours,
+    multiplier,
+    setMultiplier,
+    showPace,
+    setShowPace,
+  };
+}
+
+export function UsageQuotaHistory({
+  plot,
+  scopeEligible = false,
+}: {
+  readonly plot: ReturnType<typeof useQuotaPlot>;
   readonly scopeEligible?: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
+  const {
+    now,
+    lines,
+    comparing,
+    environmentIds,
+    graphRange,
+    hours,
+    setHours,
+    multiplier,
+    setMultiplier,
+    showPace,
+    setShowPace,
+  } = plot;
   const [width, setWidth] = useState(0);
-  const [hours, setHours] = useState<1 | 3 | 6 | 12 | 24>(6);
-  const [multiplier, setMultiplier] = useState(1);
-  const [showPace, setShowPace] = useState(true);
   const [zoom, setZoom] = useState<{ from: number; to: number } | null>(null);
   const [inspectAt, setInspectAt] = useState<number | null>(null);
   const [drag, setDrag] = useState<{ start: number; end: number } | null>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
-  const environmentIds = [
-    ...new Set(
-      pool.members.flatMap((member) =>
-        member.account.environments.map((environment) => environment.environmentId),
-      ),
-    ),
-  ].sort();
-  const graphRange = quotaGraphRange({
-    kind: pool.kind,
-    windows: pool.members.map((member) => member.window),
-    now,
-  });
-  const { horizonMs, historyDays } = graphRange;
+  const clipId = `quota-plot-${useId().replace(/:/g, "")}`;
+  const first = lines[0];
+  if (!first) return null;
+  const color = first.color;
+  const capacity = comparing ? 100 : first.capacity;
   const from = zoom?.from ?? graphRange.from;
   const to = zoom?.to ?? graphRange.to;
   const hourlyLabels = to - from <= 86400000;
   const atX = (position: number) =>
     from + Math.max(0, Math.min(1, position / Math.max(1, width))) * (to - from);
-  const histories = useAtomValue(
-    historyAtom(JSON.stringify({ environmentIds, days: historyDays })),
-  );
-  const { capacity, used } = quotaPoolTotals(pool);
   const x = (at: number) => ((at - from) / (to - from)) * width;
   const y = (used: number) => 8 + (Math.max(0, Math.min(capacity, used)) / capacity) * 154;
   const days = quotaGraphDays(from, to);
-  const individualLines = quotaHistoryLines(pool, histories, now, {
-    hours,
-    multiplier,
-    horizonMs,
-    fromMs: Math.floor(Math.min(graphRange.from, now - 7 * 86400000) / 3600000) * 3600000,
-  });
-  const combined = quotaPoolHistory(individualLines, from, to);
-  const lines = pool.members.slice(0, 1).map((member) => ({
-    ...combined,
-    segments: combined.segments.map((segment) =>
-      segment.kind === "reading"
-        ? { ...segment, points: smoothQuotaReading(segment.points) }
-        : segment,
-    ),
-
-    member: { ...member, window: { ...member.window, usedPercent: used } },
-  }));
-  const clipId = `quota-plot-${useId().replace(/:/g, "")}`;
   const gradientId = `${clipId}-fill`;
-  const inspected = inspectAt === null ? null : quotaGraphSample(lines[0] ?? combined, inspectAt);
-  const path = (points: readonly { readonly atMs: number; readonly usedPercent: number }[]) =>
+  const samples =
+    inspectAt === null
+      ? []
+      : lines.map((line) => ({ line, sample: quotaGraphSample(line, inspectAt) }));
+  const path = (
+    points: readonly { readonly atMs: number; readonly usedPercent: number }[],
+    scale = 1,
+  ) =>
     points
       .map(
         (point, index) =>
-          `${index === 0 ? "M" : "L"}${x(point.atMs).toFixed(1)},${y(point.usedPercent).toFixed(1)}`,
+          `${index === 0 ? "M" : "L"}${x(point.atMs).toFixed(1)},${y(point.usedPercent * scale).toFixed(1)}`,
       )
       .join(" ");
   const area = (points: Parameters<typeof path>[0]) => {
@@ -156,12 +248,6 @@ export function UsageQuotaHistory({
     if (!first || !last) return "";
     return `${path(points)} L${x(last.atMs).toFixed(1)},${y(capacity)} L${x(first.atMs).toFixed(1)},${y(capacity)} Z`;
   };
-  const time = (at: number) =>
-    new Intl.DateTimeFormat(undefined, {
-      weekday: "short",
-      hour: "numeric",
-      minute: "2-digit",
-    }).format(at);
   const axisTime = (at: number) =>
     new Intl.DateTimeFormat(
       undefined,
@@ -169,9 +255,10 @@ export function UsageQuotaHistory({
     ).format(at);
   return (
     <View className="gap-2 border-t border-border pt-1">
-      <View>
+      <View className="flex-row items-center justify-between gap-1">
         <ForecastMenu
           label={gt`Drain`}
+          compact={gt`${{ hours }}h`}
           selected={hours}
           onSelect={setHours}
           options={([1, 3, 6, 12, 24] as const).map((count) => ({
@@ -186,6 +273,7 @@ export function UsageQuotaHistory({
         />
         <ForecastMenu
           label={gt`Future usage`}
+          compact={`${multiplier}×`}
           selected={multiplier}
           onSelect={setMultiplier}
           options={[
@@ -195,14 +283,11 @@ export function UsageQuotaHistory({
             { value: 2, label: gt`Double the rate` },
           ]}
         />
-        <View className="min-h-12 flex-row items-center justify-between gap-2">
-          <Text className="shrink text-sm text-foreground-muted">{gt`Pace line`}</Text>
-          <ThemedSwitch
-            value={showPace}
-            onValueChange={setShowPace}
-            accessibilityLabel={gt`Pace line`}
-          />
-        </View>
+        <ThemedSwitch
+          value={showPace}
+          onValueChange={setShowPace}
+          accessibilityLabel={gt`Pace line`}
+        />
       </View>
       <View className="gap-1">
         <View className="flex-row justify-between">
@@ -335,34 +420,40 @@ export function UsageQuotaHistory({
                 <G
                   clipPath={`url(#${clipId})`}
                   fill="none"
-                  stroke="white"
+                  stroke={color}
                   strokeOpacity={0.22}
                   strokeWidth={1}
                   pointerEvents="none"
                 >
-                  {lines.map(({ member, pace }) => (
-                    <Path key={member.account.key} d={path(pace)} />
+                  {lines.map(({ pool, pace, scale, color: lineColor }) => (
+                    <Path
+                      key={pool.members[0]!.account.key}
+                      stroke={lineColor}
+                      d={path(pace, scale)}
+                    />
                   ))}
                 </G>
               ) : null}
-              {lines.map(({ member, segments, resets, forecast }, index) => (
-                <G key={member.account.key} opacity={Math.max(0.4, 1 - index * 0.13)}>
+              {lines.map(({ pool, segments, resets, forecast, color: lineColor, scale, used }) => (
+                <G key={pool.members[0]!.account.key}>
                   <G clipPath={`url(#${clipId})`}>
-                    <G fill={`url(#${gradientId})`} stroke="none" pointerEvents="none">
-                      {segments.map((segment) => (
-                        <Path
-                          key={`fill:${segment.kind}:${segment.points[0]!.atMs}`}
-                          d={area(segment.points)}
-                        />
-                      ))}
-                      {forecast ? <Path d={area(forecast.points)} opacity={0.5} /> : null}
-                    </G>
+                    {comparing ? null : (
+                      <G fill={`url(#${gradientId})`} stroke="none" pointerEvents="none">
+                        {segments.map((segment) => (
+                          <Path
+                            key={`fill:${segment.kind}:${segment.points[0]!.atMs}`}
+                            d={area(segment.points)}
+                          />
+                        ))}
+                        {forecast ? <Path d={area(forecast.points)} opacity={0.5} /> : null}
+                      </G>
+                    )}
                     {segments.map((segment) =>
                       segment.kind === "gap" ? (
                         <Path
                           key={`gap:${segment.points[0]!.atMs}`}
-                          d={path(segment.points)}
-                          stroke={color}
+                          d={path(segment.points, scale)}
+                          stroke={lineColor}
                           strokeWidth={1.5}
                           strokeDasharray="1 4"
                           strokeLinecap="round"
@@ -373,15 +464,15 @@ export function UsageQuotaHistory({
                         <Circle
                           key={`reading:${segment.points[0]!.atMs}`}
                           cx={x(segment.points[0]!.atMs)}
-                          cy={y(segment.points[0]!.usedPercent)}
+                          cy={y(segment.points[0]!.usedPercent * scale)}
                           r={1.5}
-                          fill={color}
+                          fill={lineColor}
                         />
                       ) : (
                         <Path
                           key={`reading:${segment.points[0]!.atMs}`}
-                          d={path(segment.points)}
-                          stroke={color}
+                          d={path(segment.points, scale)}
+                          stroke={lineColor}
                           strokeWidth={2}
                           strokeLinejoin="round"
                           fill="none"
@@ -390,8 +481,8 @@ export function UsageQuotaHistory({
                     )}
                     {forecast ? (
                       <Path
-                        d={path(forecast.points)}
-                        stroke={color}
+                        d={path(forecast.points, scale)}
+                        stroke={lineColor}
                         strokeWidth={2}
                         strokeDasharray="5 4"
                         fill="none"
@@ -401,10 +492,10 @@ export function UsageQuotaHistory({
                   {[...resets, ...(forecast?.resets ?? [])]
                     .filter((at) => at >= from && at <= to)
                     .map((at) => (
-                      <Path key={at} d={`M${x(at) - 3},174 l3,-5 l3,5 Z`} fill={color} />
+                      <Path key={at} d={`M${x(at) - 3},174 l3,-5 l3,5 Z`} fill={lineColor} />
                     ))}
                   {now >= from && now <= to ? (
-                    <Circle cx={x(now)} cy={y(member.window.usedPercent)} r={3} fill={color} />
+                    <Circle cx={x(now)} cy={y(used * scale)} r={3} fill={lineColor} />
                   ) : null}
                 </G>
               ))}
@@ -418,24 +509,27 @@ export function UsageQuotaHistory({
                   opacity={0.15}
                 />
               ) : null}
-              {inspected ? (
+              {inspectAt !== null ? (
                 <G pointerEvents="none">
                   <Line
-                    x1={x(inspected.atMs)}
-                    x2={x(inspected.atMs)}
+                    x1={x(inspectAt)}
+                    x2={x(inspectAt)}
                     y1={8}
                     y2={162}
                     stroke={color}
                     strokeDasharray="2 3"
                   />
-                  {"usedPercent" in inspected ? (
-                    <Circle
-                      cx={x(inspected.atMs)}
-                      cy={y(inspected.usedPercent)}
-                      r={4}
-                      fill={color}
-                    />
-                  ) : null}
+                  {samples.map(({ line, sample }) =>
+                    "usedPercent" in sample ? (
+                      <Circle
+                        key={line.pool.members[0]!.account.key}
+                        cx={x(sample.atMs)}
+                        cy={y(sample.usedPercent * line.scale)}
+                        r={4}
+                        fill={line.color}
+                      />
+                    ) : null,
+                  )}
                 </G>
               ) : null}
             </Svg>
@@ -447,7 +541,6 @@ export function UsageQuotaHistory({
           <Text className="text-2xs text-foreground-muted">{axisTime(to)}</Text>
         </View>
       </View>
-      <Text className="text-xs text-foreground-muted">{gt`Tap to inspect. Drag horizontally to zoom.`}</Text>
       {zoom ? (
         <Button
           size="compact"
@@ -459,30 +552,33 @@ export function UsageQuotaHistory({
           }}
         />
       ) : null}
-      {inspected ? (
+      {inspectAt !== null ? (
         <View className="gap-2 rounded-xl border border-border p-3">
-          <Text className="text-xs text-foreground">
-            {new Date(inspected.atMs).toLocaleString()}
-          </Text>
-          <Text className="text-xs text-foreground">
-            {inspected.kind === "forecast"
-              ? gt`Forecast`
-              : inspected.kind === "reading"
-                ? gt`Smoothed reading`
-                : gt`No readings`}
-          </Text>
-          {"usedPercent" in inspected ? (
-            <Text className="text-xs text-foreground">{gt`${{ percent: (capacity - inspected.usedPercent).toFixed(1) }}% remaining of ${{ capacity }}%`}</Text>
-          ) : null}
-          {"drainPerHour" in inspected && inspected.drainPerHour !== null ? (
-            <Text className="text-xs text-foreground">{gt`${{ rate: inspected.drainPerHour.toFixed(2) }}% per hour`}</Text>
-          ) : null}
-          {inspected.atMs <= now ? (
+          <Text className="text-xs text-foreground">{new Date(inspectAt).toLocaleString()}</Text>
+          {samples.map(({ line, sample }) => (
+            <View key={line.pool.members[0]!.account.key} className="gap-0.5">
+              <Text className="text-xs text-foreground">
+                {comparing ? `${line.label} · ` : ""}
+                {sample.kind === "forecast"
+                  ? gt`Forecast`
+                  : sample.kind === "reading"
+                    ? gt`Smoothed reading`
+                    : gt`No readings`}
+              </Text>
+              {"usedPercent" in sample ? (
+                <Text className="text-xs text-foreground">{gt`${{ percent: (capacity - sample.usedPercent * line.scale).toFixed(1) }}% remaining of ${{ capacity }}%`}</Text>
+              ) : null}
+              {"drainPerHour" in sample && sample.drainPerHour !== null ? (
+                <Text className="text-xs text-foreground">{gt`${{ rate: (sample.drainPerHour * line.scale).toFixed(2) }}% per hour`}</Text>
+              ) : null}
+            </View>
+          ))}
+          {!comparing && inspectAt <= now ? (
             <UsageQuotaAttribution
-              pool={pool}
+              pool={first.pool}
               environmentIds={environmentIds}
-              history={combined}
-              atMs={Math.floor(inspected.atMs / 3600000) * 3600000}
+              history={first}
+              atMs={Math.floor(inspectAt / 3600000) * 3600000}
               now={now}
               sinceMs={Math.min(graphRange.from, now - 7 * 86400000)}
               scopeEligible={scopeEligible}
@@ -491,24 +587,6 @@ export function UsageQuotaHistory({
           <Button size="compact" tone="text" label={gt`Close`} onPress={() => setInspectAt(null)} />
         </View>
       ) : null}
-      {lines.map(({ member, forecast }, index) => (
-        <Text key={member.account.key} className="text-xs text-foreground-muted">
-          {pool.members.length > 1
-            ? gt`Total`
-            : (member.account.displayName ??
-              member.account.email ??
-              gt`Account ${{ number: index + 1 }}`)}
-          {forecast && forecast.drainPerHour !== null
-            ? gt` · Drain ${{ rate: forecast.drainPerHour.toFixed(1) }}%/h`
-            : gt` · More history needed`}
-          {forecast && forecast.pacePerHour !== null
-            ? gt` · Window average ${{ rate: forecast.pacePerHour.toFixed(1) }}%/h`
-            : null}
-          {forecast && forecast.emptyAtMs !== null
-            ? gt` · Empty ${{ time: time(forecast.emptyAtMs) }}`
-            : null}
-        </Text>
-      ))}
     </View>
   );
 }

@@ -120,17 +120,42 @@ export function quotaPacePoints(
   window: Pick<ServerProviderUsageWindow, "resetsAt" | "windowDurationMins">,
   fromMs: number,
   toMs: number,
+  observedResets: readonly number[] = [],
 ): ProjectionPoint[] {
+  if (toMs <= fromMs) return [];
   const duration = (window.windowDurationMins ?? 0) * 60_000;
   const reset = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
-  if (!Number.isFinite(reset) || duration <= 0 || toMs <= fromMs) return [];
-  let start = reset + Math.floor((fromMs - reset) / duration) * duration;
-  const points = [{ atMs: fromMs, usedPercent: ((fromMs - start) / duration) * 100 }];
-  for (let boundary = start + duration; boundary <= toMs; boundary += duration) {
-    points.push({ atMs: boundary, usedPercent: 100 }, { atMs: boundary, usedPercent: 0 });
-    start = boundary;
+  const anchors = [...new Set(observedResets.filter(Number.isFinite))].sort((a, b) => a - b);
+  if (Number.isFinite(reset) && reset > (anchors.at(-1) ?? -Infinity)) anchors.push(reset);
+  const first = anchors[0];
+  const last = anchors.at(-1);
+  if (first === undefined || last === undefined) return [];
+
+  // Extend the schedule only outside the known intervals. Early resets change their lengths.
+  const boundaries: number[] = [];
+  if (duration > 0 && first > fromMs) {
+    const start = first + Math.floor((fromMs - first) / duration) * duration;
+    for (let at = start; at < first && at < toMs + duration; at += duration) boundaries.push(at);
   }
-  if (start < toMs) points.push({ atMs: toMs, usedPercent: ((toMs - start) / duration) * 100 });
+  boundaries.push(...anchors);
+  if (duration > 0 && last < toMs) {
+    for (let at = last + duration; at < toMs + duration; at += duration) boundaries.push(at);
+  }
+  const points: ProjectionPoint[] = [];
+  for (let i = 1; i < boundaries.length; i++) {
+    const start = boundaries[i - 1]!;
+    const end = boundaries[i]!;
+    if (end <= fromMs || start >= toMs) continue;
+    if (!points.length) {
+      const atMs = Math.max(start, fromMs);
+      points.push({ atMs, usedPercent: ((atMs - start) / (end - start)) * 100 });
+    }
+    if (end > toMs) {
+      points.push({ atMs: toMs, usedPercent: ((toMs - start) / (end - start)) * 100 });
+      break;
+    }
+    points.push({ atMs: end, usedPercent: 100 }, { atMs: end, usedPercent: 0 });
+  }
   return points;
 }
 
@@ -285,7 +310,7 @@ export function quotaPoolHistory(
       segments: single.segments,
       resets: single.resets,
       forecast: single.forecast,
-      pace: quotaPacePoints(single.member.window, from, to),
+      pace: quotaPacePoints(single.member.window, from, to, single.paceResets),
     };
   const points = sumQuotaSeries(
     lines.map((line) => line.segments.flatMap((segment) => segment.points)),
@@ -323,7 +348,9 @@ export function quotaPoolHistory(
     members: lines,
     segments,
     resets: [...new Set(lines.flatMap((line) => line.resets))].sort((a, b) => a - b),
-    pace: sumQuotaSeries(lines.map((line) => quotaPacePoints(line.member.window, from, to))),
+    pace: sumQuotaSeries(
+      lines.map((line) => quotaPacePoints(line.member.window, from, to, line.paceResets)),
+    ),
     forecast:
       forecastPoints.length === 0
         ? null
@@ -768,9 +795,19 @@ export function quotaHistoryLines(
       resetsAtMs: Number.isFinite(reset) ? reset : null,
     };
     const points = withCurrentReading(series?.points ?? [], current);
+    const history = quotaHistorySegments(points, options.fromMs);
+    let priorReset: number | null = null;
+    for (
+      let i = points.findLastIndex((point) => point[0] <= options.fromMs);
+      i > 0 && priorReset === null;
+      i--
+    ) {
+      priorReset = rolloverStart(points[i - 1]!, points[i]!);
+    }
     return {
       member,
-      ...quotaHistorySegments(points, options.fromMs),
+      ...history,
+      paceResets: priorReset === null ? history.resets : [priorReset, ...history.resets],
       forecast: forecastQuota(
         points,
         now,
