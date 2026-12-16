@@ -12,12 +12,10 @@ export function ProviderQuotaRing({
   pool,
   provider,
   now,
-  mode = "plans",
 }: {
   readonly provider?: ServerProvider;
   readonly pool: LimitPool;
   readonly now: number;
-  readonly mode?: "plans" | "windows";
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -40,7 +38,6 @@ export function ProviderQuotaRing({
   const label = window
     ? gt`${{ provider: name }}: ${{ remaining: format(remaining) }} remaining · ${{ window: window.label }}`
     : `${name} · ${(provider?.usageLimits && limitsNotice(provider.usageLimits, m)) ?? m(msg("No limits reported."))}`;
-  const sector = window ? 100 / window.members.length : 0;
   const accountCount = new Set(
     pool.windows.flatMap((entry) => entry.members.map((member) => member.account.key)),
   ).size;
@@ -54,13 +51,11 @@ export function ProviderQuotaRing({
         ) : (
           <div className="space-y-1">
             <p>{label}</p>
-            {mode === "windows"
-              ? pool.windows.map((entry) => (
-                  <p
-                    key={entry.id}
-                  >{gt`${{ window: entry.label }}: ${{ remaining: format(remainingShare(entry) * 100) }} remaining`}</p>
-                ))
-              : null}
+            {pool.windows.map((entry) => (
+              <p
+                key={entry.id}
+              >{gt`${{ window: entry.label }}: ${{ remaining: format(remainingShare(entry) * 100) }} remaining`}</p>
+            ))}
             {window.members.map((member, index) => (
               <p key={member.account.key} className="text-xs text-muted-foreground">
                 {gt`Plan ${{ index: index + 1 }}: ${{ plan: member.account.plan ?? member.account.displayName ?? name }} · ${{ remaining: format(remainingPercent(member.window)) }} remaining`}
@@ -94,7 +89,7 @@ export function ProviderQuotaRing({
                 strokeDasharray="4 4"
                 className="text-muted-foreground"
               />
-            ) : mode === "windows" ? (
+            ) : (
               ringWindows.map((entry, index, entries) => {
                 const left = Math.max(0, Math.min(100, remainingShare(entry) * 100));
                 const r = 18 - index * (7 / Math.max(1, entries.length));
@@ -123,63 +118,6 @@ export function ProviderQuotaRing({
                   </g>
                 );
               })
-            ) : (
-              <>
-                <circle
-                  cx="20"
-                  cy="20"
-                  r="18"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  className="text-muted-foreground/20"
-                />
-                <circle
-                  cx="20"
-                  cy="20"
-                  r="18"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  pathLength="100"
-                  strokeDasharray={`${remaining} ${100 - remaining}`}
-                  className="text-foreground/80"
-                />
-                {window.members.length > 1
-                  ? window.members.map((member, index) => {
-                      const width = Math.max(0, sector - Math.min(2, sector * 0.15));
-                      const fill = (width * remainingPercent(member.window)) / 100;
-                      return (
-                        <g key={member.account.key}>
-                          <circle
-                            cx="20"
-                            cy="20"
-                            r="14"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            pathLength="100"
-                            strokeDasharray={`${width} ${100 - width}`}
-                            strokeDashoffset={-sector * index}
-                            className="text-muted-foreground/20"
-                          />
-                          <circle
-                            cx="20"
-                            cy="20"
-                            r="14"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            pathLength="100"
-                            strokeDasharray={`${fill} ${100 - fill}`}
-                            strokeDashoffset={-sector * index}
-                            className="text-foreground/60"
-                          />
-                        </g>
-                      );
-                    })
-                  : null}
-              </>
             )}
           </svg>
           <ProviderInstanceIcon

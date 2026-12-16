@@ -6,24 +6,13 @@ import { serverEnvironment } from "../../state/server";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useUsageInterfaceOption } from "./usageInterface";
 
-export function ProviderQuotaRings({
-  environmentId,
-  mode = "plans",
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly mode?: "plans" | "windows";
-}) {
-  const enabled = useUsageInterfaceOption(mode === "windows" ? "sidebarQuotaRings" : "quotaRings");
-  return enabled ? <EnvironmentQuotaRings environmentId={environmentId} mode={mode} /> : null;
+export function ProviderQuotaRings({ environmentId }: { readonly environmentId: EnvironmentId }) {
+  return useUsageInterfaceOption("sidebarQuotaRings") ? (
+    <EnvironmentQuotaRings environmentId={environmentId} />
+  ) : null;
 }
 
-function EnvironmentQuotaRings({
-  environmentId,
-  mode,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly mode: "plans" | "windows";
-}) {
+function EnvironmentQuotaRings({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const minute = useNowMinute();
   if (!config) return null;
@@ -33,17 +22,14 @@ function EnvironmentQuotaRings({
       new Map([[environmentId, { entry: { target: { label: "" } }, serverConfig }]]),
     );
   const accounts = readAccounts(config);
-  const providers =
-    mode === "windows"
-      ? config.providers.filter(
-          (provider) =>
-            provider.enabled &&
-            ((provider.installed && isProviderAvailable(provider)) ||
-              Object.hasOwn(config.settings.providerInstances, provider.instanceId)),
-        )
-      : [];
+  const providers = config.providers.filter(
+    (provider) =>
+      provider.enabled &&
+      ((provider.installed && isProviderAvailable(provider)) ||
+        Object.hasOwn(config.settings.providerInstances, provider.instanceId)),
+  );
   const pools = collectLimitPools(
-    mode === "windows" ? accounts.filter((account) => account.sourceLabel !== null) : accounts,
+    accounts.filter((account) => account.sourceLabel !== null),
     now,
   );
   if (
@@ -65,13 +51,13 @@ function EnvironmentQuotaRings({
             key={`instance:${provider.instanceId}`}
             provider={provider}
             pool={pool ?? { driver: provider.driver, accounts: [], windows: [] }}
-            mode={mode}
+
             now={now}
           />
         );
       })}
       {pools.map((pool) => (
-        <ProviderQuotaRing key={`pool:${pool.driver}`} pool={pool} mode={mode} now={now} />
+        <ProviderQuotaRing key={`pool:${pool.driver}`} pool={pool} now={now} />
       ))}
     </div>
   );

@@ -67,11 +67,15 @@ export function BackgroundTaskButton(
   },
 ) {
   const { task, label, ...details } = props;
-  const item = details.turnItems.findLast((candidate) =>
-    task.itemId === undefined
-      ? (candidate.nativeItemRef?.nativeId || candidate.id) === (task.nativeItemId ?? task.taskId)
-      : candidate.id === task.itemId,
-  );
+  const item =
+    task.kind === "subagent"
+      ? details.turnItems.findLast((candidate) =>
+          task.itemId === undefined
+            ? (candidate.nativeItemRef?.nativeId || candidate.id) ===
+              (task.nativeItemId ?? task.taskId)
+            : candidate.id === task.itemId,
+        )
+      : undefined;
   const childThreadId =
     task.kind === "subagent"
       ? (task.childThreadId ?? (item?.type === "subagent" ? item.childThreadId : null))

@@ -24793,7 +24793,6 @@
   "6e6a9b4b98acc144": ["Cost: ", ["costShare"], " · ", ["cost"]],
   "e831cf2bcab3f956": "Some usage is unavailable or unpriced.",
   "667914cd0c4e3917": [["window"], ": ", ["remaining"], " remaining"],
-  "418dfef57fb18edf": "Composer provider quota rings",
   "55d9b0b5645a19cd": "Sidebar provider quota rings",
   "961e65145170666e": "Run T3 Custom's CLI as `t3-custom` from any terminal.",
   "15e589f086a19704": "T3 Custom home",
