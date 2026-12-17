@@ -436,52 +436,50 @@ function ProviderComparison({
     return { driver, pool, label, color, windows };
   });
   const plot = useQuotaPlot(series, now);
-  const windowTag = (pool: LimitPoolWindow) => {
-    if (pool.kind === "weekly") return gt({ context: "short for a weekly usage limit" })`W`;
-    if (pool.kind === "monthly") return gt({ context: "short for a monthly usage limit" })`M`;
-    // Session windows go by their length in hours, so a five-hour window reads 5.
-    const mins = pool.members[0]?.window.windowDurationMins;
-    return pool.kind === "session" && mins ? String(Math.round(mins / 60)) : pool.label;
-  };
-  const legend = (
-    <View className="flex-row flex-wrap gap-x-4">
-      {series.map(({ driver, pool, label, color, windows }) => {
-        const entry = (
-          <View className="min-h-11 flex-row items-center gap-1.5">
-            <View className="size-2 rounded-full" style={{ backgroundColor: color }} />
-            <Text className="text-xs text-foreground-muted">
-              {gt({
-                context:
-                  "chart legend entry: a provider, then its usage window such as W for weekly",
-              })`${{ provider: label }} (${{ window: windowTag(pool) }})`}
-            </Text>
+  const captions = series.map(({ driver, pool, label, windows }) => (
+    <View
+      key={driver}
+      pointerEvents="box-none"
+      className="flex-row items-end justify-between gap-2"
+    >
+      <View pointerEvents="none" className="h-6 flex-row items-center gap-1.5">
+        <ProviderIcon provider={driver} size={14} />
+        <Text className="text-xs font-t3-medium text-foreground">{label}</Text>
+      </View>
+      {windows.length === 1 ? (
+        <View pointerEvents="none" className="h-6 justify-center">
+          <Text className="text-xs text-foreground-muted">{pool.label}</Text>
+        </View>
+      ) : (
+        <Menu
+          accessibilityRole="button"
+          accessibilityLabel={`${label}, ${pool.label}`}
+          actions={windows.map((window) => ({
+            id: `${window.kind}:${window.id}`,
+            title: window.label,
+            state: window === pool ? "on" : undefined,
+          }))}
+          onPressAction={({ nativeEvent }) => {
+            const id = nativeEvent.event;
+            setSelection((prev) => ({ ...prev, [driver]: id }));
+          }}
+        >
+          {/* A full-size touch target that reaches up into the plot; the label stays in the band. */}
+          <View className="h-11 justify-end pl-2">
+            <View className="h-6 flex-row items-center gap-1">
+              <Text className="text-xs text-foreground-muted">{pool.label}</Text>
+              <SymbolView
+                name="chevron.down"
+                size={10}
+                tintColorClassName="accent-chevron"
+                type="monochrome"
+              />
+            </View>
           </View>
-        );
-        return windows.length === 1 ? (
-          <View key={driver} accessible accessibilityLabel={`${label}, ${pool.label}`}>
-            {entry}
-          </View>
-        ) : (
-          <Menu
-            key={driver}
-            accessibilityRole="button"
-            accessibilityLabel={`${label}, ${pool.label}`}
-            actions={windows.map((window) => ({
-              id: `${window.kind}:${window.id}`,
-              title: window.label,
-              state: window === pool ? "on" : undefined,
-            }))}
-            onPressAction={({ nativeEvent }) => {
-              const id = nativeEvent.event;
-              setSelection((prev) => ({ ...prev, [driver]: id }));
-            }}
-          >
-            {entry}
-          </Menu>
-        );
-      })}
+        </Menu>
+      )}
     </View>
-  );
+  ));
   return (
     <View className="gap-1 rounded-[24px] border-continuous bg-grouped-card px-4 py-2">
       <View className="flex-row items-center justify-between">
@@ -492,7 +490,7 @@ function ProviderComparison({
         <UsageQuotaHistory
           key={JSON.stringify(series.map(({ driver, pool }) => [driver, pool.kind, pool.id]))}
           plot={plot}
-          legend={legend}
+          captions={captions}
         />
       ) : null}
     </View>

@@ -12367,9 +12367,6 @@
   "25c7d7571a5d3ccf": "허용 안 함",
   "ab1e5c251a7e98be": ["구간 ", ["index"], ", ", ["account"], ", ", ["remaining"], "% 남음"],
   "94cdb67e3a37baf6": "계정 세부 정보 표시",
-  "af86f70d10ff7cab": "주",
-  "c6860e1a8b7ea1c5": "월",
-  "6e320a2d6e7b67bd": [["provider"], " (", ["window"], ")"],
   "4dc2eff55b627972": [
     "구간 ",
     ["index"],
