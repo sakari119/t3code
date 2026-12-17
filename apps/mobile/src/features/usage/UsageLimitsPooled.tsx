@@ -436,56 +436,6 @@ function ProviderComparison({
     return { driver, pool, label, color, windows };
   });
   const plot = useQuotaPlot(series, now);
-  const headers = series.map(({ driver, pool, label, color, windows }) => {
-    const { capacity, used } = quotaPoolTotals(pool);
-    const windowLabel = (
-      <View className="min-h-11 flex-row items-center gap-1">
-        <Text className="shrink text-sm text-foreground-muted" numberOfLines={1}>
-          {pool.label}
-        </Text>
-        {windows.length > 1 ? (
-          <SymbolView
-            name="chevron.down"
-            size={12}
-            tintColorClassName="accent-chevron"
-            type="monochrome"
-          />
-        ) : null}
-      </View>
-    );
-    return (
-      <View key={driver} className="flex-row items-center gap-2">
-        <View className="size-2.5 rounded-full" style={{ backgroundColor: color }} />
-        <Text numberOfLines={1} className="min-w-0 flex-1 text-sm font-t3-medium text-foreground">
-          {label}
-        </Text>
-        <View className="max-w-[42%]">
-          {windows.length === 1 ? (
-            windowLabel
-          ) : (
-            <Menu
-              accessibilityRole="button"
-              accessibilityLabel={`${label}, ${pool.label}`}
-              actions={windows.map((window) => ({
-                id: `${window.kind}:${window.id}`,
-                title: window.label,
-                state: window === pool ? "on" : undefined,
-              }))}
-              onPressAction={({ nativeEvent }) => {
-                const id = nativeEvent.event;
-                setSelection((prev) => ({ ...prev, [driver]: id }));
-              }}
-            >
-              {windowLabel}
-            </Menu>
-          )}
-        </View>
-        <Text className="w-12 text-right text-sm tabular-nums text-foreground">
-          {Math.round((100 * (capacity - used)) / capacity)}%
-        </Text>
-      </View>
-    );
-  });
   return (
     <View className="gap-1 rounded-[24px] border-continuous bg-grouped-card px-4 py-2">
       <View className="flex-row items-center justify-between">
@@ -493,11 +443,65 @@ function ProviderComparison({
         <GraphToggle expanded={plot.expanded} onPress={plot.toggle} label={gt`All providers`} />
       </View>
       {plot.expanded ? (
-        <UsageQuotaHistory
-          key={JSON.stringify(series.map(({ driver, pool }) => [driver, pool.kind, pool.id]))}
-          plot={plot}
-          headers={headers}
-        />
+        <>
+          {series.map(({ driver, pool, label, color, windows }) => {
+            const { capacity, used } = quotaPoolTotals(pool);
+            const windowLabel = (
+              <View className="min-h-11 flex-row items-center gap-1">
+                <Text className="shrink text-sm text-foreground-muted" numberOfLines={1}>
+                  {pool.label}
+                </Text>
+                {windows.length > 1 ? (
+                  <SymbolView
+                    name="chevron.down"
+                    size={12}
+                    tintColorClassName="accent-chevron"
+                    type="monochrome"
+                  />
+                ) : null}
+              </View>
+            );
+            return (
+              <View key={driver} className="flex-row items-center gap-2">
+                <View className="size-2.5 rounded-full" style={{ backgroundColor: color }} />
+                <Text
+                  numberOfLines={1}
+                  className="min-w-0 flex-1 text-sm font-t3-medium text-foreground"
+                >
+                  {label}
+                </Text>
+                <View className="max-w-[42%]">
+                  {windows.length === 1 ? (
+                    windowLabel
+                  ) : (
+                    <Menu
+                      accessibilityRole="button"
+                      accessibilityLabel={`${label}, ${pool.label}`}
+                      actions={windows.map((window) => ({
+                        id: `${window.kind}:${window.id}`,
+                        title: window.label,
+                        state: window === pool ? "on" : undefined,
+                      }))}
+                      onPressAction={({ nativeEvent }) => {
+                        const id = nativeEvent.event;
+                        setSelection((prev) => ({ ...prev, [driver]: id }));
+                      }}
+                    >
+                      {windowLabel}
+                    </Menu>
+                  )}
+                </View>
+                <Text className="w-12 text-right text-sm tabular-nums text-foreground">
+                  {Math.round((100 * (capacity - used)) / capacity)}%
+                </Text>
+              </View>
+            );
+          })}
+          <UsageQuotaHistory
+            key={JSON.stringify(series.map(({ driver, pool }) => [driver, pool.kind, pool.id]))}
+            plot={plot}
+          />
+        </>
       ) : null}
     </View>
   );
