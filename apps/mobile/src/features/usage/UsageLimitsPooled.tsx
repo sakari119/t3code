@@ -238,34 +238,43 @@ function PoolWindowCard({
   const drain = plot.lines[0]?.forecast?.drainPerHour;
   const summary = (
     <>
-      <View className="flex-row items-start justify-between gap-1">
-        <View className="min-w-0 flex-1 gap-1">
-          {label !== null ? (
-            <Text className="text-sm font-t3-medium text-foreground">{label ?? pool.label}</Text>
-          ) : null}
-          <View className="flex-row flex-wrap items-baseline gap-x-1.5">
-            <Text className="text-sm leading-(--text-3xl--line-height) text-foreground-muted">
-              {showUsed ? (
-                <Text className="text-3xl font-t3-bold tabular-nums text-foreground">{gt`${{ used: Math.round(totals.used) }}% used`}</Text>
-              ) : (
-                <T>
-                  <Text className="text-3xl font-t3-bold tabular-nums text-foreground">
-                    <Var>{totals.remaining}</Var>%
-                  </Text>{" "}
-                  left
-                </T>
-              )}
-              {totals.capacity > 100 ? ` ${gt`of ${{ capacity: totals.capacity }}%`}` : null}
-            </Text>
-            {drain != null ? (
-              <Text
-                accessibilityLabel={gt`${{ rate: drain.toFixed(1) }}% per hour`}
-                className="text-xs tabular-nums text-foreground-muted"
-              >{`↓ ${drain.toFixed(1)}%/h`}</Text>
-            ) : null}
-          </View>
+      <View className="flex-row items-center justify-end gap-2">
+        {label !== null ? (
+          <Text numberOfLines={1} className="min-w-0 flex-1 text-sm font-t3-medium text-foreground">
+            {label ?? pool.label}
+          </Text>
+        ) : null}
+        <View className="-my-2">
+          <GraphToggle expanded={plot.expanded} onPress={plot.toggle} label={label ?? pool.label} />
         </View>
-        <View className="max-w-[43%] items-end gap-1">
+      </View>
+      <View className="flex-row items-center justify-between gap-2">
+        <View className="min-w-0 flex-1">
+          <View className="flex-row items-center gap-1.5">
+            <Text className="text-3xl font-t3-bold tabular-nums text-foreground">
+              {showUsed ? Math.round(totals.used) : totals.remaining}%
+            </Text>
+            <View className="shrink">
+              {drain != null ? (
+                <Text
+                  accessibilityLabel={gt`${{ rate: drain.toFixed(1) }}% per hour`}
+                  className="text-xs tabular-nums text-foreground-muted"
+                >{`↓ ${drain.toFixed(1)}%/h`}</Text>
+              ) : null}
+              <Text className="text-sm text-foreground-muted">
+                {showUsed ? (
+                  <T context="consumed usage percentage">used</T>
+                ) : (
+                  <T context="remaining usage percentage">left</T>
+                )}
+              </Text>
+            </View>
+          </View>
+          {totals.capacity > 100 ? (
+            <Text className="text-xs text-foreground-muted">{gt`of ${{ capacity: totals.capacity }}%`}</Text>
+          ) : null}
+        </View>
+        <View className="max-w-[48%] items-end gap-1">
           {pool.pace ? (
             <Text className="text-right text-xs text-foreground-tertiary">
               {m(PACE_LABEL[pool.pace])}
@@ -281,9 +290,6 @@ function PoolWindowCard({
               )}
             </Text>
           ) : null}
-        </View>
-        <View className="-mt-3">
-          <GraphToggle expanded={plot.expanded} onPress={plot.toggle} label={label ?? pool.label} />
         </View>
       </View>
       {description ? <Text className="text-xs text-foreground-muted">{description}</Text> : null}

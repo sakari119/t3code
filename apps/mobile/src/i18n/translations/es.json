@@ -14066,21 +14066,6 @@
   ],
   "c868b348e6b2f4b0": "Quitar de la cola",
   "a8edc9a3b31cf829": "¿Quitar de la cola?",
-  "15e5138588b1ae1d": [
-    "Queda un",
-    " ",
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "v": "v"
-        },
-        " %"
-      ]
-    }
-  ],
   "794c799ae95f95cd": "Unpriced",
   "9c774c025c34022c": "Untitled",
   "df8d798c22d9d592": "Other project",
@@ -14178,5 +14163,7 @@
   "46377bad527326ed": "Descargar",
   "5b1c5de444b1e917": "No se pudo descargar el archivo",
   "f5ea36fd92d68aca": "Archivo guardado",
-  "d69119a3189ead69": "Las actualizaciones requieren una conexión activa. Android puede pausarlas en segundo plano."
+  "d69119a3189ead69": "Las actualizaciones requieren una conexión activa. Android puede pausarlas en segundo plano.",
+  "8df7cab528d61531": "usado",
+  "a00e74aaa421c524": "restante"
 }

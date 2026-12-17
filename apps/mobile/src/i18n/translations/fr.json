@@ -14107,21 +14107,6 @@
   ],
   "c868b348e6b2f4b0": "Retirer de la file d’attente",
   "a8edc9a3b31cf829": "Retirer de la file d’attente ?",
-  "15e5138588b1ae1d": [
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "v": "v"
-        },
-        " %"
-      ]
-    },
-    " ",
-    "restants"
-  ],
   "794c799ae95f95cd": "Unpriced",
   "9c774c025c34022c": "Untitled",
   "df8d798c22d9d592": "Other project",
@@ -14219,5 +14204,7 @@
   "46377bad527326ed": "Télécharger",
   "5b1c5de444b1e917": "Impossible de télécharger le fichier",
   "f5ea36fd92d68aca": "Fichier enregistré",
-  "d69119a3189ead69": "Les mises à jour nécessitent une connexion active. Android peut les suspendre en arrière-plan."
+  "d69119a3189ead69": "Les mises à jour nécessitent une connexion active. Android peut les suspendre en arrière-plan.",
+  "8df7cab528d61531": "utilisés",
+  "a00e74aaa421c524": "restant"
 }

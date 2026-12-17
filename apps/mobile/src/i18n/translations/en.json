@@ -13839,21 +13839,6 @@
   ],
   "c868b348e6b2f4b0": "Remove from queue",
   "a8edc9a3b31cf829": "Remove from queue?",
-  "15e5138588b1ae1d": [
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "left"
-  ],
   "794c799ae95f95cd": "Unpriced",
   "9c774c025c34022c": "Untitled",
   "df8d798c22d9d592": "Other project",
@@ -13951,5 +13936,7 @@
   "46377bad527326ed": "Download",
   "5b1c5de444b1e917": "Could not download file",
   "f5ea36fd92d68aca": "File saved",
-  "d69119a3189ead69": "Updates require an active connection. Android can pause them in the background."
+  "d69119a3189ead69": "Updates require an active connection. Android can pause them in the background.",
+  "8df7cab528d61531": "used",
+  "a00e74aaa421c524": "left"
 }

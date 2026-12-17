@@ -13920,21 +13920,6 @@
   ],
   "c868b348e6b2f4b0": "Ta bort från kön",
   "a8edc9a3b31cf829": "Ta bort från kön?",
-  "15e5138588b1ae1d": [
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "v": "v"
-        },
-        " %"
-      ]
-    },
-    " ",
-    "kvar"
-  ],
   "794c799ae95f95cd": "Unpriced",
   "9c774c025c34022c": "Untitled",
   "df8d798c22d9d592": "Other project",
@@ -14032,5 +14017,7 @@
   "46377bad527326ed": "Ladda ned",
   "5b1c5de444b1e917": "Det gick inte att hämta filen",
   "f5ea36fd92d68aca": "Filen sparad",
-  "d69119a3189ead69": "Uppdateringar kräver en aktiv anslutning. Android kan pausa dem i bakgrunden."
+  "d69119a3189ead69": "Uppdateringar kräver en aktiv anslutning. Android kan pausa dem i bakgrunden.",
+  "8df7cab528d61531": "använt",
+  "a00e74aaa421c524": "kvar"
 }

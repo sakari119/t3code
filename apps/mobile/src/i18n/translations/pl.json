@@ -15151,21 +15151,6 @@
   ],
   "c868b348e6b2f4b0": "Usuń z kolejki",
   "a8edc9a3b31cf829": "Usuń z kolejki?",
-  "15e5138588b1ae1d": [
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "pozostało"
-  ],
   "794c799ae95f95cd": "Unpriced",
   "9c774c025c34022c": "Untitled",
   "df8d798c22d9d592": "Other project",
@@ -15263,5 +15248,7 @@
   "46377bad527326ed": "Pobierz",
   "5b1c5de444b1e917": "Nie można pobrać pliku",
   "f5ea36fd92d68aca": "Plik zapisany",
-  "d69119a3189ead69": "Aktualizacje wymagają aktywnego połączenia. Android może je wstrzymać w tle."
+  "d69119a3189ead69": "Aktualizacje wymagają aktywnego połączenia. Android może je wstrzymać w tle.",
+  "8df7cab528d61531": "wykorzystano",
+  "a00e74aaa421c524": "zostało"
 }
