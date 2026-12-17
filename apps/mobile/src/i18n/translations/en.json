@@ -12945,6 +12945,9 @@
   "25c7d7571a5d3ccf": "Don't allow",
   "ab1e5c251a7e98be": ["Segment ", ["index"], ", ", ["account"], ", ", ["remaining"], "% left"],
   "94cdb67e3a37baf6": "Show account details",
+  "af86f70d10ff7cab": "W",
+  "c6860e1a8b7ea1c5": "M",
+  "6e320a2d6e7b67bd": [["provider"], " (", ["window"], ")"],
   "4dc2eff55b627972": [
     "Segment ",
     ["index"],

@@ -9,7 +9,7 @@ import {
 } from "@t3tools/shared/usageLimitHistory";
 import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
 import { msg, part, plural, useGT, useMessages } from "gt-react-native";
-import { useId, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import {
   Circle,
@@ -211,9 +211,11 @@ export function useQuotaPlot(
 export function UsageQuotaHistory({
   plot,
   scopeEligible,
+  legend,
 }: {
   readonly plot: ReturnType<typeof useQuotaPlot>;
   readonly scopeEligible?: boolean;
+  readonly legend?: ReactNode;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -592,6 +594,7 @@ export function UsageQuotaHistory({
           <Text className="text-2xs text-foreground-muted">{axisTime(from)}</Text>
           <Text className="text-2xs text-foreground-muted">{axisTime(to)}</Text>
         </View>
+        {legend}
       </View>
       {zoom ? (
         <Button
