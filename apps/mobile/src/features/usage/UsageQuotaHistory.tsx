@@ -2,7 +2,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { createQuotaHistoryAtomFamily } from "@t3tools/client-runtime/state/usage";
 import {
   quotaGraphDays,
-  quotaGraphRange,
   quotaHistoryLines,
   quotaPoolHistory,
   smoothQuotaReading,
@@ -34,6 +33,7 @@ import { serverEnvironment } from "../../state/server";
 import { Button } from "../../components/ui/Button";
 import { UsageQuotaAttribution } from "./UsageQuotaAttribution";
 
+const DAY_MS = 86_400_000;
 const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
 
 function ForecastMenu<Value extends number>({
@@ -119,6 +119,7 @@ export function useQuotaPlot(
   now: number,
   initiallyExpanded = false,
 ) {
+  const [rangeDays, setRangeDays] = useState(7);
   const [hours, setHours] = useState<1 | 3 | 6 | 12 | 24>(6);
   const [multiplier, setMultiplier] = useState(1);
   const [showPace, setShowPace] = useState(true);
@@ -135,15 +136,9 @@ export function useQuotaPlot(
       ),
     ),
   ].sort();
-  const ranges = series.map(({ pool }) =>
-    quotaGraphRange({
-      kind: pool.kind,
-      windows: pool.members.map((member) => member.window),
-      now,
-    }),
-  );
-  const graphRange = ranges.reduce((a, b) => (a.horizonMs <= b.horizonMs ? a : b));
-  const { horizonMs, historyDays } = graphRange;
+  const horizonMs = Math.min(rangeDays, 7) * DAY_MS;
+  const graphRange = { from: now - rangeDays * DAY_MS, to: now + horizonMs };
+  const historyDays = Math.min(90, Math.max(14, rangeDays + 1));
   const histories = useAtomValue(
     historyAtom(JSON.stringify({ environmentIds, days: historyDays })),
   );
@@ -153,7 +148,7 @@ export function useQuotaPlot(
       hours,
       multiplier,
       horizonMs,
-      fromMs: Math.floor(Math.min(graphRange.from, now - 7 * 86400000) / 3600000) * 3600000,
+      fromMs: Math.floor(Math.min(graphRange.from, now - 7 * DAY_MS) / 3600000) * 3600000,
     });
     const combined = quotaPoolHistory(members, graphRange.from, graphRange.to);
     const scale = comparing ? 100 / capacity : 1;
@@ -182,6 +177,8 @@ export function useQuotaPlot(
     comparing,
     environmentIds,
     graphRange,
+    rangeDays,
+    setRangeDays,
     hours,
     setHours,
     multiplier,
@@ -206,6 +203,8 @@ export function UsageQuotaHistory({
     comparing,
     environmentIds,
     graphRange,
+    rangeDays,
+    setRangeDays,
     hours,
     setHours,
     multiplier,
@@ -225,7 +224,7 @@ export function UsageQuotaHistory({
   const capacity = comparing ? 100 : first.capacity;
   const from = zoom?.from ?? graphRange.from;
   const to = zoom?.to ?? graphRange.to;
-  const hourlyLabels = to - from <= 86400000;
+  const hourlyLabels = to - from <= DAY_MS;
   const atX = (position: number) =>
     from + Math.max(0, Math.min(1, position / Math.max(1, width))) * (to - from);
   const x = (at: number) => ((at - from) / (to - from)) * width;
@@ -260,6 +259,24 @@ export function UsageQuotaHistory({
   return (
     <View className="gap-2 border-t border-border pt-1">
       <View className="flex-row items-center justify-between gap-1">
+        <ForecastMenu
+          label={gt`History`}
+          compact={gt`${{ count: rangeDays }}d`}
+          selected={rangeDays}
+          onSelect={(value) => {
+            setRangeDays(value);
+            setZoom(null);
+            setInspectAt(null);
+            setDrag(null);
+          }}
+          options={[1, 2, 3, 4, 5, 6, 7, 14, 30, 60, 90].map((count) => ({
+            value: count,
+            label: gt`${plural(
+              { count },
+              { one: part`${{ count }} day`, other: part`${{ count }} days` },
+            )}`,
+          }))}
+        />
         <ForecastMenu
           label={gt`Drain`}
           compact={gt`${{ hours }}h`}
@@ -296,10 +313,20 @@ export function UsageQuotaHistory({
       <View className="gap-1">
         <View className="flex-row justify-between">
           <Text className="text-2xs text-foreground-muted">{capacity}%</Text>
-          <Text className="text-2xs text-foreground-muted">
-            {now >= from && now <= to ? gt`Now` : gt`History`}
-          </Text>
-          <Text className="text-2xs text-foreground-muted">{gt`Forecast`}</Text>
+          {now >= from && now <= to ? (
+            <Text
+              numberOfLines={1}
+              className="absolute w-16 text-center text-2xs text-foreground-muted"
+              style={{ left: Math.max(36, Math.min(width - 64, x(now) - 32)) }}
+            >
+              {gt`Now`}
+            </Text>
+          ) : null}
+          {to < now || x(now) < width - 110 ? (
+            <Text className="text-2xs text-foreground-muted">
+              {to < now ? gt`History` : gt`Forecast`}
+            </Text>
+          ) : null}
         </View>
         <View
           onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
@@ -584,7 +611,7 @@ export function UsageQuotaHistory({
               history={first}
               atMs={Math.floor(inspectAt / 3600000) * 3600000}
               now={now}
-              sinceMs={Math.min(graphRange.from, now - 7 * 86400000)}
+              sinceMs={Math.min(graphRange.from, now - 7 * DAY_MS)}
               scopeEligible={scopeEligible}
             />
           ) : null}
