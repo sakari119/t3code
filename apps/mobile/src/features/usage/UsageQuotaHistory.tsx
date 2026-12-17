@@ -10,7 +10,7 @@ import {
 } from "@t3tools/shared/usageLimitHistory";
 import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
 import { msg, part, plural, useGT, useMessages } from "gt-react-native";
-import { useId, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import {
   Circle,
@@ -20,10 +20,12 @@ import {
   Line,
   LinearGradient,
   Path,
+  Pattern,
   Rect,
   Stop,
   Svg,
 } from "react-native-svg";
+import { useResolveClassNames } from "uniwind";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -34,7 +36,27 @@ import { Button } from "../../components/ui/Button";
 import { UsageQuotaAttribution } from "./UsageQuotaAttribution";
 
 const DAY_MS = 86_400_000;
+const LANE_HEIGHT = 44;
 const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
+
+/** Forecast stretches with nothing left, from the first empty point until a reset refills it. */
+function emptySpans(
+  points: readonly { readonly atMs: number; readonly usedPercent: number }[],
+  capacity: number,
+) {
+  const spans: { start: number; end: number }[] = [];
+  let start: number | null = null;
+  for (const point of points) {
+    if (point.usedPercent >= capacity) start ??= point.atMs;
+    else if (start !== null) {
+      spans.push({ start, end: point.atMs });
+      start = null;
+    }
+  }
+  const end = points.at(-1)?.atMs;
+  if (start !== null && end !== undefined) spans.push({ start, end });
+  return spans;
+}
 
 function ForecastMenu<Value extends number>({
   label,
@@ -191,12 +213,16 @@ export function useQuotaPlot(
 export function UsageQuotaHistory({
   plot,
   scopeEligible,
+  headers,
 }: {
   readonly plot: ReturnType<typeof useQuotaPlot>;
   readonly scopeEligible?: boolean;
+  /** When comparing, each line gets its own lane under the header at the same index. */
+  readonly headers?: readonly ReactNode[];
 }) {
   const gt = useGT();
   const m = useMessages();
+  const { color: hatchColor } = useResolveClassNames("text-foreground-muted");
   const {
     now,
     lines,
@@ -220,42 +246,313 @@ export function UsageQuotaHistory({
   const clipId = `quota-plot-${useId().replace(/:/g, "")}`;
   const first = lines[0];
   if (!first) return null;
-  const color = first.color;
   const capacity = comparing ? 100 : first.capacity;
+  // Overlaid sawtooths tangle, so comparing gives each line a short lane on the shared time axis.
+  const height = comparing ? LANE_HEIGHT : 180;
+  const top = comparing ? 2 : 8;
+  const bottom = comparing ? LANE_HEIGHT - 2 : 162;
   const from = zoom?.from ?? graphRange.from;
   const to = zoom?.to ?? graphRange.to;
   const hourlyLabels = to - from <= DAY_MS;
   const atX = (position: number) =>
     from + Math.max(0, Math.min(1, position / Math.max(1, width))) * (to - from);
   const x = (at: number) => ((at - from) / (to - from)) * width;
-  const y = (used: number) => 8 + (Math.max(0, Math.min(capacity, used)) / capacity) * 154;
+  const y = (used: number) =>
+    top + (Math.max(0, Math.min(capacity, used)) / capacity) * (bottom - top);
   const days = quotaGraphDays(from, to);
-  const gradientId = `${clipId}-fill`;
   const samples =
     inspectAt === null
       ? []
       : lines.map((line) => ({ line, sample: quotaGraphSample(line, inspectAt) }));
+  // Two points at one time are a reset: lift the pen there instead of stroking a full-height cliff.
   const path = (
     points: readonly { readonly atMs: number; readonly usedPercent: number }[],
     scale = 1,
+    lift = true,
   ) =>
     points
       .map(
         (point, index) =>
-          `${index === 0 ? "M" : "L"}${x(point.atMs).toFixed(1)},${y(point.usedPercent * scale).toFixed(1)}`,
+          `${index === 0 || (lift && points[index - 1]?.atMs === point.atMs) ? "M" : "L"}${x(point.atMs).toFixed(1)},${y(point.usedPercent * scale).toFixed(1)}`,
       )
       .join(" ");
-  const area = (points: Parameters<typeof path>[0]) => {
+  const area = (points: Parameters<typeof path>[0], scale = 1) => {
     const first = points[0];
     const last = points.at(-1);
     if (!first || !last) return "";
-    return `${path(points)} L${x(last.atMs).toFixed(1)},${y(capacity)} L${x(first.atMs).toFixed(1)},${y(capacity)} Z`;
+    return `${path(points, scale, false)} L${x(last.atMs).toFixed(1)},${y(capacity)} L${x(first.atMs).toFixed(1)},${y(capacity)} Z`;
   };
   const axisTime = (at: number) =>
     new Intl.DateTimeFormat(
       undefined,
       hourlyLabels ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" },
     ).format(at);
+  const renderPlot = (line: (typeof lines)[number], index: number) => {
+    const { segments, resets, forecast, pace, scale, used, color } = line;
+    const id = `${clipId}-${index}`;
+    const sample = samples[index]?.sample;
+    return (
+      <View
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+        onTouchStart={(event) => {
+          touch.current = { x: event.nativeEvent.locationX, y: event.nativeEvent.locationY };
+        }}
+        onMoveShouldSetResponder={(event) => {
+          const start = touch.current;
+          return (
+            start !== null &&
+            Math.abs(event.nativeEvent.locationX - start.x) > 8 &&
+            Math.abs(event.nativeEvent.locationX - start.x) >
+              Math.abs(event.nativeEvent.locationY - start.y)
+          );
+        }}
+        onResponderGrant={(event) => {
+          const start = atX(touch.current?.x ?? event.nativeEvent.locationX);
+          setDrag({ start, end: atX(event.nativeEvent.locationX) });
+          setInspectAt(null);
+        }}
+        onResponderMove={(event) => {
+          if (drag) setDrag({ ...drag, end: atX(event.nativeEvent.locationX) });
+        }}
+        onResponderRelease={(event) => {
+          if (drag) {
+            const end = atX(event.nativeEvent.locationX);
+            if (Math.abs(x(end) - x(drag.start)) >= 8 && Math.abs(end - drag.start) >= 60000)
+              setZoom({ from: Math.min(end, drag.start), to: Math.max(end, drag.start) });
+          }
+          setDrag(null);
+          touch.current = null;
+        }}
+        onResponderTerminate={() => {
+          setDrag(null);
+          touch.current = null;
+        }}
+        onResponderTerminationRequest={() => false}
+        onTouchEnd={(event) => {
+          const start = touch.current;
+          if (
+            !drag &&
+            start &&
+            Math.abs(event.nativeEvent.locationX - start.x) < 8 &&
+            Math.abs(event.nativeEvent.locationY - start.y) < 8
+          )
+            setInspectAt(atX(event.nativeEvent.locationX));
+        }}
+        style={{ height }}
+        accessibilityRole="adjustable"
+        accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+        onAccessibilityAction={(event) =>
+          setInspectAt(
+            Math.max(
+              from,
+              Math.min(
+                to,
+                (inspectAt ?? from) +
+                  ((event.nativeEvent.actionName === "increment" ? 1 : -1) * (to - from)) / 100,
+              ),
+            ),
+          )
+        }
+        accessibilityLabel={
+          comparing
+            ? `${line.label}, ${gt`Recorded quota and estimated future quota, from left to right`}`
+            : gt`Recorded quota and estimated future quota, from left to right`
+        }
+      >
+        {width > 0 ? (
+          <Svg width={width} height={height} accessible={false} pointerEvents="none">
+            <Defs>
+              <LinearGradient
+                id={`${id}-fill`}
+                x1={0}
+                x2={0}
+                y1={y(0)}
+                y2={y(capacity)}
+                gradientUnits="userSpaceOnUse"
+              >
+                <Stop offset="0%" stopColor={color} stopOpacity={0.28} />
+                <Stop offset="100%" stopColor={color} stopOpacity={0.015} />
+              </LinearGradient>
+              <ClipPath id={`${id}-clip`}>
+                <Rect
+                  x={0}
+                  y={0}
+                  width={width}
+                  height={comparing ? height : 170}
+                  rx={comparing ? 6 : 0}
+                />
+              </ClipPath>
+              {/* The account bars hatch used quota the same way. */}
+              <Pattern id={`${id}-empty`} width={6} height={6} patternUnits="userSpaceOnUse">
+                <Path
+                  d="M-1 1L1 -1M0 6L6 0M5 7L7 5"
+                  stroke={typeof hatchColor === "string" ? hatchColor : color}
+                  strokeWidth={1}
+                  opacity={0.3}
+                />
+              </Pattern>
+            </Defs>
+            <G clipPath={`url(#${id}-clip)`} pointerEvents="none">
+              {comparing ? (
+                <Rect width={width} height={height} fill={color} fillOpacity={0.06} />
+              ) : null}
+              {days.map((day) => (
+                <G key={day.startMs}>
+                  {day.weekend ? (
+                    <Rect
+                      x={x(Math.max(from, day.startMs))}
+                      y={y(0)}
+                      width={x(Math.min(to, day.endMs)) - x(Math.max(from, day.startMs))}
+                      height={y(capacity) - y(0)}
+                      fill={color}
+                      fillOpacity={0.055}
+                    />
+                  ) : null}
+                  {day.startMs >= from ? (
+                    <Line
+                      x1={x(day.startMs)}
+                      x2={x(day.startMs)}
+                      y1={y(0)}
+                      y2={y(capacity)}
+                      stroke={color}
+                      opacity={0.1}
+                    />
+                  ) : null}
+                </G>
+              ))}
+              {comparing
+                ? null
+                : [0, capacity / 2, capacity].map((level) => (
+                    <Line
+                      key={level}
+                      x1={0}
+                      x2={width}
+                      y1={y(level)}
+                      y2={y(level)}
+                      stroke={color}
+                      opacity={0.15}
+                    />
+                  ))}
+              {emptySpans(forecast?.points ?? [], line.capacity).map((span) => (
+                <Rect
+                  key={span.start}
+                  x={x(span.start)}
+                  y={y(0)}
+                  width={x(span.end) - x(span.start)}
+                  height={y(capacity) - y(0)}
+                  fill={`url(#${id}-empty)`}
+                />
+              ))}
+              <Line
+                x1={x(now)}
+                x2={x(now)}
+                y1={0}
+                y2={comparing ? height : 170}
+                stroke={color}
+                opacity={0.5}
+              />
+              {showPace ? (
+                <Path
+                  d={path(pace, scale)}
+                  fill="none"
+                  stroke={color}
+                  strokeOpacity={0.22}
+                  strokeWidth={1}
+                />
+              ) : null}
+              <G fill={`url(#${id}-fill)`} stroke="none">
+                {segments.map((segment) => (
+                  <Path
+                    key={`fill:${segment.kind}:${segment.points[0]!.atMs}`}
+                    d={area(segment.points, scale)}
+                  />
+                ))}
+                {forecast ? <Path d={area(forecast.points, scale)} opacity={0.5} /> : null}
+              </G>
+              {segments.map((segment) =>
+                segment.kind === "gap" ? (
+                  <Path
+                    key={`gap:${segment.points[0]!.atMs}`}
+                    d={path(segment.points, scale)}
+                    stroke={color}
+                    strokeWidth={1.5}
+                    strokeDasharray="1 4"
+                    strokeLinecap="round"
+                    opacity={0.6}
+                    fill="none"
+                  />
+                ) : segment.points.length === 1 ? (
+                  <Circle
+                    key={`reading:${segment.points[0]!.atMs}`}
+                    cx={x(segment.points[0]!.atMs)}
+                    cy={y(segment.points[0]!.usedPercent * scale)}
+                    r={1.5}
+                    fill={color}
+                  />
+                ) : (
+                  <Path
+                    key={`reading:${segment.points[0]!.atMs}`}
+                    d={path(segment.points, scale)}
+                    stroke={color}
+                    strokeWidth={2}
+                    strokeLinejoin="round"
+                    fill="none"
+                  />
+                ),
+              )}
+              {forecast ? (
+                <Path
+                  d={path(forecast.points, scale)}
+                  stroke={color}
+                  strokeWidth={2}
+                  strokeDasharray="5 4"
+                  fill="none"
+                />
+              ) : null}
+            </G>
+            {comparing
+              ? null
+              : [...resets, ...(forecast?.resets ?? [])]
+                  .filter((at) => at >= from && at <= to)
+                  .map((at) => <Path key={at} d={`M${x(at) - 3},174 l3,-5 l3,5 Z`} fill={color} />)}
+            {now >= from && now <= to ? (
+              <Circle cx={x(now)} cy={y(used * scale)} r={3} fill={color} />
+            ) : null}
+            {drag ? (
+              <Rect
+                x={Math.min(x(drag.start), x(drag.end))}
+                y={y(0)}
+                width={Math.abs(x(drag.end) - x(drag.start))}
+                height={y(capacity) - y(0)}
+                fill={color}
+                opacity={0.15}
+              />
+            ) : null}
+            {inspectAt !== null ? (
+              <G pointerEvents="none">
+                <Line
+                  x1={x(inspectAt)}
+                  x2={x(inspectAt)}
+                  y1={y(0)}
+                  y2={y(capacity)}
+                  stroke={color}
+                  strokeDasharray="2 3"
+                />
+                {sample && "usedPercent" in sample ? (
+                  <Circle
+                    cx={x(sample.atMs)}
+                    cy={y(sample.usedPercent * scale)}
+                    r={4}
+                    fill={color}
+                  />
+                ) : null}
+              </G>
+            ) : null}
+          </Svg>
+        ) : null}
+      </View>
+    );
+  };
   return (
     <View className="gap-2 border-t border-border pt-1">
       <View className="flex-row items-center justify-between gap-1">
@@ -311,264 +608,48 @@ export function UsageQuotaHistory({
         />
       </View>
       <View className="gap-1">
+        {comparing ? (
+          <View className="gap-2">
+            {lines.map((line, index) => (
+              <View key={line.pool.members[0]!.account.key}>
+                {headers?.[index]}
+                {renderPlot(line, index)}
+              </View>
+            ))}
+          </View>
+        ) : (
+          <>
+            <View className="flex-row justify-between">
+              <Text className="text-2xs text-foreground-muted">{capacity}%</Text>
+              {now >= from && now <= to ? (
+                <Text
+                  numberOfLines={1}
+                  className="absolute w-16 text-center text-2xs text-foreground-muted"
+                  style={{ left: Math.max(36, Math.min(width - 64, x(now) - 32)) }}
+                >
+                  {gt`Now`}
+                </Text>
+              ) : null}
+              {to < now || x(now) < width - 110 ? (
+                <Text className="text-2xs text-foreground-muted">
+                  {to < now ? gt`History` : gt`Forecast`}
+                </Text>
+              ) : null}
+            </View>
+            {renderPlot(first, 0)}
+          </>
+        )}
         <View className="flex-row justify-between">
-          <Text className="text-2xs text-foreground-muted">{capacity}%</Text>
-          {now >= from && now <= to ? (
+          <Text className="text-2xs text-foreground-muted">{axisTime(from)}</Text>
+          {comparing && x(now) > 72 && x(now) < width - 72 ? (
             <Text
               numberOfLines={1}
               className="absolute w-16 text-center text-2xs text-foreground-muted"
-              style={{ left: Math.max(36, Math.min(width - 64, x(now) - 32)) }}
+              style={{ left: x(now) - 32 }}
             >
               {gt`Now`}
             </Text>
           ) : null}
-          {to < now || x(now) < width - 110 ? (
-            <Text className="text-2xs text-foreground-muted">
-              {to < now ? gt`History` : gt`Forecast`}
-            </Text>
-          ) : null}
-        </View>
-        <View
-          onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-          onTouchStart={(event) => {
-            touch.current = { x: event.nativeEvent.locationX, y: event.nativeEvent.locationY };
-          }}
-          onMoveShouldSetResponder={(event) => {
-            const start = touch.current;
-            return (
-              start !== null &&
-              Math.abs(event.nativeEvent.locationX - start.x) > 8 &&
-              Math.abs(event.nativeEvent.locationX - start.x) >
-                Math.abs(event.nativeEvent.locationY - start.y)
-            );
-          }}
-          onResponderGrant={(event) => {
-            const start = atX(touch.current?.x ?? event.nativeEvent.locationX);
-            setDrag({ start, end: atX(event.nativeEvent.locationX) });
-            setInspectAt(null);
-          }}
-          onResponderMove={(event) => {
-            if (drag) setDrag({ ...drag, end: atX(event.nativeEvent.locationX) });
-          }}
-          onResponderRelease={(event) => {
-            if (drag) {
-              const end = atX(event.nativeEvent.locationX);
-              if (Math.abs(x(end) - x(drag.start)) >= 8 && Math.abs(end - drag.start) >= 60000)
-                setZoom({ from: Math.min(end, drag.start), to: Math.max(end, drag.start) });
-            }
-            setDrag(null);
-            touch.current = null;
-          }}
-          onResponderTerminate={() => {
-            setDrag(null);
-            touch.current = null;
-          }}
-          onResponderTerminationRequest={() => false}
-          onTouchEnd={(event) => {
-            const start = touch.current;
-            if (
-              !drag &&
-              start &&
-              Math.abs(event.nativeEvent.locationX - start.x) < 8 &&
-              Math.abs(event.nativeEvent.locationY - start.y) < 8
-            )
-              setInspectAt(atX(event.nativeEvent.locationX));
-          }}
-          style={{ height: 180 }}
-          accessibilityRole="adjustable"
-          accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-          onAccessibilityAction={(event) =>
-            setInspectAt(
-              Math.max(
-                from,
-                Math.min(
-                  to,
-                  (inspectAt ?? from) +
-                    ((event.nativeEvent.actionName === "increment" ? 1 : -1) * (to - from)) / 100,
-                ),
-              ),
-            )
-          }
-          accessibilityLabel={gt`Recorded quota and estimated future quota, from left to right`}
-        >
-          {width > 0 ? (
-            <Svg width={width} height={180} accessible={false} pointerEvents="none">
-              <G pointerEvents="none">
-                {days.map((day) => (
-                  <G key={day.startMs}>
-                    {day.weekend ? (
-                      <Rect
-                        x={x(Math.max(from, day.startMs))}
-                        y={y(0)}
-                        width={x(Math.min(to, day.endMs)) - x(Math.max(from, day.startMs))}
-                        height={y(capacity) - y(0)}
-                        fill={color}
-                        fillOpacity={0.055}
-                      />
-                    ) : null}
-                    {day.startMs >= from ? (
-                      <Line
-                        x1={x(day.startMs)}
-                        x2={x(day.startMs)}
-                        y1={y(0)}
-                        y2={y(capacity)}
-                        stroke={color}
-                        opacity={0.1}
-                      />
-                    ) : null}
-                  </G>
-                ))}
-              </G>
-              {[0, capacity / 2, capacity].map((used) => (
-                <Line
-                  key={used}
-                  x1={0}
-                  x2={width}
-                  y1={y(used)}
-                  y2={y(used)}
-                  stroke={color}
-                  opacity={0.15}
-                />
-              ))}
-              <Line x1={x(now)} x2={x(now)} y1={0} y2={170} stroke={color} opacity={0.5} />
-              <Defs>
-                <LinearGradient
-                  id={gradientId}
-                  x1={0}
-                  x2={0}
-                  y1={y(0)}
-                  y2={y(capacity)}
-                  gradientUnits="userSpaceOnUse"
-                >
-                  <Stop offset="0%" stopColor={color} stopOpacity={0.28} />
-                  <Stop offset="100%" stopColor={color} stopOpacity={0.015} />
-                </LinearGradient>
-                <ClipPath id={clipId}>
-                  <Rect x={0} y={0} width={width} height={170} />
-                </ClipPath>
-              </Defs>
-              {showPace ? (
-                <G
-                  clipPath={`url(#${clipId})`}
-                  fill="none"
-                  stroke={color}
-                  strokeOpacity={0.22}
-                  strokeWidth={1}
-                  pointerEvents="none"
-                >
-                  {lines.map(({ pool, pace, scale, color: lineColor }) => (
-                    <Path
-                      key={pool.members[0]!.account.key}
-                      stroke={lineColor}
-                      d={path(pace, scale)}
-                    />
-                  ))}
-                </G>
-              ) : null}
-              {lines.map(({ pool, segments, resets, forecast, color: lineColor, scale, used }) => (
-                <G key={pool.members[0]!.account.key}>
-                  <G clipPath={`url(#${clipId})`}>
-                    {comparing ? null : (
-                      <G fill={`url(#${gradientId})`} stroke="none" pointerEvents="none">
-                        {segments.map((segment) => (
-                          <Path
-                            key={`fill:${segment.kind}:${segment.points[0]!.atMs}`}
-                            d={area(segment.points)}
-                          />
-                        ))}
-                        {forecast ? <Path d={area(forecast.points)} opacity={0.5} /> : null}
-                      </G>
-                    )}
-                    {segments.map((segment) =>
-                      segment.kind === "gap" ? (
-                        <Path
-                          key={`gap:${segment.points[0]!.atMs}`}
-                          d={path(segment.points, scale)}
-                          stroke={lineColor}
-                          strokeWidth={1.5}
-                          strokeDasharray="1 4"
-                          strokeLinecap="round"
-                          opacity={0.6}
-                          fill="none"
-                        />
-                      ) : segment.points.length === 1 ? (
-                        <Circle
-                          key={`reading:${segment.points[0]!.atMs}`}
-                          cx={x(segment.points[0]!.atMs)}
-                          cy={y(segment.points[0]!.usedPercent * scale)}
-                          r={1.5}
-                          fill={lineColor}
-                        />
-                      ) : (
-                        <Path
-                          key={`reading:${segment.points[0]!.atMs}`}
-                          d={path(segment.points, scale)}
-                          stroke={lineColor}
-                          strokeWidth={2}
-                          strokeLinejoin="round"
-                          fill="none"
-                        />
-                      ),
-                    )}
-                    {forecast ? (
-                      <Path
-                        d={path(forecast.points, scale)}
-                        stroke={lineColor}
-                        strokeWidth={2}
-                        strokeDasharray="5 4"
-                        fill="none"
-                      />
-                    ) : null}
-                  </G>
-                  {[...resets, ...(forecast?.resets ?? [])]
-                    .filter((at) => at >= from && at <= to)
-                    .map((at) => (
-                      <Path key={at} d={`M${x(at) - 3},174 l3,-5 l3,5 Z`} fill={lineColor} />
-                    ))}
-                  {now >= from && now <= to ? (
-                    <Circle cx={x(now)} cy={y(used * scale)} r={3} fill={lineColor} />
-                  ) : null}
-                </G>
-              ))}
-              {drag ? (
-                <Rect
-                  x={Math.min(x(drag.start), x(drag.end))}
-                  y={8}
-                  width={Math.abs(x(drag.end) - x(drag.start))}
-                  height={154}
-                  fill={color}
-                  opacity={0.15}
-                />
-              ) : null}
-              {inspectAt !== null ? (
-                <G pointerEvents="none">
-                  <Line
-                    x1={x(inspectAt)}
-                    x2={x(inspectAt)}
-                    y1={8}
-                    y2={162}
-                    stroke={color}
-                    strokeDasharray="2 3"
-                  />
-                  {samples.map(({ line, sample }) =>
-                    "usedPercent" in sample ? (
-                      <Circle
-                        key={line.pool.members[0]!.account.key}
-                        cx={x(sample.atMs)}
-                        cy={y(sample.usedPercent * line.scale)}
-                        r={4}
-                        fill={line.color}
-                      />
-                    ) : null,
-                  )}
-                </G>
-              ) : null}
-            </Svg>
-          ) : null}
-        </View>
-        <View className="flex-row justify-between">
-          <Text className="text-2xs text-foreground-muted">0%</Text>
-          <Text className="text-2xs text-foreground-muted">{axisTime(from)}</Text>
           <Text className="text-2xs text-foreground-muted">{axisTime(to)}</Text>
         </View>
       </View>
