@@ -102,6 +102,22 @@ export function quotaGraphDays(fromMs: number, toMs: number) {
   return days;
 }
 
+/** Forecast stretches with nothing left, from the first empty point until a reset refills it. */
+export function quotaEmptySpans(points: readonly ProjectionPoint[], capacity: number) {
+  const spans: { startMs: number; endMs: number }[] = [];
+  let startMs: number | null = null;
+  for (const point of points) {
+    if (point.usedPercent >= capacity) startMs ??= point.atMs;
+    else if (startMs !== null) {
+      spans.push({ startMs, endMs: point.atMs });
+      startMs = null;
+    }
+  }
+  const endMs = points.at(-1)?.atMs;
+  if (startMs !== null && endMs !== undefined) spans.push({ startMs, endMs });
+  return spans;
+}
+
 export function quotaPacePoints(
   window: Pick<ServerProviderUsageWindow, "resetsAt" | "windowDurationMins">,
   fromMs: number,

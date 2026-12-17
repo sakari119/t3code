@@ -5,6 +5,8 @@ import {
   quotaPoolHistory,
   smoothQuotaReading,
   quotaPoolTotals,
+  quotaEmptySpans,
+  quotaGraphDays,
   quotaGraphSample,
 } from "@t3tools/shared/usageLimitHistory";
 import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
@@ -38,25 +40,6 @@ const DAY_MS = 86_400_000;
 const LANE_HEIGHT = 72;
 const LANE_PLOT_BOTTOM = 48;
 const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
-
-/** Forecast stretches with nothing left, from the first empty point until a reset refills it. */
-function emptySpans(
-  points: readonly { readonly atMs: number; readonly usedPercent: number }[],
-  capacity: number,
-) {
-  const spans: { start: number; end: number }[] = [];
-  let start: number | null = null;
-  for (const point of points) {
-    if (point.usedPercent >= capacity) start ??= point.atMs;
-    else if (start !== null) {
-      spans.push({ start, end: point.atMs });
-      start = null;
-    }
-  }
-  const end = points.at(-1)?.atMs;
-  if (start !== null && end !== undefined) spans.push({ start, end });
-  return spans;
-}
 
 function ForecastMenu<Value extends number>({
   label,
@@ -263,17 +246,19 @@ export function UsageQuotaHistory({
     inspectAt === null
       ? []
       : lines.map((line) => ({ line, sample: quotaGraphSample(line, inspectAt) }));
-  // Forecast and pace lift the pen at resets, so the only verticals are recorded resets and Now.
+  const days = quotaGraphDays(from, to);
+  // Given emptyAt, the line skips stretches that stay empty; the hatch shows those instead.
   const path = (
     points: readonly { readonly atMs: number; readonly usedPercent: number }[],
     scale = 1,
-    lift = false,
+    emptyAt = Infinity,
   ) =>
     points
-      .map(
-        (point, index) =>
-          `${index === 0 || (lift && points[index - 1]?.atMs === point.atMs) ? "M" : "L"}${x(point.atMs).toFixed(1)},${y(point.usedPercent * scale).toFixed(1)}`,
-      )
+      .map((point, index) => {
+        const previous = points[index - 1];
+        const move = !previous || (previous.usedPercent >= emptyAt && point.usedPercent >= emptyAt);
+        return `${move ? "M" : "L"}${x(point.atMs).toFixed(1)},${y(point.usedPercent * scale).toFixed(1)}`;
+      })
       .join(" ");
   const area = (points: Parameters<typeof path>[0], scale = 1) => {
     const first = points[0];
@@ -392,29 +377,53 @@ export function UsageQuotaHistory({
                   />
                 </Pattern>
               </Defs>
-              {comparing
-                ? null
-                : [0, capacity / 2, capacity].map((level) => (
-                    <Line
-                      key={level}
-                      x1={0}
-                      x2={width}
-                      y1={y(level)}
-                      y2={y(level)}
-                      stroke={color}
-                      opacity={0.15}
-                    />
-                  ))}
               <G clipPath={`url(#${id}-clip)`} pointerEvents="none">
                 {comparing ? (
                   <Rect width={width} height={height} fill={color} fillOpacity={0.06} />
                 ) : null}
-                {emptySpans(forecast?.points ?? [], line.capacity).map((span) => (
+                {days.map((day) => (
+                  <G key={day.startMs}>
+                    {day.weekend ? (
+                      <Rect
+                        x={x(Math.max(from, day.startMs))}
+                        y={y(0)}
+                        width={x(Math.min(to, day.endMs)) - x(Math.max(from, day.startMs))}
+                        height={y(capacity) - y(0)}
+                        fill={color}
+                        fillOpacity={0.055}
+                      />
+                    ) : null}
+                    {day.startMs >= from ? (
+                      <Line
+                        x1={x(day.startMs)}
+                        x2={x(day.startMs)}
+                        y1={y(0)}
+                        y2={y(capacity)}
+                        stroke={color}
+                        opacity={0.1}
+                      />
+                    ) : null}
+                  </G>
+                ))}
+                {comparing
+                  ? null
+                  : [0, capacity / 2, capacity].map((level) => (
+                      <Line
+                        key={level}
+                        x1={0}
+                        x2={width}
+                        y1={y(level)}
+                        y2={y(level)}
+                        stroke={color}
+                        opacity={0.15}
+                      />
+                    ))}
+                {quotaEmptySpans(forecast?.points ?? [], line.capacity).map((span) => (
                   <Rect
-                    key={span.start}
-                    x={x(span.start)}
+                    key={span.startMs}
+                    x={x(span.startMs)}
                     y={y(0)}
-                    width={x(span.end) - x(span.start)}
+                    width={x(span.endMs) - x(span.startMs)}
                     height={y(capacity) - y(0)}
                     fill={`url(#${id}-empty)`}
                   />
@@ -438,7 +447,7 @@ export function UsageQuotaHistory({
                 </G>
                 {showPace ? (
                   <Path
-                    d={path(pace, scale, true)}
+                    d={path(pace, scale)}
                     fill="none"
                     stroke={color}
                     strokeOpacity={0.55}
@@ -478,7 +487,7 @@ export function UsageQuotaHistory({
                 )}
                 {forecast ? (
                   <Path
-                    d={path(forecast.points, scale, true)}
+                    d={path(forecast.points, scale, line.capacity)}
                     stroke={color}
                     strokeWidth={2}
                     strokeDasharray="5 4"

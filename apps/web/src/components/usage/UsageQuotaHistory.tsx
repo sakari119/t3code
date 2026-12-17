@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createQuotaHistoryAtomFamily } from "@t3tools/client-runtime/state/usage";
 import {
+  quotaEmptySpans,
   quotaGraphDays,
   quotaGraphRange,
   quotaHistoryLines,
@@ -95,12 +96,17 @@ export function UsageQuotaHistory({
   const { capacity, used } = quotaPoolTotals(pool);
   const x = (at: number) => left + ((at - from) / (to - from)) * (right - left);
   const y = (used: number) => 18 + (Math.max(0, Math.min(capacity, used)) / capacity) * 160;
-  const path = (points: readonly { readonly atMs: number; readonly usedPercent: number }[]) =>
+  // Given emptyAt, the line skips stretches that stay empty; the hatch shows those instead.
+  const path = (
+    points: readonly { readonly atMs: number; readonly usedPercent: number }[],
+    emptyAt = Infinity,
+  ) =>
     points
-      .map(
-        (point, index) =>
-          `${index === 0 ? "M" : "L"}${x(point.atMs).toFixed(1)},${y(point.usedPercent).toFixed(1)}`,
-      )
+      .map((point, index) => {
+        const previous = points[index - 1];
+        const move = !previous || (previous.usedPercent >= emptyAt && point.usedPercent >= emptyAt);
+        return `${move ? "M" : "L"}${x(point.atMs).toFixed(1)},${y(point.usedPercent).toFixed(1)}`;
+      })
       .join(" ");
   const area = (points: Parameters<typeof path>[0]) => {
     const first = points[0];
@@ -368,7 +374,28 @@ export function UsageQuotaHistory({
             <clipPath id={clipId}>
               <rect x={left} y={0} width={right - left} height={196} />
             </clipPath>
+            {/* The mobile graph hatches the same stretches the same way. */}
+            <pattern id={`${clipId}-empty`} width={6} height={6} patternUnits="userSpaceOnUse">
+              <path
+                d="M-1 1L1 -1M0 6L6 0M5 7L7 5"
+                stroke="var(--muted-foreground)"
+                strokeWidth={1}
+                opacity={0.3}
+              />
+            </pattern>
           </defs>
+          <g clipPath={`url(#${clipId})`} aria-hidden="true" pointerEvents="none">
+            {quotaEmptySpans(combined.forecast?.points ?? [], capacity).map((span) => (
+              <rect
+                key={span.startMs}
+                x={x(span.startMs)}
+                y={y(0)}
+                width={x(span.endMs) - x(span.startMs)}
+                height={y(capacity) - y(0)}
+                fill={`url(#${clipId}-empty)`}
+              />
+            ))}
+          </g>
           {showPace ? (
             <g
               clipPath={`url(#${clipId})`}
@@ -430,7 +457,9 @@ export function UsageQuotaHistory({
                     <path key={`reading:${segment.points[0]!.atMs}`} d={path(segment.points)} />
                   ),
                 )}
-                {forecast ? <path d={path(forecast.points)} strokeDasharray="5 4" /> : null}
+                {forecast ? (
+                  <path d={path(forecast.points, capacity)} strokeDasharray="5 4" />
+                ) : null}
               </g>
               {now >= from && now <= to ? (
                 <circle cx={x(now)} cy={y(member.window.usedPercent)} r={3} fill={color} />
