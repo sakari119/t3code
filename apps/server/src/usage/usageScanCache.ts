@@ -416,11 +416,8 @@ export function decodeScanCache(
     ) {
       continue;
     }
-    // Keep history for deleted rollouts, but re-parse incompatible reducer state:
-    // v13 1h cache writes, v14 Codex ledgers, v15 rewound Codex counters,
-    // v17 time-keyed Grok turns, v18 Grok modelCalls, v19 Claude thinking tokens,
-    // v21 Grok negative model costs, `grokTurnFallback` all-zero Grok model counts.
-    // Custom v19 omitted Claude thinking tokens. Upstream caches lack Codex reasoning effort.
+    // Keep deleted rollouts. Reparse available records when the reducer changes.
+    // Custom v19 omits Claude thinking tokens. Upstream caches lack Codex reasoning effort.
     const legacy =
       (entry.p === "claude" && version < 20) ||
       (entry.p === "grok" && (version < 21 || root.grokTurnFallback !== true)) ||
