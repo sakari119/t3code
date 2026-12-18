@@ -1,8 +1,7 @@
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { msg } from "gt-react-native";
-import { m } from "../../i18n/messages";
+import { getMessages, msg } from "gt-react-native";
 import { appAtomRegistry as registry } from "../../state/atom-registry";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
 import { environmentProjects } from "../../state/projects";
@@ -16,6 +15,7 @@ const labels = {
   waiting: msg({ context: "thread status" })`Waiting`,
   preparing: msg({ context: "thread status, its workspace is being set up" })`Setting up`,
   input: msg({ context: "thread status, waiting for user input" })`Input`,
+  action: msg({ context: "thread status, waiting for user action" })`Action required`,
   approval: msg({ context: "thread status, waiting for approval" })`Approval`,
   request: msg({ context: "thread status, a guest request is waiting" })`Request`,
   limited: msg({ context: "thread status, usage limit reached" })`Limited`,
@@ -126,15 +126,14 @@ export function installLocalAgentNotifications() {
           if (prev?.visible) cancelLocalNotification(path);
           continue;
         }
-        const post = (alert: boolean) =>
-          updateLocalNotification(
-            path,
-            title,
-            watch.preview ? `${m(labels[status])} · ${watch.preview}` : m(labels[status]),
-            alert,
-            ongoing,
-          );
-        post(!ongoing && (prev?.status !== status || prev.runId !== runId));
+        const post = async (alert: boolean) => {
+          const m = await getMessages();
+          if (watches.get(path) !== watch) return;
+          const label = m(labels[status]);
+          const body = watch.preview ? `${label} · ${watch.preview}` : label;
+          updateLocalNotification(path, title, body, alert, ongoing);
+        };
+        void post(!ongoing && (prev?.status !== status || prev.runId !== runId));
         if (!runId || !ongoing) continue;
         const detail = environmentThreadDetails.threadAtom({
           environmentId: thread.environmentId,
@@ -163,7 +162,7 @@ export function installLocalAgentNotifications() {
                 ?.trim();
               if (line && line !== watch.preview) {
                 watch.preview = line;
-                post(false);
+                void post(false);
               }
             }, 1500);
           },

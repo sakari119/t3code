@@ -5,14 +5,14 @@ import type {
 } from "@t3tools/contracts";
 import type { buildUsageDetails } from "./usageDetails.ts";
 import * as DateTime from "effect/DateTime";
-import { mFallback, msg, type M } from "gt-i18n";
+import { mSource, msg, type M } from "gt-i18n";
 
 export type UsageDetails = ReturnType<typeof buildUsageDetails>;
 export type UsageDetailsAmount = UsageDetails["total"];
 export type UsageDetailsMetric = "cost" | "tokens";
 export type UsagePartKey = "input" | "cacheRead" | "cacheWrite" | "output" | "unallocated";
 
-export function usageAgentTierLabel(depth: number | null, resolve: M = mFallback): string {
+export function usageAgentTierLabel(depth: number | null, resolve: M = mSource): string {
   switch (depth) {
     case null:
       return resolve(msg("Unknown tier"));

@@ -1,12 +1,11 @@
 import * as Application from "expo-application";
 import Constants from "expo-constants";
 import { requireOptionalNativeModule } from "expo";
-import { msg } from "gt-react-native";
+import { getMessages, msg } from "gt-react-native";
 import { applyApkUpdate, type ApkInstaller } from "./apkInstaller";
 import { DISTRIBUTION } from "@t3tools/shared/distribution";
 
 import * as Dialog from "../../components/ui/Dialog";
-import { m } from "../../i18n/messages";
 import type { GithubApkUpdateOptions } from "./github-apk-updates.types";
 
 const native = requireOptionalNativeModule<ApkInstaller>("T3NativeControls");
@@ -34,6 +33,7 @@ export async function checkGithubApkUpdate(options: GithubApkUpdateOptions): Pro
 
 async function performCheck(options: GithubApkUpdateOptions): Promise<void> {
   if (!native) return;
+  const m = await getMessages();
   const state = options.onStateChange ?? (() => {});
   state("checking");
   const response = await fetch(DISTRIBUTION.androidUpdateUrl, {

@@ -14,7 +14,7 @@ import { useGT, useLocale } from "gt-react";
 
 import { serverEnvironment } from "../../state/server";
 import { UsageProjectTable } from "./UsageProjectTable";
-import type { EnvironmentUsageStatus } from "../../state/usage";
+import type { EnvironmentUsageStatus } from "@t3tools/client-runtime/state/usage-selection";
 
 const attributionAtom = createUsageAttributionAtomFamily(serverEnvironment);
 

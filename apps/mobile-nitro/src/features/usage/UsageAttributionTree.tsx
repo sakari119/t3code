@@ -3,7 +3,7 @@ import {
   createUsageAttributionAtomFamily,
   usageAttributionKey,
 } from "@t3tools/client-runtime/state/usage";
-import type { UsageSummaryInput } from "@t3tools/contracts";
+import type { UsageProviderKind, UsageSummaryInput } from "@t3tools/contracts";
 import {
   buildUsageAttribution,
   usageProjectRoots,
@@ -28,10 +28,12 @@ const attributionAtom = createUsageAttributionAtomFamily(serverEnvironment);
 export function UsageAttributionTree({
   input,
   environments,
+  hiddenProviders,
   metric,
 }: {
   readonly input: UsageSummaryInput;
   readonly environments: readonly EnvironmentUsageStatus[];
+  readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
   readonly metric: "cost" | "tokens";
 }) {
   const theme = useTheme();
@@ -41,7 +43,7 @@ export function UsageAttributionTree({
   const { responses, ready } = useAtomValue(
     attributionAtom(usageAttributionKey(input, environments)),
   );
-  const view = buildUsageAttribution(ready);
+  const view = buildUsageAttribution(ready, hiddenProviders);
   const hasCoverage = ready.length > view.incompatibleEnvironmentIds.length;
   const format = (totals: AttributedUsageTotals) =>
     metric === "tokens"

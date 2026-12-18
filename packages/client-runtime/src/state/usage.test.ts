@@ -87,6 +87,7 @@ function harness(ids = ["a"], modelFilters: Record<string, UsageModelFilter> = {
         environmentId: EnvironmentId;
         input: UsageSummaryInput;
       }) => get(environmentId).attributionQuery,
+      holdUsageSummary: (_registry, _target, run) => run(() => {}),
       usageModelFilterAtom: (environmentId: EnvironmentId) =>
         Atom.make<UsageModelFilter | undefined>(modelFilters[environmentId]),
       refreshUsageRates: {

@@ -5,10 +5,9 @@ import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { ProjectCreateNewResult } from "@t3tools/contracts";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useRef, useState } from "react";
 import { canTurnThreadIntoProject } from "../../hooks/useThreadActions";
-import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readThreadShell } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
@@ -71,6 +70,7 @@ export function CreateProjectWithChatsDialog({
   readonly onCreated: () => void;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const create = useAtomCommand(projectEnvironment.createNew, { reportFailure: false });
   const move = useAtomCommand(projectEnvironment.moveThreadWorkspace, { reportFailure: false });
   const [name, setName] = useState("");
