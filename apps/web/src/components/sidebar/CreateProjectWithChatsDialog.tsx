@@ -82,6 +82,58 @@ export function CreateProjectWithChatsDialog({
     project?.workspaceRoot ??
     (root && name.trim() ? getNewProjectPathPreview(root, name.trim()) : root);
   const unavailable = gt`Thread action unavailable`;
+  const createAndMove = async () => {
+    const environmentId = chats[0]!.environmentId;
+    let destination = project;
+    if (!destination) {
+      const result = await create({ environmentId, input: { name: name.trim() } });
+      if (result._tag === "Failure") {
+        setError(
+          errorDisplayMessage(squashAtomCommandFailure(result), m) ??
+            gt`Could not create the project`,
+        );
+        return;
+      }
+      destination = result.value;
+      setProject(destination);
+      onCreated();
+      if (destination.commitError)
+        toastManager.add({
+          type: "warning",
+          title: gt`Created ${{ name: name.trim() }} without a first commit`,
+          description: destination.commitError,
+        });
+    }
+    for (const [index, chat] of remaining.entries()) {
+      if (!selectedChatsProjectRoot([chat])) {
+        setError(chat.title + ": " + unavailable);
+        return;
+      }
+      const result = await move({
+        environmentId,
+        input: {
+          threadId: chat.id,
+          target: { type: "project", projectId: destination.projectId },
+        },
+      });
+      if (result._tag === "Failure") {
+        setError(
+          chat.title +
+            ": " +
+            (errorDisplayMessage(squashAtomCommandFailure(result), m) ??
+              gt`Could not change the workspace.`),
+        );
+        return;
+      }
+      setRemaining(remaining.slice(index + 1));
+    }
+    toastManager.add({
+      type: "success",
+      title: gt`Project created`,
+      description: destination.workspaceRoot,
+    });
+    close();
+  };
   const submit = async () => {
     if (busy.current || !name.trim()) return;
     if (!selectedChatsProjectRoot(remaining)) {
@@ -91,61 +143,10 @@ export function CreateProjectWithChatsDialog({
     busy.current = true;
     setPending(true);
     setError(null);
-    try {
-      const environmentId = chats[0]!.environmentId;
-      let destination = project;
-      if (!destination) {
-        const result = await create({ environmentId, input: { name: name.trim() } });
-        if (result._tag === "Failure") {
-          setError(
-            errorDisplayMessage(squashAtomCommandFailure(result), m) ??
-              gt`Could not create the project`,
-          );
-          return;
-        }
-        destination = result.value;
-        setProject(destination);
-        onCreated();
-        if (destination.commitError)
-          toastManager.add({
-            type: "warning",
-            title: gt`Created ${{ name: name.trim() }} without a first commit`,
-            description: destination.commitError,
-          });
-      }
-      for (const [index, chat] of remaining.entries()) {
-        if (!selectedChatsProjectRoot([chat])) {
-          setError(chat.title + ": " + unavailable);
-          return;
-        }
-        const result = await move({
-          environmentId,
-          input: {
-            threadId: chat.id,
-            target: { type: "project", projectId: destination.projectId },
-          },
-        });
-        if (result._tag === "Failure") {
-          setError(
-            chat.title +
-              ": " +
-              (errorDisplayMessage(squashAtomCommandFailure(result), m) ??
-                gt`Could not change the workspace.`),
-          );
-          return;
-        }
-        setRemaining(remaining.slice(index + 1));
-      }
-      toastManager.add({
-        type: "success",
-        title: gt`Project created`,
-        description: destination.workspaceRoot,
-      });
-      close();
-    } finally {
+    await createAndMove().finally(() => {
       busy.current = false;
       setPending(false);
-    }
+    });
   };
   return (
     <Dialog
