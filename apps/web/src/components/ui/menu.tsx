@@ -1,5 +1,5 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import { CheckIcon, ChevronRightIcon, SearchIcon } from "lucide-react";
+import { CheckIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, SearchIcon } from "lucide-react";
 import type * as React from "react";
 
 import { cn } from "~/lib/utils";
@@ -194,7 +194,7 @@ function MenuCheckboxItem({
   indicatorPlacement = "start",
   ...props
 }: MenuPrimitive.CheckboxItem.Props & {
-  variant?: "default" | "icon" | "switch";
+  variant?: "default" | "icon" | "switch" | "visibility";
   indicatorPlacement?: "start" | "end";
 }) {
   const trailingIndicator = variant !== "switch" && indicatorPlacement === "end";
@@ -224,6 +224,15 @@ function MenuCheckboxItem({
           >
             <span className="pointer-events-none block aspect-square h-full in-[[data-slot=menu-checkbox-item][data-checked]]:origin-[var(--thumb-size)_50%] origin-left in-[[data-slot=menu-checkbox-item][data-checked]]:translate-x-[calc(var(--thumb-size)-4px)] in-[[data-slot=menu-checkbox-item]:active]:not-data-disabled:scale-x-110 in-[[data-slot=menu-checkbox-item]:active]:rounded-[var(--thumb-size)/calc(var(--thumb-size)*1.10)] rounded-(--thumb-size) bg-background shadow-sm/5 [transition:translate_.15s,border-radius_.15s,scale_.1s_.1s,transform-origin_.15s]" />
           </MenuPrimitive.CheckboxItemIndicator>
+        </>
+      ) : variant === "visibility" ? (
+        <>
+          {checked ? (
+            <EyeIcon aria-hidden />
+          ) : (
+            <EyeOffIcon aria-hidden className="text-muted-foreground" />
+          )}
+          <span>{children}</span>
         </>
       ) : (
         <>

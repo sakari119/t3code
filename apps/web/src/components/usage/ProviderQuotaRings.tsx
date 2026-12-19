@@ -49,15 +49,20 @@ function EnvironmentQuotaRings({ environmentId }: { readonly environmentId: Envi
         return (
           <ProviderQuotaRing
             key={`instance:${provider.instanceId}`}
+            environmentId={environmentId}
             provider={provider}
             pool={pool ?? { driver: provider.driver, accounts: [], windows: [] }}
-
             now={now}
           />
         );
       })}
       {pools.map((pool) => (
-        <ProviderQuotaRing key={`pool:${pool.driver}`} pool={pool} now={now} />
+        <ProviderQuotaRing
+          environmentId={environmentId}
+          key={`pool:${pool.driver}`}
+          pool={pool}
+          now={now}
+        />
       ))}
     </div>
   );
