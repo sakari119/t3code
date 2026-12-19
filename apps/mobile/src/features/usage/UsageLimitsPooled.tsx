@@ -423,6 +423,7 @@ function ProviderComparison({
   readonly now: number;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const colors = useProviderColors();
   const [selection, setSelection] = useState<Record<string, string>>({});
   const series = pools.map(({ driver, windows }, index) => {
@@ -436,50 +437,84 @@ function ProviderComparison({
     return { driver, pool, label, color, windows };
   });
   const plot = useQuotaPlot(series, now);
-  const captions = series.map(({ driver, pool, label, windows }) => (
-    <View
-      key={driver}
-      pointerEvents="box-none"
-      className="flex-row items-end justify-between gap-2"
-    >
-      <View pointerEvents="none" className="h-6 flex-row items-center gap-1.5">
-        <ProviderIcon provider={driver} size={14} />
-        <Text className="text-xs font-t3-medium text-foreground">{label}</Text>
-      </View>
-      {windows.length === 1 ? (
-        <View pointerEvents="none" className="h-6 justify-center">
-          <Text className="text-xs text-foreground-muted">{pool.label}</Text>
-        </View>
-      ) : (
-        <Menu
-          accessibilityRole="button"
-          accessibilityLabel={`${label}, ${pool.label}`}
-          actions={windows.map((window) => ({
-            id: `${window.kind}:${window.id}`,
-            title: window.label,
-            state: window === pool ? "on" : undefined,
-          }))}
-          onPressAction={({ nativeEvent }) => {
-            const id = nativeEvent.event;
-            setSelection((prev) => ({ ...prev, [driver]: id }));
-          }}
-        >
-          {/* A full-size touch target that reaches up into the plot; the label stays in the band. */}
-          <View className="h-11 justify-end pl-2">
-            <View className="h-6 flex-row items-center gap-1">
-              <Text className="text-xs text-foreground-muted">{pool.label}</Text>
-              <SymbolView
-                name="chevron.down"
-                size={10}
-                tintColorClassName="accent-chevron"
-                type="monochrome"
-              />
-            </View>
+  const captions = series.map(({ driver, pool, label, windows }) => {
+    const next = pool.resets.find((reset) => reset.at > now);
+    const reset = next ? resetLabels(next.member.window, now, m) : null;
+    return (
+      <View
+        key={driver}
+        pointerEvents="box-none"
+        className="flex-1 flex-row items-end justify-between gap-2"
+      >
+        {reset ? (
+          <View
+            pointerEvents="none"
+            accessible
+            accessibilityLabel={reset.full}
+            className="absolute top-0 right-0 max-w-[45%] flex-row items-center gap-1 rounded-md bg-grouped-card/80 px-1.5 py-0.5"
+          >
+            <SymbolView
+              name="arrow.clockwise"
+              size={12}
+              tintColorClassName="accent-foreground"
+              type="monochrome"
+            />
+            <Text numberOfLines={1} className="shrink text-xs tabular-nums text-foreground">
+              {reset.compact}
+            </Text>
           </View>
-        </Menu>
-      )}
-    </View>
-  ));
+        ) : null}
+        <View
+          pointerEvents="none"
+          className="h-6 shrink flex-row items-center gap-1.5 rounded-md bg-grouped-card/80 px-1.5"
+        >
+          <ProviderIcon provider={driver} size={14} />
+          <Text numberOfLines={1} className="shrink text-xs font-t3-medium text-foreground">
+            {label}
+          </Text>
+        </View>
+        {windows.length === 1 ? (
+          <View
+            pointerEvents="none"
+            className="h-6 max-w-[52%] justify-center rounded-md bg-grouped-card/80 px-1.5"
+          >
+            <Text numberOfLines={1} className="shrink text-xs text-foreground">
+              {pool.label}
+            </Text>
+          </View>
+        ) : (
+          <Menu
+            accessibilityRole="button"
+            accessibilityLabel={`${label}, ${pool.label}`}
+            style={{ maxWidth: "52%" }}
+            actions={windows.map((window) => ({
+              id: `${window.kind}:${window.id}`,
+              title: window.label,
+              state: window === pool ? "on" : undefined,
+            }))}
+            onPressAction={({ nativeEvent }) => {
+              const id = nativeEvent.event;
+              setSelection((prev) => ({ ...prev, [driver]: id }));
+            }}
+          >
+            <View className="h-11 justify-end pl-2">
+              <View className="h-6 flex-row items-center gap-1 rounded-md bg-grouped-card/80 px-1.5">
+                <Text numberOfLines={1} className="shrink text-xs text-foreground">
+                  {pool.label}
+                </Text>
+                <SymbolView
+                  name="chevron.down"
+                  size={10}
+                  tintColorClassName="accent-chevron"
+                  type="monochrome"
+                />
+              </View>
+            </View>
+          </Menu>
+        )}
+      </View>
+    );
+  });
   return (
     <View className="gap-1 rounded-[24px] border-continuous bg-grouped-card px-4 py-2">
       <View className="flex-row items-center justify-between">

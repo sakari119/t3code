@@ -38,7 +38,6 @@ import { UsageQuotaAttribution } from "./UsageQuotaAttribution";
 
 const DAY_MS = 86_400_000;
 const LANE_HEIGHT = 72;
-const LANE_PLOT_BOTTOM = 48;
 const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
 
 function ForecastMenu<Value extends number>({
@@ -200,7 +199,6 @@ export function UsageQuotaHistory({
 }: {
   readonly plot: ReturnType<typeof useQuotaPlot>;
   readonly scopeEligible?: boolean;
-  /** When comparing, each line's lane shows the caption at the same index along its bottom. */
   readonly captions?: readonly ReactNode[];
 }) {
   const gt = useGT();
@@ -230,10 +228,9 @@ export function UsageQuotaHistory({
   const first = lines[0];
   if (!first) return null;
   const capacity = comparing ? 100 : first.capacity;
-  // Overlaid sawtooths tangle, so comparing gives each line a lane with its caption under the plot.
   const height = comparing ? LANE_HEIGHT : 180;
-  const top = comparing ? 6 : 8;
-  const bottom = comparing ? LANE_PLOT_BOTTOM : 162;
+  const top = comparing ? 1 : 8;
+  const bottom = comparing ? height - 1 : 162;
   const from = zoom?.from ?? graphRange.from;
   const to = zoom?.to ?? graphRange.to;
   const hourlyLabels = to - from <= DAY_MS;
@@ -278,7 +275,7 @@ export function UsageQuotaHistory({
     const sample = samples[index]?.sample;
     const nowY = y(used * scale);
     const nowShown = now >= from && now <= to;
-    const flipPercent = x(now) + 46 > width;
+    const flipPercent = x(now) >= width / 2;
     return (
       <>
         <View
@@ -537,23 +534,23 @@ export function UsageQuotaHistory({
           ) : null}
         </View>
         {/* Siblings, not children: touches on them must not reach the plot's inspect handlers. */}
-        {/* What is left sits beside the Now dot: above it when there is room, left of it near the edge. */}
+        {/* Keep the percentage clear of the reset and window labels near the right edge. */}
         {comparing && nowShown && width > 0 ? (
           <View
             pointerEvents="none"
-            className={flipPercent ? "absolute w-10 items-end" : "absolute w-10"}
+            className="absolute"
             style={{
-              left: flipPercent ? x(now) - 46 : x(now) + 6,
-              top: nowY < 20 ? nowY + 2 : nowY - 19,
+              ...(flipPercent ? { right: width - x(now) + 6 } : { left: x(now) + 6 }),
+              top: Math.max(x(now) > width * 0.7 ? 25 : 4, Math.min(height - 44, nowY - 8)),
             }}
           >
-            <Text className="text-xs font-t3-medium tabular-nums text-foreground">
+            <Text className="rounded bg-grouped-card/80 px-1 text-xs font-t3-medium tabular-nums text-foreground">
               {Math.round(100 - used * scale)}%
             </Text>
           </View>
         ) : null}
         {comparing ? (
-          <View pointerEvents="box-none" className="absolute inset-x-2 bottom-0">
+          <View pointerEvents="box-none" className="absolute inset-x-1 inset-y-1">
             {captions?.[index]}
           </View>
         ) : null}
