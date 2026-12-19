@@ -2,7 +2,6 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { getNewProjectPathPreview } from "@t3tools/client-runtime/operations/projects";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
-import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { ProjectCreateNewResult } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
@@ -12,7 +11,7 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readThreadShell } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
 import { environmentServerConfigsAtom } from "../../state/server";
-import { readCanMoveThreadWorkspace } from "../../state/threadWorkspace";
+import { canMoveThreadWorkspace } from "../../state/threadWorkspace";
 import { useAtomCommand } from "../../state/use-atom-command";
 import type { SidebarThreadSummary } from "../../types";
 import { Button } from "../ui/button";
@@ -32,7 +31,6 @@ export function selectedChatsProjectRoot(chats: readonly SidebarThreadSummary[])
   const environmentId = chats[0]?.environmentId;
   if (
     !environmentId ||
-    !readCanMoveThreadWorkspace(environmentId) ||
     !appAtomRegistry.get(projectEnvironment.createNew.permissionAtom(environmentId))
   )
     return null;
@@ -48,8 +46,7 @@ export function selectedChatsProjectRoot(chats: readonly SidebarThreadSummary[])
       current &&
       current.projectId === chat.projectId &&
       current.worktreePath === chat.worktreePath &&
-      current.lineage.relationshipToParent !== "subagent" &&
-      threadCanStartHandoff(current.handoff) &&
+      canMoveThreadWorkspace(current) &&
       threadRuntimeCanArchive(current.runtime) &&
       current.runtime?.status !== "waiting" &&
       current.runtime?.status !== "queued" &&
