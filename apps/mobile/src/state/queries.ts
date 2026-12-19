@@ -93,6 +93,7 @@ const threadSearch = createThreadSearchResultsAtomFamily({
 });
 
 export interface ComposerPathSearchTarget {
+  readonly imageOnly?: boolean;
   readonly environmentId: EnvironmentId | null;
   readonly cwd: string | null;
   readonly query: string | null;
@@ -504,6 +505,7 @@ export function useComposerPathSearch(target: ComposerPathSearchTarget) {
             cwd: debouncedTarget.cwd,
             query: debouncedTarget.query.slice(0, 256).replace(/[\uD800-\uDBFF]$/, ""),
             limit: COMPOSER_PATH_SEARCH_LIMIT,
+            ...(target.imageOnly ? { kind: "file" as const, imageOnly: true } : {}),
           },
         }
       : null;

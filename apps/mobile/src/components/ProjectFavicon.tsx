@@ -1,3 +1,5 @@
+import { groupIconSvg } from "@t3tools/client-runtime/thread-group-editor";
+import { SvgXml } from "react-native-svg";
 import { useGT } from "gt-react-native";
 import { SymbolView } from "./ui/AppSymbol";
 import { AppText } from "./ui/AppText";
@@ -76,6 +78,10 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
         type="monochrome"
       />
     );
+  }
+
+  if (props.projectIcon?.kind === "lucide") {
+    return <SvgXml xml={groupIconSvg(props.projectIcon)} width={size} height={size} />;
   }
 
   if (glyph !== null) {

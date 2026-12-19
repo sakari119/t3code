@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import {
+  type IconDraft,
   editedThreadGroup,
   groupIconNames,
   groupIconSvg,
@@ -67,18 +68,7 @@ export function ThreadGroupEditSheet({ route }: StaticScreenProps<ThreadGroup>) 
   const gt = useGT();
   const m = useMessages();
   const [draft, setDraft] = useState(() => threadGroupDraft(group));
-  const [search, setSearch] = useState("");
   const next = editedThreadGroup(draft);
-  const modes = [
-    { value: "lucide", label: gt`Icon` },
-    { value: "emoji", label: gt`Emoji` },
-    { value: "monogram", label: gt`Monogram` },
-  ] as const;
-  const field = draft.mode === "emoji" ? "emoji" : "letters";
-  const inputLabel =
-    draft.mode === "lucide" ? gt`Search` : draft.mode === "emoji" ? gt`Emoji` : gt`Letters`;
-  const inputStyle = "min-h-12 rounded-xl bg-subtle px-4 text-base";
-  const names = draft.mode === "lucide" ? groupIconNames(search) : [];
   return (
     <FitSheet
       avoidsKeyboard
@@ -113,7 +103,7 @@ export function ThreadGroupEditSheet({ route }: StaticScreenProps<ThreadGroup>) 
       <View className="flex-row items-center gap-3">
         {next?.icon ? <ThreadGroupIcon icon={next.icon} size={28} /> : null}
         <AppTextInput
-          className={`${inputStyle} flex-1`}
+          className="min-h-12 rounded-xl bg-subtle px-4 text-base flex-1"
           accessibilityLabel={gt`Group name`}
           placeholder={gt`Group name`}
           maxLength={80}
@@ -121,6 +111,33 @@ export function ThreadGroupEditSheet({ route }: StaticScreenProps<ThreadGroup>) 
           onChangeText={(name) => setDraft({ ...draft, name })}
         />
       </View>
+      <IconFields draft={draft} setDraft={(icon) => setDraft({ ...draft, ...icon })} />
+    </FitSheet>
+  );
+}
+
+export function IconFields({
+  draft,
+  setDraft,
+}: {
+  readonly draft: IconDraft;
+  readonly setDraft: (draft: IconDraft) => void;
+}) {
+  const m = useMessages();
+  const gt = useGT();
+  const [search, setSearch] = useState("");
+  const modes = [
+    { value: "lucide", label: gt`Icon` },
+    { value: "emoji", label: gt`Emoji` },
+    { value: "monogram", label: gt`Monogram` },
+  ] as const;
+  const field = draft.mode === "emoji" ? "emoji" : "letters";
+  const inputLabel =
+    draft.mode === "lucide" ? gt`Search` : draft.mode === "emoji" ? gt`Emoji` : gt`Letters`;
+  const inputStyle = "min-h-12 rounded-xl bg-subtle px-4 text-base";
+  const names = draft.mode === "lucide" ? groupIconNames(search) : [];
+  return (
+    <>
       <SegmentedControl
         options={modes}
         selected={draft.mode}
@@ -190,6 +207,6 @@ export function ThreadGroupEditSheet({ route }: StaticScreenProps<ThreadGroup>) 
           ))}
         </View>
       ) : null}
-    </FitSheet>
+    </>
   );
 }

@@ -1,3 +1,7 @@
+import { editedIcon, iconDraft } from "@t3tools/client-runtime/thread-group-editor";
+import type { ProjectIconOverride } from "@t3tools/contracts";
+import { IconFields } from "../threads/ThreadGroupEditSheet";
+import { useComposerPathSearch } from "../../state/queries";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useMessages, T, useGT, plural, part } from "gt-react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
@@ -72,6 +76,7 @@ export function SettingsProjectOverviewRouteScreen() {
     availableTargets,
     selectedTargets,
     projectGroups,
+    selectableProjectGroups,
     selectedProjectKey,
     selectProject,
     getSelectedProjectKey,
@@ -94,13 +99,47 @@ export function SettingsProjectOverviewRouteScreen() {
   return (
     <SettingsScreen title={gt`Projects`} menus={[environmentMenu]}>
       <ScrollView
+        key={selectedProjectKey ?? "all"}
+        keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
-        {selectedProjectKey === null ? (
+        {selectedProjectKey !== null ? (
+          <Button tone="text" label={gt`All projects`} onPress={() => selectProject(null)} />
+        ) : null}
+        {selectedProjectKey === null && selectableProjectGroups.length > 0 ? (
+          <SettingsSection title={gt`Projects`}>
+            {selectableProjectGroups.map((entry) => {
+              const project = entry.members.find(({ project }) =>
+                selectedEnvironmentIds.has(project.environmentId),
+              )!.project;
+              return (
+                <Pressable
+                  key={entry.key}
+                  accessibilityRole="button"
+                  onPress={() => selectProject(entry.key)}
+                  className="flex-row items-center gap-3 px-4 py-3"
+                >
+                  <ProjectFavicon
+                    environmentId={project.environmentId}
+                    workspaceRoot={project.workspaceRoot}
+                    projectTitle={entry.label}
+                    projectIcon={project.projectIcon}
+                    faviconPath={project.faviconPath}
+                    size={28}
+                  />
+                  <Text numberOfLines={1} className="flex-1 text-base text-foreground">
+                    {entry.archived ? gt`${{ project: entry.label }} · Archived` : entry.label}
+                  </Text>
+                  <Text className="text-foreground-muted">›</Text>
+                </Pressable>
+              );
+            })}
+          </SettingsSection>
+        ) : selectedProjectKey === null ? (
           <Text className="px-2 text-base text-foreground-muted">
             <T>Choose a project with the filter above to manage its name, checkouts and removal.</T>
           </Text>
@@ -159,12 +198,12 @@ function ProjectOverviewContent(props: {
   const [isSaving, setIsSaving] = useState(false);
   const allMembers = props.group.members.map((member) => member.project);
   const removableEnvironments = useEnvironmentsWithScope(allMembers, AuthOrchestrationOperateScope);
-  const canRemoveGroup = props.members.every((member) =>
+  const canEditMembers = props.members.every((member) =>
     removableEnvironments.has(member.environmentId),
   );
   const deleteProject = useAtomCommand(projectEnvironment.delete, { reportFailure: false });
   const updateProject = useAtomCommand(projectEnvironment.update, {
-    label: "project name update",
+    label: "project update",
     reportFailure: true,
   });
   const organizeProject = useAtomCommand(projectEnvironment.update, {
@@ -216,7 +255,8 @@ function ProjectOverviewContent(props: {
     setIsOrganizing(false);
   };
   const nextName = (draftName ?? displayName).trim();
-  const canSave = !isSaving && nextName.length > 0 && nextName !== displayName;
+  const canSave =
+    canEditMembers && !isRemoving && !isSaving && nextName.length > 0 && nextName !== displayName;
 
   const checkRemovalAccess = (members: readonly EnvironmentProject[]) => {
     const denied = members.find(
@@ -314,21 +354,28 @@ function ProjectOverviewContent(props: {
     });
   };
 
-  const saveName = () => {
-    if (!canSave) return;
+  const [editingIcon, setEditingIcon] = useState(false);
+  const saveChanges = async (
+    changes:
+      | { title: string }
+      | { projectIcon: ProjectIconOverride | null; faviconPath: string | null },
+  ) => {
+    if (!canEditMembers || isSaving || isRemoving) return;
     setIsSaving(true);
-    void (async () => {
-      const results = await Promise.all(
-        props.members.map((member) =>
-          updateProject({
-            environmentId: member.environmentId,
-            input: { projectId: member.id, title: nextName },
-          }),
-        ),
-      );
-      setIsSaving(false);
-      if (results.every((result) => result._tag !== "Failure")) setDraftName(null);
-    })();
+    const results = await Promise.all(
+      props.members.map((member) =>
+        updateProject({
+          environmentId: member.environmentId,
+          input: { projectId: member.id, ...changes },
+        }),
+      ),
+    ).finally(() => setIsSaving(false));
+    if (!results.every((result) => result._tag === "Success")) return;
+    if ("title" in changes) setDraftName(null);
+    else setEditingIcon(false);
+  };
+  const saveName = () => {
+    if (canSave) void saveChanges({ title: nextName });
   };
 
   return (
@@ -371,7 +418,7 @@ function ProjectOverviewContent(props: {
               onChangeText={setDraftName}
               onSubmitEditing={saveName}
               returnKeyType="done"
-              editable={!isSaving}
+              editable={canEditMembers && !isSaving && !isRemoving}
             />
             {canSave ? (
               <Button
@@ -384,6 +431,25 @@ function ProjectOverviewContent(props: {
           </View>
         </View>
       </SettingsSection>
+
+      {canEditMembers ? (
+        <SettingsSection title={gt`Icon`}>
+          {editingIcon ? (
+            <ProjectIconEditor
+              project={representative}
+              saving={isSaving || isRemoving}
+              cancel={() => setEditingIcon(false)}
+              save={(projectIcon, faviconPath) => saveChanges({ projectIcon, faviconPath })}
+            />
+          ) : (
+            <SettingsActionRow
+              icon="photo"
+              label={gt`Choose a project icon`}
+              onPress={() => setEditingIcon(true)}
+            />
+          )}
+        </SettingsSection>
+      ) : null}
 
       {canOrganize ? (
         <SettingsSection title={gt`Organize`}>
@@ -490,7 +556,7 @@ function ProjectOverviewContent(props: {
                 : gt`Deletes the project entry and its threads. Files on disk are not touched.`
           }
           tone="danger"
-          disabled={!canRemoveGroup || isRemoving}
+          disabled={!canEditMembers || isRemoving}
           loading={isRemoving}
           onPress={() => removeMembers(props.members)}
         />
@@ -518,5 +584,106 @@ function RemoveCheckoutAction(props: {
         <T>Remove checkout</T>
       </Text>
     </Pressable>
+  );
+}
+
+function ProjectIconEditor({
+  project,
+  saving,
+  cancel,
+  save,
+}: {
+  readonly project: EnvironmentProject;
+  readonly saving: boolean;
+  readonly cancel: () => void;
+  readonly save: (icon: ProjectIconOverride | null, path: string | null) => Promise<void>;
+}) {
+  const gt = useGT();
+  const [draft, setDraft] = useState(() =>
+    iconDraft(project.title, project.projectIcon ?? undefined),
+  );
+  const [image, setImage] = useState(project.faviconPath != null);
+  const [path, setPath] = useState(project.faviconPath ?? null);
+  const [query, setQuery] = useState("");
+  const result = useComposerPathSearch({
+    environmentId: project.environmentId,
+    cwd: project.workspaceRoot,
+    query: image ? query : null,
+    imageOnly: true,
+  });
+  const icon = editedIcon(draft);
+  return (
+    <View className="gap-3 p-4">
+      <View className="flex-row flex-wrap items-center justify-between gap-2">
+        <ProjectFavicon
+          environmentId={project.environmentId}
+          workspaceRoot={project.workspaceRoot}
+          projectTitle={project.title}
+          projectIcon={image ? null : (icon ?? null)}
+          faviconPath={image ? path : null}
+          size={36}
+        />
+        <Button
+          tone="secondary"
+          label={image ? gt`Icon` : gt`Image`}
+          onPress={() => setImage(!image)}
+        />
+        <Button tone="text" label={gt`Cancel`} disabled={saving} onPress={cancel} />
+        <Button
+          tone="secondary"
+          label={gt`Save`}
+          disabled={saving || (image ? !path : !icon)}
+          onPress={() => void save(image ? null : (icon ?? null), image ? path : null)}
+        />
+      </View>
+      {image ? (
+        <>
+          <AppTextInput
+            className="min-h-12 rounded-xl bg-subtle px-4 text-base text-foreground"
+            autoCorrect={false}
+            autoCapitalize="none"
+            placeholder={gt`Search image files…`}
+            accessibilityLabel={gt`Search image files…`}
+            value={query}
+            onChangeText={setQuery}
+          />
+          {result.error || result.isPending || result.entries.length === 0 ? (
+            <Text className="text-sm text-foreground-muted">
+              {result.error ?? (result.isPending ? gt`Loading…` : gt`No results`)}
+            </Text>
+          ) : (
+            result.entries.map((entry) => (
+              <Pressable
+                key={entry.path}
+                accessibilityRole="button"
+                accessibilityState={{ selected: path === entry.path }}
+                onPress={() => setPath(entry.path)}
+                className="min-h-11 flex-row items-center gap-3"
+              >
+                <ProjectFavicon
+                  environmentId={project.environmentId}
+                  workspaceRoot={project.workspaceRoot}
+                  projectTitle={project.title}
+                  faviconPath={entry.path}
+                  size={28}
+                />
+                <Text numberOfLines={2} className="flex-1 text-sm text-foreground">
+                  {entry.path}
+                </Text>
+                {path === entry.path ? <Text className="text-foreground">✓</Text> : null}
+              </Pressable>
+            ))
+          )}
+        </>
+      ) : (
+        <IconFields draft={draft} setDraft={setDraft} />
+      )}
+      <Button
+        tone="text"
+        label={gt`Remove icon`}
+        disabled={saving}
+        onPress={() => void save(null, null)}
+      />
+    </View>
   );
 }
