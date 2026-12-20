@@ -69,6 +69,7 @@ import { useSavedRemoteConnections } from "../../state/use-remote-environment-re
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection } from "./components/SettingsSection";
 import { localNotificationPreferences } from "../agent-awareness/localNotificationPreferences";
+import { NotificationLayoutSheet } from "./NotificationLayoutSheet";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { resolveAgentAwarenessPlatformPresentation } from "./SettingsRouteScreen.logic";
@@ -206,6 +207,7 @@ function LocalNotificationsScreen() {
   const preferences = useAtomValue(mobilePreferencesAtom);
   const status = useAtomValue(notificationStatusAtom);
   const setStatus = useAtomSet(notificationStatusAtom);
+  const [editingLayout, setEditingLayout] = useState(false);
   const granted = status === "enabled";
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const ready = AsyncResult.isSuccess(preferences);
@@ -256,7 +258,16 @@ function LocalNotificationsScreen() {
             />
           ))}
         </SettingsSection>
+        <SettingsSection title={gt`Layout`}>
+          <SettingsRow
+            icon="bell.badge"
+            label={gt`Notification layout`}
+            onPress={() => setEditingLayout(true)}
+          />
+          <SettingsRow icon="text.alignleft" label={gt`Thread rows`} target="SettingsThreadRows" />
+        </SettingsSection>
       </ScrollView>
+      {editingLayout ? <NotificationLayoutSheet onClose={() => setEditingLayout(false)} /> : null}
     </SettingsScreen>
   );
 }

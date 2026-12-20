@@ -59,17 +59,45 @@ export function ThreadRowLayoutLanes(props: {
   /** Opens the Icon only or Icon and name choice for an item that has one. */
   readonly onChooseForm: (token: SidebarRowToken) => void;
 }) {
-  const gt = useGT();
   const m = useMessages();
-  const { layout, edit } = props;
+  return (
+    <LayoutLanes<SidebarRowToken, SidebarRowLayout>
+      {...props}
+      find={findSidebarRowToken}
+      move={moveSidebarRowToken}
+      itemLabel={(token) =>
+        m(
+          SIDEBAR_ROW_ITEMS.find((item) => item.id === token.id)?.label ??
+            SIDEBAR_ROW_ITEMS[0].label,
+        )
+      }
+      renderChip={(token) => <LayoutChip token={token} content={props.sample} />}
+    />
+  );
+}
+
+export function LayoutLanes<
+  Token extends { readonly id: string; readonly key: string; readonly form: string | null },
+  Layout extends Readonly<Record<SidebarRowLine, readonly Token[]>>,
+>(props: {
+  readonly layout: Layout;
+  readonly disabled: boolean;
+  readonly edit: (change: (current: Layout) => Layout) => void;
+  readonly find: (current: Layout, key: string) => { token: Token; index: number } | null;
+  readonly move: (current: Layout, key: string, line: SidebarRowLine, index: number) => Layout;
+  readonly itemLabel: (token: Token) => string;
+  readonly renderChip: (token: Token) => ReactNode;
+  readonly onDragActiveChange: (active: boolean) => void;
+  readonly onChooseForm?: (token: Token) => void;
+}) {
+  const gt = useGT();
+  const { layout, edit, find, move, itemLabel, renderChip } = props;
   const lineLabels: Record<SidebarRowLine, string> = {
     top: gt({ context: "thread row line" })`Top`,
     middle: gt({ context: "thread row line" })`Middle`,
     bottom: gt({ context: "thread row line" })`Bottom`,
     hidden: gt({ context: "thread row item that is not shown" })`Hidden`,
   };
-  const itemLabel = (token: SidebarRowToken) =>
-    m(SIDEBAR_ROW_ITEMS.find((item) => item.id === token.id)?.label ?? SIDEBAR_ROW_ITEMS[0].label);
   // The thread list does not track terminals.
   const shown = (line: SidebarRowLine) => layout[line].filter((token) => token.id !== "terminals");
 
@@ -100,7 +128,7 @@ export function ThreadRowLayoutLanes(props: {
   const dropTarget = (key: string, dx: number, dy: number): DropTarget | null => {
     const measured = rects;
     const start = measured?.chips.get(key);
-    const found = findSidebarRowToken(layout, key);
+    const found = find(layout, key);
     if (!measured || !start || !found) return null;
     const point = { x: start.x + start.width / 2 + dx, y: start.y + start.height / 2 + dy };
     let nearest: { line: SidebarRowLine; distance: number } | null = null;
@@ -175,11 +203,11 @@ export function ThreadRowLayoutLanes(props: {
         target.beforeKey === null
           ? others.length
           : others.findIndex((token) => token.key === target.beforeKey);
-      return moveSidebarRowToken(current, key, target.line, index === -1 ? others.length : index);
+      return move(current, key, target.line, index === -1 ? others.length : index);
     });
   };
 
-  const dragged = drag ? findSidebarRowToken(layout, drag.key)?.token : undefined;
+  const dragged = drag ? find(layout, drag.key)?.token : undefined;
   const draggedRect = drag ? rects?.chips.get(drag.key) : undefined;
   // Drawn over the lanes rather than inside them: an extra child could wrap a full lane and move
   // the lanes below away from the rectangles the drop is hit-tested against.
@@ -232,7 +260,7 @@ export function ThreadRowLayoutLanes(props: {
                 </Text>
               ) : null}
               {tokens.map((token, shownIndex) => {
-                const found = findSidebarRowToken(layout, token.key);
+                const found = find(layout, token.key);
                 const index = found?.index ?? 0;
                 const label = itemLabel(token);
                 const lifted = drag?.key === token.key;
@@ -279,23 +307,18 @@ export function ThreadRowLayoutLanes(props: {
                     onAccessibilityAction={(action) => {
                       if (props.disabled || !found) return;
                       if (action === "form") {
-                        props.onChooseForm(token);
+                        props.onChooseForm?.(token);
                         return;
                       }
                       if (action === "earlier" || action === "later") {
                         edit((current) =>
-                          moveSidebarRowToken(
-                            current,
-                            token.key,
-                            line,
-                            index + (action === "earlier" ? -1 : 1),
-                          ),
+                          move(current, token.key, line, index + (action === "earlier" ? -1 : 1)),
                         );
                         return;
                       }
                       if (LINES.some((other) => other === action)) {
                         edit((current) =>
-                          moveSidebarRowToken(
+                          move(
                             current,
                             token.key,
                             action as SidebarRowLine,
@@ -305,13 +328,13 @@ export function ThreadRowLayoutLanes(props: {
                       }
                     }}
                     onPress={
-                      token.form && !props.disabled ? () => props.onChooseForm(token) : undefined
+                      token.form && !props.disabled ? () => props.onChooseForm?.(token) : undefined
                     }
                     onDragStart={() => startDrag(token.key)}
                     onDragMove={(dx, dy) => moveDrag(token.key, dx, dy)}
                     onDragEnd={(dx, dy, cancelled) => endDrag(token.key, dx, dy, cancelled)}
                   >
-                    <LayoutChip token={token} content={props.sample} />
+                    {renderChip(token)}
                   </LaneChip>
                 );
               })}
@@ -338,9 +361,7 @@ export function ThreadRowLayoutLanes(props: {
             liftedStyle,
           ]}
         >
-          <View className="rounded-full bg-grouped-card shadow-md">
-            <LayoutChip token={dragged} content={props.sample} />
-          </View>
+          <View className="rounded-full bg-grouped-card shadow-md">{renderChip(dragged)}</View>
           <View className="rounded-full bg-foreground px-2.5 py-1 shadow-md">
             <Text className="text-xs font-t3-bold text-screen">{itemLabel(dragged)}</Text>
           </View>

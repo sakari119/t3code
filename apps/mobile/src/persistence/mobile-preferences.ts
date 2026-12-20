@@ -1,3 +1,7 @@
+import {
+  isNotificationLayout,
+  type NotificationLayout,
+} from "../features/agent-awareness/notificationLayout";
 import { ThreadSwipePreferences } from "@t3tools/client-runtime/state/thread-list";
 import { ReadAloudSettings } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -154,6 +158,7 @@ export interface Preferences extends Readonly<LocalNotificationPreferences> {
   /** Which hidden-by-default PR activity is shown: bot comments and resolved or dismissed ones. */
   readonly pullRequestActivityVisibility?: PullRequestActivityVisibility;
   readonly pullRequestMergeMethod?: PullRequestMergeMethod;
+  readonly notificationLayout?: NotificationLayout;
   readonly liveActivitiesEnabled?: boolean;
   /** Push only approvals, questions and failures; finished turns stay quiet. */
   readonly notificationsOnlyWhenNeeded?: boolean;
@@ -284,6 +289,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     pullRequestHideViewedFiles?: boolean;
     pullRequestActivityVisibility?: PullRequestActivityVisibility;
     pullRequestMergeMethod?: PullRequestMergeMethod;
+    notificationLayout?: NotificationLayout;
     liveActivitiesEnabled?: boolean;
     notificationsOnlyWhenNeeded?: boolean;
     themeId?: MobileThemeId;
@@ -378,6 +384,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.pullRequestMergeMethod = parsed.pullRequestMergeMethod;
   }
 
+  if (isNotificationLayout(parsed.notificationLayout)) {
+    preferences.notificationLayout = parsed.notificationLayout;
+  }
   for (const key of localNotificationKeys) {
     if (typeof parsed[key] === "boolean") preferences[key] = parsed[key];
   }

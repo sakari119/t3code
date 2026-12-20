@@ -1,3 +1,9 @@
+import { formatModelSlugName } from "@t3tools/shared/model";
+import {
+  defaultNotificationLayout,
+  notificationText,
+  type NotificationLayout,
+} from "./notificationLayout";
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -51,6 +57,10 @@ interface Watch {
   status: Status;
   runId: string | undefined;
   title: string;
+  project: string;
+  model: string;
+  branch: string;
+  layout: NotificationLayout;
   preview: string;
   unsubscribe: () => void;
 }
@@ -63,6 +73,7 @@ export function installLocalAgentNotifications() {
     if (get(notificationStatusAtom) !== "enabled" || !AsyncResult.isSuccess(prefs)) return null;
     return {
       ...localNotificationPreferences(prefs.value),
+      layout: prefs.value.notificationLayout ?? defaultNotificationLayout,
       threads: get(environmentThreadShells.threadShellsAtom),
       projects: get(environmentProjects.projectsAtom),
     };
@@ -88,7 +99,8 @@ export function installLocalAgentNotifications() {
       const keep = new Set<string>();
       for (const thread of input.threads) {
         if (
-          (!input.notifySubagents && thread.lineage.relationshipToParent === "subagent") ||
+          (!input.notifySubagents &&
+            (thread.lineage.relationshipToParent === "subagent" || thread.delegatedFrom != null)) ||
           thread.archivedAt ||
           thread.settledAt ||
           (thread.snoozedUntil && Date.parse(thread.snoozedUntil) > Date.now())
@@ -118,16 +130,28 @@ export function installLocalAgentNotifications() {
           stopped: true,
         }[status];
         keep.add(path);
-        const project = input.projects.find(
-          (p) => p.environmentId === thread.environmentId && p.id === thread.projectId,
-        );
-        const title =
-          project && !project.isScratch ? `${project.title} · ${thread.title}` : thread.title;
+        const { layout } = input;
+        const project = layout.hidden.includes("project")
+          ? undefined
+          : input.projects.find(
+              (p) => p.environmentId === thread.environmentId && p.id === thread.projectId,
+            );
+        const title = thread.title;
+        const projectName = project && !project.isScratch ? project.title : "";
+        const model = layout.hidden.includes("model")
+          ? ""
+          : formatModelSlugName(thread.modelSelection.model);
+        const branch = layout.hidden.includes("branch") ? "" : (thread.branch ?? "");
+        const showPreview = !layout.hidden.includes("preview");
         const runId = thread.latestRun?.runId;
         if (
           prev &&
           prev.visible === visible &&
           prev.status === status &&
+          prev.layout === layout &&
+          prev.project === projectName &&
+          prev.branch === branch &&
+          prev.model === model &&
           prev.title === title &&
           prev.runId === runId
         )
@@ -137,8 +161,12 @@ export function installLocalAgentNotifications() {
           visible,
           status,
           title,
+          project: projectName,
+          layout,
+          model,
+          branch,
           runId,
-          preview: prev?.runId === runId ? (prev?.preview ?? "") : "",
+          preview: showPreview && prev?.runId === runId ? (prev?.preview ?? "") : "",
           unsubscribe: () => {},
         };
         watches.set(path, watch);
@@ -149,12 +177,18 @@ export function installLocalAgentNotifications() {
         const post = async (alert: boolean) => {
           const m = await getMessages();
           if (watches.get(path) !== watch) return;
-          const label = m(labels[status]);
-          const body = watch.preview ? `${label} · ${watch.preview}` : label;
-          updateLocalNotification(path, title, body, alert, ongoing);
+          const text = notificationText(layout, {
+            title,
+            project: projectName,
+            model,
+            branch,
+            status: m(labels[status]),
+            preview: watch.preview,
+          });
+          updateLocalNotification(path, text.title, text.body, alert, ongoing);
         };
         void post(!ongoing && (prev?.status !== status || prev.runId !== runId));
-        if (!runId || !ongoing) continue;
+        if (!runId || !ongoing || !showPreview) continue;
         const detail = environmentThreadDetails.threadAtom({
           environmentId: thread.environmentId,
           threadId: thread.id,
