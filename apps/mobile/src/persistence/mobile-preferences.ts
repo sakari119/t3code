@@ -132,7 +132,18 @@ const ThreadProject = Schema.Struct({
 });
 const isThreadProject = Schema.is(ThreadProject);
 
-export interface Preferences {
+const localNotificationKeys = [
+  "notifyWorking",
+  "notifyWaiting",
+  "notifyInput",
+  "notifyCompleted",
+  "notifySubagents",
+] as const;
+type LocalNotificationPreferences = Partial<
+  Record<(typeof localNotificationKeys)[number], boolean>
+>;
+
+export interface Preferences extends Readonly<LocalNotificationPreferences> {
   readonly readAloud?: ReadAloudSettings;
   readonly navigationTabOrder?: readonly string[];
   readonly hiddenNavigationTabs?: readonly string[];
@@ -264,7 +275,7 @@ const isToolCallVisibility = Schema.is(ToolCallVisibility);
 const isPullRequestMergeMethod = Schema.is(PullRequestMergeMethod);
 
 function sanitizePreferences(parsed: Preferences): Preferences {
-  const preferences: {
+  const preferences: LocalNotificationPreferences & {
     readAloud?: ReadAloudSettings;
     navigationTabOrder?: readonly string[];
     hiddenNavigationTabs?: readonly string[];
@@ -367,6 +378,9 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.pullRequestMergeMethod = parsed.pullRequestMergeMethod;
   }
 
+  for (const key of localNotificationKeys) {
+    if (typeof parsed[key] === "boolean") preferences[key] = parsed[key];
+  }
   if (typeof parsed.liveActivitiesEnabled === "boolean") {
     preferences.liveActivitiesEnabled = parsed.liveActivitiesEnabled;
   }

@@ -68,6 +68,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection } from "./components/SettingsSection";
+import { localNotificationPreferences } from "../agent-awareness/localNotificationPreferences";
 import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { resolveAgentAwarenessPlatformPresentation } from "./SettingsRouteScreen.logic";
@@ -206,6 +207,16 @@ function LocalNotificationsScreen() {
   const status = useAtomValue(notificationStatusAtom);
   const setStatus = useAtomSet(notificationStatusAtom);
   const granted = status === "enabled";
+  const savePreferences = useAtomCommand(saveMobilePreferences);
+  const ready = AsyncResult.isSuccess(preferences);
+  const values = localNotificationPreferences(ready ? preferences.value : {});
+  const options = [
+    { key: "notifyWorking", icon: "bolt.circle", label: gt({ context: "thread status" })`Working` },
+    { key: "notifyWaiting", icon: "clock", label: gt({ context: "thread status" })`Waiting` },
+    { key: "notifyInput", icon: "questionmark.bubble", label: gt`Input needed` },
+    { key: "notifyCompleted", icon: "checkmark.circle", label: gt`Completed` },
+    { key: "notifySubagents", icon: "person.2", label: gt`Subagents` },
+  ] as const;
   const changePermission = async (enabled: boolean) => {
     if (!enabled) {
       await Linking.openSettings();
@@ -234,23 +245,16 @@ function LocalNotificationsScreen() {
             value={granted}
             onValueChange={(enabled) => void changePermission(enabled)}
           />
-          <SettingsSwitchRow
-            icon="bolt.circle"
-            label={gt`Ongoing Agent Activity`}
-            disabled={!granted || !AsyncResult.isSuccess(preferences)}
-            value={
-              granted &&
-              AsyncResult.isSuccess(preferences) &&
-              preferences.value.liveActivitiesEnabled !== false
-            }
-            onValueChange={(enabled) =>
-              void settleAsyncResult(() =>
-                runtime.runPromiseExit(saveLocalPreference(enabled)),
-              ).then((result) =>
-                reportAtomCommandResult(result, { label: "local activity preference" }),
-              )
-            }
-          />
+          {options.map(({ key, icon, label }) => (
+            <SettingsSwitchRow
+              key={key}
+              icon={icon}
+              label={label}
+              disabled={!granted || !ready}
+              value={granted && ready && values[key]}
+              onValueChange={(enabled) => void savePreferences({ [key]: enabled })}
+            />
+          ))}
         </SettingsSection>
       </ScrollView>
     </SettingsScreen>

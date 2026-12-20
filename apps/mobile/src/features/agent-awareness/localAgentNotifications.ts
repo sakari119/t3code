@@ -8,6 +8,7 @@ import { environmentProjects } from "../../state/projects";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { usesLocalAgentNotifications } from "./capabilities";
 import { cancelLocalNotification, updateLocalNotification } from "./androidNotifications";
+import { localNotificationPreferences } from "./localNotificationPreferences";
 import { notificationStatusAtom } from "./notificationPermissions";
 
 const labels = {
@@ -29,6 +30,7 @@ function activity(thread: EnvironmentThreadShell, previous: Status | undefined):
   const status = resolveThreadListStatus(thread);
   if (status === "connecting" || status === "reconnecting" || status === "offline") return null;
   if (status === "failed" || status === "limited") return previous ? status : null;
+  if (status === "working" && thread.runtime?.status === "waiting") return "waiting";
   if (status !== "ready") return status;
   if (!previous) return null;
   switch (thread.latestRun?.status) {
@@ -60,7 +62,7 @@ export function installLocalAgentNotifications() {
     const prefs = get(mobilePreferencesAtom);
     if (get(notificationStatusAtom) !== "enabled" || !AsyncResult.isSuccess(prefs)) return null;
     return {
-      ongoing: prefs.value.liveActivitiesEnabled !== false,
+      ...localNotificationPreferences(prefs.value),
       threads: get(environmentThreadShells.threadShellsAtom),
       projects: get(environmentProjects.projectsAtom),
     };
@@ -86,6 +88,7 @@ export function installLocalAgentNotifications() {
       const keep = new Set<string>();
       for (const thread of input.threads) {
         if (
+          (!input.notifySubagents && thread.lineage.relationshipToParent === "subagent") ||
           thread.archivedAt ||
           thread.settledAt ||
           (thread.snoozedUntil && Date.parse(thread.snoozedUntil) > Date.now())
@@ -93,10 +96,27 @@ export function installLocalAgentNotifications() {
           continue;
         const path = `/threads/${encodeURIComponent(thread.environmentId)}/${encodeURIComponent(thread.id)}`;
         const prev = watches.get(path);
-        const status = activity(thread, prev?.status);
+        const status = activity(
+          !input.notifySubagents && thread.pendingSubagentRequest
+            ? { ...thread, pendingSubagentRequest: null }
+            : thread,
+          prev?.status,
+        );
         if (!status) continue;
         const ongoing = status === "working" || status === "waiting" || status === "preparing";
-        const visible = !ongoing || input.ongoing;
+        const visible = {
+          working: input.notifyWorking,
+          preparing: input.notifyWorking,
+          waiting: input.notifyWaiting,
+          input: input.notifyInput,
+          action: input.notifyInput,
+          approval: input.notifyInput,
+          request: input.notifyInput,
+          done: input.notifyCompleted,
+          failed: true,
+          limited: true,
+          stopped: true,
+        }[status];
         keep.add(path);
         const project = input.projects.find(
           (p) => p.environmentId === thread.environmentId && p.id === thread.projectId,
