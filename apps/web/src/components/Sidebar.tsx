@@ -1,4 +1,4 @@
-import { ListFilterIcon } from "lucide-react";
+import { SearchIcon } from "lucide-react";
 import {
   Menu,
   MenuSub,
@@ -3969,12 +3969,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           size="icon-xs"
                           variant="ghost-muted"
                           aria-label={gt`Thread filters`}
+                          title={gt`Thread filters`}
                         />
                       }
                     >
-                      <ListFilterIcon />
+                      <SearchIcon className="size-4" />
                     </MenuTrigger>
-                    <MenuPopup align="end">
+                    <MenuPopup align="start">
                       <MenuRadioGroup
                         aria-label={gt`Row layout`}
                         value={compactChatRows ? "compact" : "sparse"}
