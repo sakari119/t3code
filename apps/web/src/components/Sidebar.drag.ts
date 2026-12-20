@@ -31,7 +31,11 @@ const isShelfHeader = (item: SidebarListItem | undefined) =>
     item.marker === "settled-header");
 
 const endsSection = (item: SidebarListItem) =>
-  item.kind === "marker" && (item.marker === "pinned-divider" || isShelfHeader(item));
+  item.kind === "marker" &&
+  (item.marker === "idle-header" ||
+    item.marker === "pinned-header" ||
+    item.marker === "pinned-divider" ||
+    isShelfHeader(item));
 
 /**
  * The row a dragged group is over. A heading and its member rows move as one block, which can be
@@ -135,7 +139,14 @@ export function createSidebarCollisionDetection(
     };
     if (items && source?.kind === "group")
       return [{ id: groupDragOver(items, source, args, valid) }];
-    if (items && pointer && boundary && source && divider >= 0) {
+    if (
+      items &&
+      pointer &&
+      boundary &&
+      source &&
+      divider >= 0 &&
+      !items.some((item) => item.kind === "marker" && item.marker === "idle-header")
+    ) {
       section ??= source.section === "pinned" ? "pinned" : "active";
       // Scroll moves the pointer through the list too. Opening a gap moves only the label.
       const top = rects.get(sidebarMarkerId("pinned-header"))?.top ?? 0;
@@ -292,27 +303,65 @@ export function createSidebarSortingStrategy(input: {
       if (groups[name].length > 0) projected.push(...groups[name]);
       else marker(`${name}-placeholder`);
     };
-    marker("pinned-header");
-    projected.push(...groups.pinned);
-    marker("pinned-divider");
-    section("active");
-    if (items.some((item) => item.kind === "marker" && item.marker === "working-header")) {
-      marker("working-header");
-      projected.push(...groups.working);
+    const idleIndex = items.findIndex(
+      (item) => item.kind === "marker" && item.marker === "idle-header",
+    );
+    if (idleIndex !== -1) {
+      const doneKeys = new Set<string>();
+      let inDone = false;
+      for (const item of items) {
+        if (item.kind === "marker") inDone = item.marker === "pinned-divider";
+        else if (inDone) doneKeys.add(item.key);
+      }
+      for (const item of items) {
+        if (item.kind !== "marker" || item.marker.endsWith("-placeholder")) continue;
+        marker(item.marker);
+        switch (item.marker) {
+          case "pinned-header":
+            projected.push(...groups.pinned);
+            break;
+          case "pinned-divider":
+            projected.push(...groups.active.filter((row) => doneKeys.has(row.key)));
+            break;
+          case "idle-header":
+            projected.push(...groups.active.filter((row) => !doneKeys.has(row.key)));
+            if (!groups.active.length) marker("active-placeholder");
+            break;
+          case "working-header":
+            projected.push(...groups.working);
+            break;
+          case "snoozed-header":
+            projected.push(...groups.snoozed);
+            break;
+          case "settled-header":
+            section("settled");
+            break;
+        }
+      }
+    } else {
+      marker("pinned-header");
+      projected.push(...groups.pinned);
+      marker("pinned-divider");
+      section("active");
+      if (items.some((item) => item.kind === "marker" && item.marker === "working-header")) {
+        marker("working-header");
+        projected.push(...groups.working);
+      }
+      if (
+        groups.snoozed.length > 0 ||
+        ((active.section !== "snoozed" || (input.snoozedThreadCount ?? 0) > 1) &&
+          items.some((item) => item.kind === "marker" && item.marker === "snoozed-header"))
+      ) {
+        marker("snoozed-header");
+        projected.push(...groups.snoozed);
+      }
+      marker("settled-header");
+      section("settled");
     }
-    if (
-      groups.snoozed.length > 0 ||
-      ((active.section !== "snoozed" || (input.snoozedThreadCount ?? 0) > 1) &&
-        items.some((item) => item.kind === "marker" && item.marker === "snoozed-header"))
-    ) {
-      marker("snoozed-header");
-      projected.push(...groups.snoozed);
-    }
-    marker("settled-header");
-    section("settled");
     const heights = projected.map((item) => {
       const index = indices.get(sidebarListItemId(item));
       const rect = index === undefined ? undefined : rects[index];
+      if (item.kind === "marker" && item.marker === "settled-more" && !rect) return -1;
       const fallback =
         item.kind === "thread" &&
         item.group === undefined &&

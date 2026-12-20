@@ -82,6 +82,7 @@ export function useThreadListShelfPreferences() {
     loaded,
     settledShelfExpanded,
     snoozedShelfExpanded,
+    order: loaded ? preferencesResult.value.chatSectionOrder : undefined,
     workingShelfEnabled,
     workingShelfExpanded,
     boringSidebarEnabled,

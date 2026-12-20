@@ -211,6 +211,7 @@ export interface Preferences extends Readonly<LocalNotificationPreferences> {
   readonly threadRowLayoutSetAt?: string;
   readonly sidebarThreadGroupTint?: boolean;
   readonly workingShelfEnabled?: boolean;
+  readonly chatSectionOrder?: readonly string[];
   readonly boringSidebarEnabled?: boolean;
   /** Set once the Labs page's unstable-features warning is accepted. */
   readonly labsWarningAccepted?: boolean;
@@ -331,6 +332,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     threadRowLayoutSetAt?: string;
     sidebarThreadGroupTint?: boolean;
     workingShelfEnabled?: boolean;
+    chatSectionOrder?: readonly string[];
     boringSidebarEnabled?: boolean;
     labsWarningAccepted?: boolean;
     workflowQuestionKind?: string;
@@ -545,6 +547,10 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (typeof parsed.sidebarThreadGroupTint === "boolean") {
     preferences.sidebarThreadGroupTint = parsed.sidebarThreadGroupTint;
   }
+  if (Array.isArray(parsed.chatSectionOrder))
+    preferences.chatSectionOrder = parsed.chatSectionOrder.filter(
+      (id): id is string => typeof id === "string",
+    );
   if (typeof parsed.workingShelfEnabled === "boolean") {
     preferences.workingShelfEnabled = parsed.workingShelfEnabled;
   }

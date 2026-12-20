@@ -1,3 +1,12 @@
+import {
+  chatSectionOrder,
+  moveChatSection,
+  sectionLabels,
+  sectionOrderLabel,
+  sectionUpLabel,
+  sectionDownLabel,
+  sectionResetLabel,
+} from "@t3tools/client-runtime/state/thread-list";
 import { backgroundCompactionDescription } from "@t3tools/client-runtime/contract-labels";
 import { T, useGT, useMessages } from "gt-react-native";
 import { Button } from "../../components/ui/Button";
@@ -13,7 +22,7 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import type { ComponentProps } from "react";
-import { Platform, View } from "react-native";
+import { Platform, View, Pressable } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
@@ -306,9 +315,13 @@ export function AutoSettleSettingsRows(props: {
 }
 
 export function WorkingSectionSettings() {
+  const messages = useMessages();
   const gt = useGT();
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const preferences = useAtomValue(mobilePreferencesAtom);
+  const order = chatSectionOrder(
+    AsyncResult.isSuccess(preferences) ? preferences.value.chatSectionOrder : undefined,
+  );
   const workingShelfEnabled =
     AsyncResult.isSuccess(preferences) && preferences.value.workingShelfEnabled !== false;
 
@@ -331,6 +344,45 @@ export function WorkingSectionSettings() {
           be moved.
         </T>
       </Text>
+      {workingShelfEnabled && (
+        <SettingsSection title={messages(sectionOrderLabel)}>
+          {order.map((key, index) => (
+            <View key={key} className="flex-row items-center px-4">
+              <Text className="flex-1 text-foreground">{messages(sectionLabels[key])}</Text>
+              {([-1, 1] as const).map((step) => (
+                <Pressable
+                  key={step}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    messages(step === -1 ? sectionUpLabel : sectionDownLabel) +
+                    " " +
+                    messages(sectionLabels[key])
+                  }
+                  disabled={!order[index + step]}
+                  className="size-12 items-center justify-center"
+                  style={{ opacity: order[index + step] ? 1 : 0.25 }}
+                  onPress={() => {
+                    void savePreferences({ chatSectionOrder: moveChatSection(order, index, step) });
+                  }}
+                >
+                  <SymbolView
+                    name={step === -1 ? "chevron.up" : "chevron.down"}
+                    size={16}
+                    tintColorClassName="text-foreground"
+                  />
+                </Pressable>
+              ))}
+            </View>
+          ))}
+          <Button
+            tone="text"
+            label={messages(sectionResetLabel)}
+            onPress={() => {
+              void savePreferences({ chatSectionOrder: [] });
+            }}
+          />
+        </SettingsSection>
+      )}
     </View>
   );
 }

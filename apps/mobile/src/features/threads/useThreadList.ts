@@ -184,6 +184,8 @@ export function useThreadList(input: {
   readonly pendingOrder: LayoutInput["pendingOrder"];
   readonly shelfPreferencesLoaded: boolean;
   readonly toggledGroupKeys?: ReadonlySet<string>;
+  readonly order?: readonly string[] | undefined;
+  readonly staleIds?: ReadonlySet<EnvironmentId> | undefined;
   readonly workingShelfEnabled: boolean;
   readonly workingShelfExpanded: boolean;
   readonly projectFolders?: ThreadListProjectFolders | null;
@@ -193,6 +195,7 @@ export function useThreadList(input: {
 }) {
   // Rows hold resolved text, so two builds of an unchanged row compare equal; a language switch rebuilds them.
   const messages = useMessages();
+  const { order, staleIds } = input;
   const { threads, workingShelfEnabled, projectFolders = null } = input;
   const activeReorderDisabled = workingShelfEnabled || projectFolders !== null;
   const layoutTime = useMemo(
@@ -307,6 +310,7 @@ export function useThreadList(input: {
         settledLimit: input.settledLimit,
         now: layoutTime,
         workingShelfEnabled,
+        staleIds,
         workingShelfExpanded: input.workingShelfExpanded,
         projectFolders,
         inboxReturnAt: inbox.returnedAt,
@@ -341,6 +345,7 @@ export function useThreadList(input: {
       input.settledLimit,
       layoutTime,
       workingShelfEnabled,
+      staleIds,
       input.workingShelfExpanded,
       projectFolders,
       inbox.returnedAt,
@@ -390,6 +395,11 @@ export function useThreadList(input: {
     );
     return buildThreadListRowItems({
       items: layout.items,
+      inbox: layout.inbox,
+      hiddenSettledCount: layout.hiddenSettledCount,
+      loadingOlder: olderSettledShelf.loading,
+      olderFailed: olderSettledFailed,
+      order,
       pendingTasks,
       projectFolders: layout.projectFolders,
       workingCount: layout.workingCount,
@@ -414,6 +424,9 @@ export function useThreadList(input: {
     });
   }, [
     layout,
+    olderSettledShelf.loading,
+    olderSettledFailed,
+    order,
     pendingTasks,
     input.workingShelfExpanded,
     input.snoozedShelfExpanded,

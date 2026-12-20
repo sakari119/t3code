@@ -1,6 +1,10 @@
 import { ListFilterIcon } from "lucide-react";
 import {
   Menu,
+  MenuSub,
+  MenuSubTrigger,
+  MenuSubPopup,
+  MenuItem,
   MenuTrigger,
   MenuPopup,
   MenuCheckboxItem,
@@ -56,6 +60,15 @@ import {
   searchThreadList,
   THREAD_LIST_SETTLED_INITIAL_COUNT,
   THREAD_LIST_SETTLED_PAGE_COUNT,
+  chatSectionOrder,
+  moveChatSection,
+  sectionLabels,
+  sectionOrderLabel,
+  sectionUpLabel,
+  sectionDownLabel,
+  sectionResetLabel,
+  splitInbox,
+  type ChatSection,
 } from "@t3tools/client-runtime/state/thread-list";
 import { activeSortKeys, sortSettledThreads } from "@t3tools/client-runtime/state/thread-sort";
 import { threadGroups } from "@t3tools/client-runtime/state/thread-groups";
@@ -245,6 +258,7 @@ import {
   useThreadJumpHintsVisible,
   type SidebarListItem,
   type SidebarSection,
+  resolveThreadLastVisitedAt,
 } from "./Sidebar.logic";
 import {
   createSidebarCollisionDetection,
@@ -300,6 +314,7 @@ import { useComposerHandleContext } from "../composerHandleContext";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useShownThreadRouteTarget } from "../hooks/useShownThreadRouteTarget";
 import {
+  resolveSidebarThreadStatus,
   SidebarSearchResultRow,
   SortableThreadRow,
   type SidebarProviderEntry,
@@ -538,6 +553,8 @@ function routeThreadOnly(
 }
 
 // Separate hooks cache maps independently of later Sidebar hooks and preserve dnd-kit inputs.
+const sectionOrderSchema = Schema.Array(Schema.String);
+
 function useSidebarThreads(input: {
   readonly compactList: boolean;
   readonly includeSettled: boolean;
@@ -697,15 +714,43 @@ function useSidebarThreads(input: {
             canShowLess: showAll && hidden.length > 0,
           };
         });
-  const orderedThreads = [
-    ...pinnedThreads,
-    ...(projectFolders === null
-      ? activeThreads
-      : projectFolders.flatMap((folder) => folder.threads)),
-    ...visibleWorkingThreads,
-    ...visibleSnoozedThreads,
-    ...renderedSettledThreads,
-  ];
+  const [savedOrder, setSectionOrder] = useLocalStorage(
+    "t3.chatSectionOrder",
+    [],
+    sectionOrderSchema,
+  );
+  const sectionOrder = chatSectionOrder(savedOrder);
+  const visits = useUiStateStore((state) => state.threadLastVisitedAtById);
+  const gt = useGT();
+  const { completed, idle } = splitInbox(
+    workingShelfEnabled ? activeThreads : [],
+    (thread) =>
+      resolveSidebarThreadStatus(
+        thread,
+        resolveThreadLastVisitedAt(thread.lastVisitedAt, visits[threadShellKey(thread)]),
+        threadWokeAt(thread, { now: partition.snoozeNow }),
+        gt,
+      ).topStatus?.icon === "done",
+  );
+  const lists = {
+    pinned: pinnedThreads,
+    completed,
+    working: visibleWorkingThreads,
+    idle,
+    snoozed: visibleSnoozedThreads,
+    settled: renderedSettledThreads,
+  };
+  const orderedThreads = workingShelfEnabled
+    ? sectionOrder.flatMap((key) => lists[key])
+    : [
+        ...pinnedThreads,
+        ...(projectFolders === null
+          ? activeThreads
+          : projectFolders.flatMap((folder) => folder.threads)),
+        ...visibleWorkingThreads,
+        ...visibleSnoozedThreads,
+        ...renderedSettledThreads,
+      ];
   const sectionByThreadKey = new Map<string, SidebarSection>();
   for (const [list, section] of [
     [pinnedThreads, "pinned"],
@@ -718,6 +763,10 @@ function useSidebarThreads(input: {
   }
   return {
     ...partition,
+    completed,
+    idle,
+    sectionOrder,
+    setSectionOrder,
     workingShelfEnabled,
     threads,
     searchableThreads:
@@ -1517,6 +1566,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     visibleThreads,
     inboxReturnAt,
     workingShelfEnabled,
+    completed,
+    idle,
+    sectionOrder,
+    setSectionOrder,
     snoozeNow,
     searchableThreads,
     settledVisibleCount,
@@ -2418,7 +2471,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       16;
     // dnd-kit compensates for the headers above the lifted row once, on pickup.
     dragScrollRef.current =
-      viewport && projectFolders === null && activeSection !== "working" && !draggedGroup
+      viewport &&
+      !workingShelfEnabled &&
+      projectFolders === null &&
+      activeSection !== "working" &&
+      !draggedGroup
         ? {
             viewport,
             top: viewport.scrollTop,
@@ -2428,9 +2485,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : null;
     // The lifted row stops under the label of the first section it can drop in.
     const header = list?.querySelector<HTMLElement>(
-      draggedGroup && activeSection === "active"
-        ? '[data-testid="sidebar-pinned-divider"]'
-        : '[data-testid="sidebar-pinned-header"]',
+      workingShelfEnabled
+        ? '[data-testid="sidebar-pinned-header"],[data-testid="sidebar-idle-header"],[data-testid="sidebar-pinned-divider"],[data-testid="sidebar-settled-header"]'
+        : draggedGroup && activeSection === "active"
+          ? '[data-testid="sidebar-pinned-divider"]'
+          : '[data-testid="sidebar-pinned-header"]',
     );
     if (list && header) {
       const listRect = list.getBoundingClientRect();
@@ -2573,6 +2632,32 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     ) {
       return [];
     }
+    if (workingShelfEnabled) {
+      const blocks: Record<ChatSection, SidebarListItem[]> = {
+        pinned: [{ kind: "marker", marker: "pinned-header" }, ...rowsOf(pinnedThreads, "pinned")],
+        completed: [{ kind: "marker", marker: "pinned-divider" }, ...rowsOf(completed, "active")],
+        working: [
+          { kind: "marker", marker: "working-header" },
+          ...rowsOf(visibleWorkingThreads, "working"),
+        ],
+        idle: [
+          { kind: "marker", marker: "idle-header" },
+          { kind: "marker", marker: "active-placeholder" },
+          ...rowsOf(idle, "active"),
+        ],
+        snoozed: [
+          { kind: "marker", marker: "snoozed-header" },
+          ...rowsOf(visibleSnoozedThreads, "snoozed"),
+        ],
+        settled: [
+          { kind: "marker", marker: "settled-header" },
+          { kind: "marker", marker: "settled-placeholder" },
+          ...rowsOf(renderedSettledThreads, "settled"),
+          { kind: "marker", marker: "settled-more" },
+        ],
+      };
+      return sectionOrder.flatMap((key) => blocks[key]);
+    }
     const items: SidebarListItem[] = [{ kind: "marker", marker: "pinned-header" }];
     const pinnedRows = rowsOf(pinnedThreads, "pinned");
     items.push(...pinnedRows);
@@ -2591,7 +2676,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     items.push({ kind: "marker", marker: "settled-header" });
     const settledRows = rowsOf(renderedSettledThreads, "settled");
     items.push({ kind: "marker", marker: "settled-placeholder" });
-    items.push(...settledRows);
+    items.push(...settledRows, { kind: "marker", marker: "settled-more" });
     return items;
   })();
   // Preserve the list while streamed updates leave order unchanged to retain row memoization.
@@ -3905,6 +3990,42 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         </MenuRadioItem>
                       </MenuRadioGroup>
                       <MenuSeparator />
+                      {workingShelfEnabled && (
+                        <MenuSub>
+                          <MenuSubTrigger>{messages(sectionOrderLabel)}</MenuSubTrigger>
+                          <MenuSubPopup>
+                            {sectionOrder.map((key, index) => (
+                              <MenuSub key={key}>
+                                <MenuSubTrigger>{messages(sectionLabels[key])}</MenuSubTrigger>
+                                <MenuSubPopup>
+                                  <MenuItem
+                                    disabled={index === 0}
+                                    closeOnClick={false}
+                                    onClick={() =>
+                                      setSectionOrder(moveChatSection(sectionOrder, index, -1))
+                                    }
+                                  >
+                                    {messages(sectionUpLabel)}
+                                  </MenuItem>
+                                  <MenuItem
+                                    disabled={index === sectionOrder.length - 1}
+                                    closeOnClick={false}
+                                    onClick={() =>
+                                      setSectionOrder(moveChatSection(sectionOrder, index, 1))
+                                    }
+                                  >
+                                    {messages(sectionDownLabel)}
+                                  </MenuItem>
+                                </MenuSubPopup>
+                              </MenuSub>
+                            ))}
+                            <MenuSeparator />
+                            <MenuItem closeOnClick={false} onClick={() => setSectionOrder([])}>
+                              {messages(sectionResetLabel)}
+                            </MenuItem>
+                          </MenuSubPopup>
+                        </MenuSub>
+                      )}
                       <MenuCheckboxItem
                         checked={coloredChatIcons}
                         onCheckedChange={(checked) =>
@@ -4536,15 +4657,67 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         continue;
                       }
                       switch (item.marker) {
+                        case "settled-more":
+                          if (settledShelfExpanded && hiddenSettledCount > 0)
+                            items.push(
+                              <li key="settled-more" className="list-none">
+                                <button
+                                  type="button"
+                                  data-sidebar-row="settled:more"
+                                  data-sidebar-parent="shelf:settled"
+                                  aria-disabled={olderSettledShelf.loading}
+                                  onClick={() => {
+                                    if (olderSettledShelf.loading) return;
+                                    olderSettledShelf.retry();
+                                    // A failed page was already counted when it was first asked for.
+                                    if (!olderSettledFailed) showMoreSettled();
+                                  }}
+                                  className={REVEAL_ROW_CLASS_NAME}
+                                >
+                                  {/* Plus means "add", so revealing more uses a chevron. */}
+                                  <ChevronDownIcon aria-hidden className="size-4 shrink-0" />
+                                  {olderSettledShelf.loading
+                                    ? gt`Loading`
+                                    : olderSettledFailed
+                                      ? gt`Could not load older threads. Retry`
+                                      : gt`${plural(
+                                          {
+                                            count: Math.min(
+                                              hiddenSettledCount,
+                                              THREAD_LIST_SETTLED_PAGE_COUNT,
+                                            ),
+                                          },
+                                          {
+                                            one: part`Show ${{ count: Math.min(hiddenSettledCount, THREAD_LIST_SETTLED_PAGE_COUNT) }} more`,
+                                            other: part`Show ${{ count: Math.min(hiddenSettledCount, THREAD_LIST_SETTLED_PAGE_COUNT) }} more`,
+                                          },
+                                        )}`}
+                                </button>
+                              </li>,
+                            );
+                          break;
+                        case "idle-header":
+                          items.push(
+                            <SidebarDragBoundary
+                              key="idle-header"
+                              marker="idle-header"
+                              label={messages(sectionLabels.idle)}
+                              visible
+                              persistent
+                              count={idle.length}
+                              isDropTarget={dragTargetSection === "active"}
+                            />,
+                          );
+                          break;
                         case "pinned-header":
                           items.push(
                             <SidebarDragBoundary
                               key="pinned-header"
                               marker="pinned-header"
                               label={gt({ context: "sidebar section" })`Pinned`}
-                              visible={compactChatList || from !== null}
-                              persistent={compactChatList}
-                              count={compactChatList ? pinnedThreads.length : undefined}
+                              visible={workingShelfEnabled || from !== null}
+                              persistent={workingShelfEnabled}
+                              count={workingShelfEnabled ? pinnedThreads.length : undefined}
                               isDropTarget={dragTargetSection === "pinned"}
                             />,
                           );
@@ -4554,10 +4727,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarDragBoundary
                               key="pinned-divider"
                               marker="pinned-divider"
-                              label={gt({ context: "sidebar section" })`Active`}
-                              visible={compactChatList || from !== null}
-                              persistent={compactChatList}
-                              count={compactChatList ? activeThreads.length : undefined}
+                              label={
+                                workingShelfEnabled
+                                  ? messages(sectionLabels.completed)
+                                  : gt({ context: "sidebar section" })`Active`
+                              }
+                              visible={workingShelfEnabled || from !== null}
+                              persistent={workingShelfEnabled}
+                              count={workingShelfEnabled ? completed.length : undefined}
                               isDropTarget={dragTargetSection === "active"}
                             />,
                           );
@@ -4567,7 +4744,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarSectionPlaceholder
                               key="active-placeholder"
                               marker="active-placeholder"
-                              label={gt({ context: "sidebar section" })`Active`}
+                              label={
+                                workingShelfEnabled
+                                  ? messages(sectionLabels.idle)
+                                  : gt({ context: "sidebar section" })`Active`
+                              }
                               showHint={
                                 from !== null &&
                                 (activeThreads.length === 0 ||
@@ -4585,7 +4766,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarSectionHeader
                               key="working-shelf-header"
                               marker="working-header"
-                              className={compactChatList ? "" : "mt-auto"}
+                              className={workingShelfEnabled ? "" : "mt-auto"}
                               label={gt({ context: "sidebar section" })`Working`}
                               count={workingThreads.length}
                               toggle={{
@@ -4601,7 +4782,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="snoozed-shelf-header"
                               marker="snoozed-header"
                               className={cn(
-                                !compactChatList && workingThreads.length === 0 && "mt-auto",
+                                !workingShelfEnabled && workingThreads.length === 0 && "mt-auto",
                               )}
                               label={gt({ context: "sidebar section" })`Snoozed`}
                               count={snoozedThreads.length}
@@ -4618,7 +4799,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="settled-shelf-header"
                               marker="settled-header"
                               className={cn(
-                                !compactChatList &&
+                                !workingShelfEnabled &&
                                   workingThreads.length + snoozedThreads.length === 0 &&
                                   "mt-auto",
                               )}
@@ -4655,42 +4836,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     }
                     return items;
                   })()}
-                  {settledShelfExpanded && hiddenSettledCount > 0 ? (
-                    <li className="list-none">
-                      <button
-                        type="button"
-                        data-sidebar-row="settled:more"
-                        data-sidebar-parent="shelf:settled"
-                        aria-disabled={olderSettledShelf.loading}
-                        onClick={() => {
-                          if (olderSettledShelf.loading) return;
-                          olderSettledShelf.retry();
-                          // A failed page was already counted when it was first asked for.
-                          if (!olderSettledFailed) showMoreSettled();
-                        }}
-                        className={REVEAL_ROW_CLASS_NAME}
-                      >
-                        {/* Plus means "add", so revealing more uses a chevron. */}
-                        <ChevronDownIcon aria-hidden className="size-4 shrink-0" />
-                        {olderSettledShelf.loading
-                          ? gt`Loading`
-                          : olderSettledFailed
-                            ? gt`Could not load older threads. Retry`
-                            : gt`${plural(
-                                {
-                                  count: Math.min(
-                                    hiddenSettledCount,
-                                    THREAD_LIST_SETTLED_PAGE_COUNT,
-                                  ),
-                                },
-                                {
-                                  one: part`Show ${{ count: Math.min(hiddenSettledCount, THREAD_LIST_SETTLED_PAGE_COUNT) }} more`,
-                                  other: part`Show ${{ count: Math.min(hiddenSettledCount, THREAD_LIST_SETTLED_PAGE_COUNT) }} more`,
-                                },
-                              )}`}
-                      </button>
-                    </li>
-                  ) : null}
                 </ul>
               </SidebarSortableContext>
             </DndContext>

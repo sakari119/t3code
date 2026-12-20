@@ -1251,6 +1251,50 @@ describe("Working section beta", () => {
   const ids = (layout: ReturnType<typeof buildThreadListItems>) =>
     layout.items.map((item) => item.thread.id);
 
+  it("moves a Done chat to Idle after a visit and respects the saved order", () => {
+    const rows = (lastVisitedAt: string) => {
+      const layout = build({
+        threads: [
+          makeThread({
+            id: ThreadId.make("done"),
+            title: "done",
+            lastVisitedAt,
+            latestRun: {
+              runId: RunId.make("recent"),
+              status: "completed",
+              requestedAt: NOW,
+              startedAt: NOW,
+              completedAt: NOW,
+              assistantMessageId: null,
+            },
+          }),
+        ],
+      });
+      return buildThreadListRowItems({
+        ...layout,
+        pendingTasks: [],
+        order: ["idle", "idle", "bad", "completed"],
+      }).map((row) => (row.type === "list-category" ? row.category : row.type));
+    };
+    expect(rows("2020-01-01T00:00:00Z")).toEqual([
+      "idle",
+      "completed",
+      "list-thread",
+      "pinned",
+      "working",
+      "snoozed",
+      "settled",
+    ]);
+    expect(rows(NOW)).toEqual([
+      "idle",
+      "list-thread",
+      "completed",
+      "pinned",
+      "working",
+      "snoozed",
+      "settled",
+    ]);
+  });
   it("keeps a group and its rows in place while a member works and new members join", () => {
     const group = { id: "g", name: "Group" };
     const modelSelection = makeRawThreadShell({}).modelSelection;

@@ -1505,6 +1505,28 @@ it("keeps working chats in status sections while filtering other computers", asy
   const order = rowOrder();
   expect(order).toHaveLength(2);
   expect(order[0]).toContain(newer.id);
+  const finished = {
+    ...older,
+    lastVisitedAt: "2026-12-10T01:01:00Z",
+    latestRun: {
+      runId: RunId.make("done"),
+      status: "completed" as const,
+      requestedAt: "2026-12-10T01:00:00Z",
+      startedAt: "2026-12-10T01:00:00Z",
+      completedAt: "2026-12-10T01:02:00Z",
+      assistantMessageId: null,
+    },
+  };
+  vi.mocked(useQuietThreadShells).mockReturnValue([finished, away, newer]);
+  await screen.rerender(view());
+  expect(rowOrder()).toEqual([...order].reverse());
+  vi.mocked(useQuietThreadShells).mockReturnValue([
+    { ...finished, lastVisitedAt: finished.latestRun.completedAt },
+    away,
+    newer,
+  ]);
+  await screen.rerender(view());
+  expect(rowOrder()).toEqual(order);
   vi.mocked(useQuietThreadShells).mockReturnValue([
     {
       ...older,
@@ -1529,8 +1551,15 @@ it("keeps working chats in status sections while filtering other computers", asy
       .querySelector(`[data-thread-item$="${older.id}"] [data-sidebar-row]`)
       ?.getAttribute("data-sidebar-parent");
   expect(workingParent()).toBe("shelf:working");
-  expect(rowOrder()).toEqual(order);
+  expect(rowOrder()).toEqual([...order].reverse());
   await screen.getByRole("button", { name: "Thread filters" }).click();
+  await page.getByRole("menuitem", { name: "Section order" }).hover();
+  await page.getByRole("menuitem", { name: "Idle" }).hover();
+  await page.getByRole("menuitem", { name: "Move up" }).click();
+  expect(rowOrder()).toEqual(order);
+  await page.getByRole("menuitem", { name: "Reset to default" }).click();
+  expect(rowOrder()).toEqual([...order].reverse());
+  await page.getByRole("menuitemradio", { name: "Sparse", exact: true }).hover();
   await page.getByRole("menuitemradio", { name: "Sparse", exact: true }).click();
   expect(workingParent()).toBe("shelf:working");
   await page.getByRole("menuitemradio", { name: "Compact", exact: true }).click();

@@ -1,3 +1,4 @@
+import { msg } from "gt-i18n";
 import { ProjectId, type EnvironmentId, type ThreadId } from "@t3tools/contracts";
 import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@t3tools/shared/paletteSearch";
 
@@ -500,3 +501,52 @@ export function resolveOlderSettledScopes(input: {
 }
 
 export * from "./threadListLayout.ts";
+
+const chatSections = ["pinned", "completed", "working", "idle", "snoozed", "settled"] as const;
+export type ChatSection = (typeof chatSections)[number];
+export const sectionLabels = {
+  pinned: msg("Pinned"),
+  completed: msg("Completed"),
+  working: msg("Working"),
+  idle: msg("Idle"),
+  snoozed: msg("Snoozed"),
+  settled: msg("Settled"),
+};
+export const sectionOrderLabel = msg("Section order");
+export const sectionUpLabel = msg("Move up");
+export const sectionDownLabel = msg("Move down");
+export const sectionResetLabel = msg("Reset to default");
+
+export function chatSectionOrder(saved: readonly string[] = []): ChatSection[] {
+  const known: readonly string[] = chatSections;
+  return [
+    ...new Set([...saved.filter((id): id is ChatSection => known.includes(id)), ...chatSections]),
+  ];
+}
+
+export function moveChatSection(order: readonly ChatSection[], index: number, step: 1 | -1) {
+  const next = order.slice();
+  const item = next[index];
+  if (item && next[index + step]) {
+    next.splice(index, 1);
+    next.splice(index + step, 0, item);
+  }
+  return next;
+}
+
+export function splitInbox<T extends Pick<EnvironmentThreadShell, "group">>(
+  threads: readonly T[],
+  done: (thread: T) => boolean,
+) {
+  const marked = new Set(threads.filter(done));
+  const completedGroups = new Set(
+    [...marked].map((t) => t.group?.id).filter((id) => id !== undefined),
+  );
+  const completed: T[] = [];
+  const idle: T[] = [];
+  for (const thread of threads) {
+    const showDone = thread.group ? completedGroups.has(thread.group.id) : marked.has(thread);
+    (showDone ? completed : idle).push(thread);
+  }
+  return { completed, idle, completedGroups };
+}

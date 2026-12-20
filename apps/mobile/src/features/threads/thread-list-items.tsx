@@ -1,3 +1,4 @@
+import { sectionLabels, type ChatSection } from "@t3tools/client-runtime/state/thread-list";
 import type { ThreadGroupRow } from "@t3tools/client-runtime/state/thread-groups";
 import { useAtomValue } from "@effect/atom-react";
 import * as Dialog from "../../components/ui/Dialog";
@@ -559,6 +560,23 @@ function ThreadListShelfHeader(
   );
 }
 
+export function ThreadListCategoryHeader({
+  category,
+  count,
+}: {
+  category: ChatSection;
+  count: number;
+}) {
+  const m = useMessages();
+  return (
+    <View className="flex-row items-center gap-2 px-3 py-2">
+      <Text className="flex-1 text-xs font-t3-medium text-foreground-muted">
+        {m(sectionLabels[category])}
+      </Text>
+      <Text className="text-xs tabular-nums text-foreground-muted">{count}</Text>
+    </View>
+  );
+}
 export const ThreadListWorkingShelfHeader = memo(function ThreadListWorkingShelfHeader(
   props: ThreadListShelfHeaderProps,
 ) {

@@ -33,6 +33,7 @@ function isShelfHeaderItem(item: { readonly type: string }): boolean {
 export function insertThreadListShelfSpacer<T extends { readonly type: string }>(
   items: ReadonlyArray<T>,
 ): ReadonlyArray<T | ThreadListShelfSpacerItem> {
+  if (items.some((item) => item.type === "list-category")) return items;
   const firstShelfIndex = items.findIndex(isShelfHeaderItem);
   if (firstShelfIndex < 0) return items;
   return [...items.slice(0, firstShelfIndex), SHELF_SPACER_ITEM, ...items.slice(firstShelfIndex)];
