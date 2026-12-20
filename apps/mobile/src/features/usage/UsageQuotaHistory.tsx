@@ -38,6 +38,12 @@ import { UsageQuotaAttribution } from "./UsageQuotaAttribution";
 
 const DAY_MS = 86_400_000;
 const LANE_HEIGHT = 72;
+export const graphTextShadow = {
+  textShadowColor: "rgba(0,0,0,0.48)",
+  textShadowOffset: { width: 0, height: 1 },
+  textShadowRadius: 7,
+};
+export const estimateBlue = "#59adff";
 const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
 
 function ForecastMenu<Value extends number>({
@@ -196,9 +202,11 @@ export function UsageQuotaHistory({
   plot,
   scopeEligible,
   captions,
+  extraReset,
 }: {
   readonly plot: ReturnType<typeof useQuotaPlot>;
   readonly scopeEligible?: boolean;
+  readonly extraReset?: { readonly index: number; readonly at: number } | null;
   readonly captions?: readonly ReactNode[];
 }) {
   const gt = useGT();
@@ -229,8 +237,8 @@ export function UsageQuotaHistory({
   if (!first) return null;
   const capacity = comparing ? 100 : first.capacity;
   const height = comparing ? LANE_HEIGHT : 180;
-  const top = comparing ? 1 : 8;
-  const bottom = comparing ? height - 1 : 162;
+  const top = comparing ? 0 : 8;
+  const bottom = comparing ? height : 162;
   const from = zoom?.from ?? graphRange.from;
   const to = zoom?.to ?? graphRange.to;
   const hourlyLabels = to - from <= DAY_MS;
@@ -275,7 +283,11 @@ export function UsageQuotaHistory({
     const sample = samples[index]?.sample;
     const nowY = y(used * scale);
     const nowShown = now >= from && now <= to;
-    const flipPercent = x(now) >= width / 2;
+    const resetAt = extraReset?.index === index ? extraReset.at : null;
+    const percentTop = Math.max(
+      19,
+      Math.min(height - 18, nowY > height - 21 ? nowY - 18 : nowY + 3),
+    );
     return (
       <>
         <View
@@ -491,6 +503,30 @@ export function UsageQuotaHistory({
                     fill="none"
                   />
                 ) : null}
+                {resetAt !== null && resetAt <= to ? (
+                  <G>
+                    {resetAt >= from ? (
+                      <Line
+                        x1={x(resetAt)}
+                        x2={x(resetAt)}
+                        y1={top}
+                        y2={bottom}
+                        stroke={estimateBlue}
+                        strokeWidth={1.5}
+                        strokeDasharray="1 3"
+                      />
+                    ) : null}
+                    {showPace ? (
+                      <Path
+                        d={`M${x(now)} ${nowY} L${x(resetAt)} ${bottom} M${x(resetAt)} ${top} L${x(resetAt + 7 * DAY_MS)} ${bottom}`}
+                        stroke={estimateBlue}
+                        strokeWidth={1.7}
+                        strokeDasharray="4 3"
+                        fill="none"
+                      />
+                    ) : null}
+                  </G>
+                ) : null}
               </G>
               {comparing
                 ? null
@@ -533,18 +569,16 @@ export function UsageQuotaHistory({
             </Svg>
           ) : null}
         </View>
-        {/* Siblings, not children: touches on them must not reach the plot's inspect handlers. */}
-        {/* Keep the percentage clear of the reset and window labels near the right edge. */}
         {comparing && nowShown && width > 0 ? (
           <View
             pointerEvents="none"
             className="absolute"
-            style={{
-              ...(flipPercent ? { right: width - x(now) + 6 } : { left: x(now) + 6 }),
-              top: Math.max(x(now) > width * 0.7 ? 25 : 4, Math.min(height - 44, nowY - 8)),
-            }}
+            style={{ right: Math.max(0, width - Math.max(44, x(now) - 5)), top: percentTop }}
           >
-            <Text className="rounded bg-grouped-card/80 px-1 text-xs font-t3-medium tabular-nums text-foreground">
+            <Text
+              style={graphTextShadow}
+              className="text-xs font-t3-medium tabular-nums text-foreground"
+            >
               {Math.round(100 - used * scale)}%
             </Text>
           </View>

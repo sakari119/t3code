@@ -1,7 +1,7 @@
 import { usageLimitsShowUsedAtom } from "../../state/preferences";
 import { quotaPoolTotals } from "@t3tools/shared/usageLimitHistory";
 import { useAtomValue } from "@effect/atom-react";
-import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { EnvironmentId } from "@t3tools/contracts";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
@@ -17,12 +17,13 @@ import {
   type LimitPool,
 } from "@t3tools/shared/usageLimits";
 import {
+  formatDuration,
   collectExternalUsageLinks,
   collectLimitNotices,
   cursorUsageWindowDetails,
 } from "@t3tools/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react-native";
-import { Fragment, type ReactNode, use, useId, useState } from "react";
+import { Fragment, type ReactNode, use, useId, useState, useEffect } from "react";
 import { Pressable, View } from "react-native";
 import { useNowMinuteMs } from "../../lib/clock";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
@@ -42,7 +43,14 @@ import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
 import { usageProviderKind, useProviderColors } from "./usageProviders";
 import { Menu } from "../../components/ui/Menu";
-import { GraphToggle, useQuotaPlot, UsageQuotaHistory } from "./UsageQuotaHistory";
+import { codexResetEstimate, resetSource } from "./codexResetEstimate";
+import {
+  graphTextShadow,
+  estimateBlue,
+  GraphToggle,
+  useQuotaPlot,
+  UsageQuotaHistory,
+} from "./UsageQuotaHistory";
 
 const PACE_LABEL = {
   ahead: msg("Ahead of pace"),
@@ -415,6 +423,38 @@ function PoolWindowCard({
   );
 }
 
+function useExtraReset(enabled: boolean, now: number) {
+  const focused = useIsFocused();
+  const [result, setResult] = useState<{ slot: number; data: unknown } | null>(null);
+  const slot = Math.floor(now / 900000);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read the public forecast only while the comparison is visible.
+  useEffect(() => {
+    if (!enabled || !focused) return;
+    const request = new AbortController();
+    const timeout = setTimeout(() => request.abort(), 8000);
+    void fetch(resetSource + "api/forecast", {
+      signal: request.signal,
+      credentials: "omit",
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "T3Custom/1.0 (+https://github.com/sakari119/t3code)",
+      },
+    })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const data: unknown = await response.json();
+        if (!request.signal.aborted) setResult({ slot, data });
+      })
+      .catch(() => undefined)
+      .finally(() => clearTimeout(timeout));
+    return () => {
+      clearTimeout(timeout);
+      request.abort();
+    };
+  }, [enabled, focused, slot]);
+  return enabled && result?.slot === slot ? codexResetEstimate(result.data, now) : null;
+}
+
 function ProviderComparison({
   pools,
   now,
@@ -437,48 +477,97 @@ function ProviderComparison({
     return { driver, pool, label, color, windows };
   });
   const plot = useQuotaPlot(series, now);
-  const captions = series.map(({ driver, pool, label, windows }) => {
+  const codex = series.findIndex(
+    ({ driver, pool }) => driver === "codex" && pool.kind === "weekly",
+  );
+  const candidate = useExtraReset(plot.expanded && codex >= 0, now);
+  const scheduled = series[codex]?.pool.resets.find((reset) => reset.at > now)?.at;
+  const estimate =
+    candidate && candidate.at > now && (!scheduled || candidate.at < scheduled) ? candidate : null;
+  const captions = series.map(({ driver, pool, label, windows, color }, index) => {
     const next = pool.resets.find((reset) => reset.at > now);
     const reset = next ? resetLabels(next.member.window, now, m) : null;
     return (
-      <View
-        key={driver}
-        pointerEvents="box-none"
-        className="flex-1 flex-row items-end justify-between gap-2"
-      >
+      <View key={driver} pointerEvents="box-none" className="flex-1">
         {reset ? (
           <View
             pointerEvents="none"
             accessible
             accessibilityLabel={reset.full}
-            className="absolute top-0 right-0 max-w-[45%] flex-row items-center gap-1 rounded-md bg-grouped-card/80 px-1.5 py-0.5"
+            className="absolute top-0 right-1 h-5 max-w-[48%] flex-row items-center gap-1"
           >
             <SymbolView
               name="arrow.clockwise"
-              size={12}
-              tintColorClassName="accent-foreground"
+              size={15}
+              tintColorClassName="accent-foreground-muted"
               type="monochrome"
             />
-            <Text numberOfLines={1} className="shrink text-xs tabular-nums text-foreground">
+            <Text
+              numberOfLines={1}
+              className="shrink text-xs tabular-nums text-foreground-muted"
+              style={graphTextShadow}
+            >
               {reset.compact}
             </Text>
           </View>
         ) : null}
         <View
           pointerEvents="none"
-          className="h-6 shrink flex-row items-center gap-1.5 rounded-md bg-grouped-card/80 px-1.5"
+          className="absolute top-0 left-1 h-5 max-w-[50%] flex-row items-center gap-1"
         >
           <ProviderIcon provider={driver} size={14} />
-          <Text numberOfLines={1} className="shrink text-xs font-t3-medium text-foreground">
+          <Text
+            numberOfLines={1}
+            className="shrink text-xs font-t3-medium"
+            style={{ ...graphTextShadow, color }}
+          >
             {label}
           </Text>
         </View>
+        {estimate && index === codex ? (
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={gt`Estimated reset`}
+            onPress={() => void tryOpenExternalUrl(estimate.url ?? resetSource)}
+            className="absolute bottom-0 right-1 h-9 max-w-[51%] justify-end"
+          >
+            <View className="h-5 flex-row items-center gap-0.5">
+              <Text
+                style={{ ...graphTextShadow, color: estimateBlue }}
+                className="text-xs font-t3-medium"
+              >{gt`Est.`}</Text>
+              <SymbolView
+                name="arrow.clockwise"
+                size={15}
+                tintColor={estimateBlue}
+                type="monochrome"
+              />
+              <Text
+                numberOfLines={1}
+                className="shrink text-xs font-t3-medium tabular-nums"
+                style={{ ...graphTextShadow, color: estimateBlue }}
+              >
+                {formatDuration(estimate.at - now, m)}
+              </Text>
+              <SymbolView
+                name="questionmark.circle.fill"
+                size={12}
+                tintColor={estimateBlue}
+                type="monochrome"
+              />
+            </View>
+          </Pressable>
+        ) : null}
         {windows.length === 1 ? (
           <View
             pointerEvents="none"
-            className="h-6 max-w-[52%] justify-center rounded-md bg-grouped-card/80 px-1.5"
+            className="absolute bottom-0 left-1 h-5 max-w-[42%] justify-center"
           >
-            <Text numberOfLines={1} className="shrink text-xs text-foreground">
+            <Text
+              numberOfLines={1}
+              className="shrink text-xs text-foreground-muted"
+              style={graphTextShadow}
+            >
               {pool.label}
             </Text>
           </View>
@@ -486,7 +575,7 @@ function ProviderComparison({
           <Menu
             accessibilityRole="button"
             accessibilityLabel={`${label}, ${pool.label}`}
-            style={{ maxWidth: "52%" }}
+            style={{ position: "absolute", bottom: 0, left: 4, maxWidth: "42%" }}
             actions={windows.map((window) => ({
               id: `${window.kind}:${window.id}`,
               title: window.label,
@@ -497,9 +586,13 @@ function ProviderComparison({
               setSelection((prev) => ({ ...prev, [driver]: id }));
             }}
           >
-            <View className="h-11 justify-end pl-2">
-              <View className="h-6 flex-row items-center gap-1 rounded-md bg-grouped-card/80 px-1.5">
-                <Text numberOfLines={1} className="shrink text-xs text-foreground">
+            <View className="h-10 justify-end">
+              <View className="h-5 flex-row items-center gap-1">
+                <Text
+                  numberOfLines={1}
+                  className="shrink text-xs text-foreground-muted"
+                  style={graphTextShadow}
+                >
                   {pool.label}
                 </Text>
                 <SymbolView
@@ -526,7 +619,17 @@ function ProviderComparison({
           key={JSON.stringify(series.map(({ driver, pool }) => [driver, pool.kind, pool.id]))}
           plot={plot}
           captions={captions}
+          extraReset={estimate ? { index: codex, at: estimate.at } : null}
         />
+      ) : null}
+      {plot.expanded && estimate ? (
+        <Text
+          accessibilityRole="link"
+          onPress={() => void tryOpenExternalUrl(resetSource)}
+          className="self-end text-2xs text-foreground-muted underline"
+        >
+          codex-reset.com
+        </Text>
       ) : null}
     </View>
   );
