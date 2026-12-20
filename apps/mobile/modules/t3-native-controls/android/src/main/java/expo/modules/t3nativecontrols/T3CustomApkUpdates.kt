@@ -56,7 +56,7 @@ internal object T3CustomApkUpdates {
     require(trusted.isNotEmpty() && signatures(candidate) == trusted) { "The APK signing certificate does not match this app." }
   }
 
-  fun prepare(context: Context, url: String, sha256: String, code: Long, size: Long): String {
+  fun prepare(context: Context, url: String, sha256: String, code: Long, size: Long, onProgress: (Int) -> Unit): String {
     require(context.packageName == "com.sakari119.t3custom") { "APK updates require the production app." }
     require(Regex("[a-f0-9]{64}").matches(sha256) && code > 0 && size in 1..MAX_BYTES) { "The update metadata is not valid." }
     val parsed = URL(url)
@@ -80,12 +80,18 @@ internal object T3CustomApkUpdates {
         temporary.outputStream().buffered().use { output ->
           val buffer = ByteArray(65536)
           var total = 0L
+          var lastPercent = 0
           while (true) {
             val count = input.read(buffer)
             if (count < 0) break
             total += count
             require(total <= size) { "The APK exceeds the release size." }
             output.write(buffer, 0, count)
+            val percent = (total * 100 / size).toInt()
+            if (percent != lastPercent) {
+              lastPercent = percent
+              onProgress(percent)
+            }
           }
           require(total == size) { "The APK download is incomplete." }
         }

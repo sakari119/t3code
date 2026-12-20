@@ -203,6 +203,7 @@ export function SettingsNotificationsRouteScreen() {
 }
 
 function LocalNotificationsScreen() {
+  const insets = useSafeAreaInsets();
   const gt = useGT();
   const preferences = useAtomValue(mobilePreferencesAtom);
   const status = useAtomValue(notificationStatusAtom);
@@ -237,7 +238,15 @@ function LocalNotificationsScreen() {
   };
   return (
     <SettingsScreen title={gt`Notifications`}>
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerClassName="px-5 pt-4">
+      <ScrollView
+        className="flex-1"
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerClassName="gap-6 px-5 pt-4"
+        contentContainerStyle={{ paddingBottom: insets.bottom + 96 }}
+        showsVerticalScrollIndicator
+        persistentScrollbar
+        nestedScrollEnabled
+      >
         <SettingsSection title={gt`Agent activity`}>
           <SettingsSwitchRow
             icon="bell.badge"

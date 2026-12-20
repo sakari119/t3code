@@ -8,7 +8,30 @@ import { DISTRIBUTION } from "@t3tools/shared/distribution";
 import * as Dialog from "../../components/ui/Dialog";
 import type { GithubApkUpdateOptions } from "./github-apk-updates.types";
 
-const native = requireOptionalNativeModule<ApkInstaller>("T3NativeControls");
+type ProgressModule = ApkInstaller & {
+  addListener(
+    event: "onApkProgress",
+    callback: (data: { percent: number }) => void,
+  ): { remove(): void };
+};
+const native = requireOptionalNativeModule<ProgressModule>("T3NativeControls");
+
+type State = Parameters<NonNullable<GithubApkUpdateOptions["onStateChange"]>>[0];
+let snapshot = { state: "idle" as State, percent: 0 };
+const subscribers = new Set<() => void>();
+export const apkProgress = {
+  subscribe(listener: () => void) {
+    subscribers.add(listener);
+    return () => {
+      subscribers.delete(listener);
+    };
+  },
+  read: () => snapshot,
+};
+function report(state: State, percent = 0) {
+  snapshot = { state, percent };
+  for (const notify of subscribers) notify();
+}
 
 let inFlight: Promise<void> | undefined;
 
@@ -23,11 +46,22 @@ export function isGithubApkUpdateAvailable(): boolean {
 
 export async function checkGithubApkUpdate(options: GithubApkUpdateOptions): Promise<void> {
   if (inFlight) return inFlight;
-  inFlight = performCheck(options);
+  const progress = native?.addListener("onApkProgress", ({ percent }) => {
+    if (snapshot.state === "downloading") report("downloading", percent);
+  });
+  inFlight = performCheck({
+    ...options,
+    onStateChange(state) {
+      report(state);
+      options.onStateChange?.(state);
+    },
+  });
   try {
     await inFlight;
   } finally {
+    progress?.remove();
     inFlight = undefined;
+    report("idle");
   }
 }
 

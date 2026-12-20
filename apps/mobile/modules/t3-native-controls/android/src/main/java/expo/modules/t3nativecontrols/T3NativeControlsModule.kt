@@ -27,6 +27,7 @@ class T3NativeControlsModule : Module() {
   @Suppress("TooGenericExceptionCaught") // Clear the pending promise before rethrowing.
   override fun definition() = ModuleDefinition {
     Name("T3NativeControls")
+    Events("onApkProgress")
 
     // React Native sets this once, at launch, from the system theme rather than the app's.
     AsyncFunction("setNavigationBarStyle") { light: Boolean ->
@@ -46,7 +47,11 @@ class T3NativeControlsModule : Module() {
 
     AsyncFunction("prepareApkUpdate").Coroutine { url: String, sha256: String, code: Double, size: Double ->
       val context = appContext.reactContext ?: error("The app is not active.")
-      withContext(Dispatchers.IO) { T3CustomApkUpdates.prepare(context, url, sha256, code.toLong(), size.toLong()) }
+      withContext(Dispatchers.IO) {
+        T3CustomApkUpdates.prepare(context, url, sha256, code.toLong(), size.toLong()) { percent ->
+          sendEvent("onApkProgress", mapOf("percent" to percent))
+        }
+      }
     }
 
     AsyncFunction("installApkUpdate").Coroutine { path: String, sha256: String, code: Double ->

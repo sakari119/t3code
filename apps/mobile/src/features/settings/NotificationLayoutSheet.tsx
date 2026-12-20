@@ -3,12 +3,13 @@ import type { SidebarRowLine } from "@t3tools/client-runtime/thread-row-layout";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
-import { View } from "react-native";
+import { Modal, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SheetScrollView } from "../../components/ui/SheetScrollView";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
-import { Sheet } from "../../components/ui/Sheet";
+import { SheetHeader } from "../../components/ui/SheetHeader";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
@@ -62,6 +63,7 @@ function move(layout: Lanes, key: string, line: SidebarRowLine, index: number) {
 
 export function NotificationLayoutSheet({ onClose }: { onClose: () => void }) {
   const gt = useGT();
+  const insets = useSafeAreaInsets();
   const [dragging, setDragging] = useState(false);
   const preferences = useAtomValue(mobilePreferencesAtom);
   const save = useAtomCommand(saveMobilePreferences);
@@ -84,56 +86,70 @@ export function NotificationLayoutSheet({ onClose }: { onClose: () => void }) {
     branch: "main",
   });
   return (
-    <Sheet title={gt`Notification layout`} onClose={onClose}>
-      <GestureHandlerRootView className="flex-1">
-        <SheetScrollView scrollEnabled={!dragging} contentContainerClassName="gap-4 px-5 pt-3 pb-8">
-          <SettingsSection title={gt`Preview`}>
-            <View className="gap-1 px-4 py-3">
-              <Text className="font-t3-medium text-foreground" numberOfLines={1}>
-                {preview.title}
-              </Text>
-              {preview.body ? (
-                <Text className="text-sm text-foreground-muted">{preview.body}</Text>
-              ) : null}
-            </View>
-          </SettingsSection>
-          <SettingsSection
-            title={gt`Layout`}
-            footer={gt`Touch and hold an item to move it. Drag it to Hidden to hide it. The thread title stays visible.`}
+    <Modal
+      animationType="slide"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <View className="flex-1 bg-sheet-solid" style={{ paddingTop: insets.top }}>
+          <SheetHeader presentation="inline" title={gt`Notification layout`} onClose={onClose} />
+          <SheetScrollView
+            className="flex-1"
+            persistentScrollbar
+            showsVerticalScrollIndicator
+            scrollEnabled={!dragging}
+            contentContainerClassName="gap-4 px-5 pt-3 pb-8"
           >
-            <LayoutLanes<Chip, Lanes>
-              layout={lanes(layout)}
-              disabled={!ready}
-              edit={(change) =>
-                void save({
-                  transform: (current) => ({
-                    notificationLayout: mapLines(
-                      change(lanes(current.notificationLayout ?? defaultNotificationLayout)),
-                      (token) => token.id,
-                    ),
-                  }),
-                })
-              }
-              find={find}
-              move={move}
-              itemLabel={(token) => labels[token.id]}
-              renderChip={(token) => (
-                <View className="h-[30px] justify-center rounded-full bg-subtle px-3">
-                  <Text className="text-sm text-foreground">{labels[token.id]}</Text>
-                </View>
-              )}
-              onDragActiveChange={setDragging}
+            <SettingsSection title={gt`Preview`}>
+              <View className="gap-1 px-4 py-3">
+                <Text className="font-t3-medium text-foreground" numberOfLines={1}>
+                  {preview.title}
+                </Text>
+                {preview.body ? (
+                  <Text className="text-sm text-foreground-muted">{preview.body}</Text>
+                ) : null}
+              </View>
+            </SettingsSection>
+            <SettingsSection
+              title={gt`Layout`}
+              footer={gt`Touch and hold an item to move it. Drag it to Hidden to hide it. The thread title stays visible.`}
+            >
+              <LayoutLanes<Chip, Lanes>
+                layout={lanes(layout)}
+                disabled={!ready}
+                edit={(change) =>
+                  void save({
+                    transform: (current) => ({
+                      notificationLayout: mapLines(
+                        change(lanes(current.notificationLayout ?? defaultNotificationLayout)),
+                        (token) => token.id,
+                      ),
+                    }),
+                  })
+                }
+                find={find}
+                move={move}
+                itemLabel={(token) => labels[token.id]}
+                renderChip={(token) => (
+                  <View className="h-[30px] justify-center rounded-full bg-subtle px-3">
+                    <Text className="text-sm text-foreground">{labels[token.id]}</Text>
+                  </View>
+                )}
+                onDragActiveChange={setDragging}
+              />
+            </SettingsSection>
+            <Button
+              label={gt`Reset to default`}
+              tone="text"
+              fullWidth
+              disabled={!ready || dragging}
+              onPress={() => void save({ notificationLayout: defaultNotificationLayout })}
             />
-          </SettingsSection>
-          <Button
-            label={gt`Reset to default`}
-            tone="text"
-            fullWidth
-            disabled={!ready || dragging}
-            onPress={() => void save({ notificationLayout: defaultNotificationLayout })}
-          />
-        </SheetScrollView>
+          </SheetScrollView>
+        </View>
       </GestureHandlerRootView>
-    </Sheet>
+    </Modal>
   );
 }
