@@ -35,7 +35,7 @@ describe("GitHub APK updates", () => {
     expect(beforeInstall.mock.invocationCallOrder[0]).toBeLessThan(
       installer.installApkUpdate.mock.invocationCallOrder[0]!,
     );
-    expect(state.mock.calls.map(([value]) => value)).toEqual(["downloading", "ready"]);
+    expect(state.mock.calls.map(([value]) => value)).toEqual(["available", "downloading", "ready"]);
   });
   it.each([
     { applicationId: "com.t3tools.t3code" },
@@ -59,9 +59,24 @@ describe("GitHub APK updates", () => {
     expect(state).toHaveBeenLastCalledWith("current");
     expect(installer.prepareApkUpdate).not.toHaveBeenCalled();
   });
+  it("announces background updates without a dialog or download", async () => {
+    const onStateChange = vi.fn();
+    await applyApkUpdate(
+      release,
+      100,
+      { immediate: false, beforeInstall, onStateChange },
+      installer,
+      confirm,
+    );
+    expect(onStateChange).toHaveBeenLastCalledWith("available");
+    expect(confirm).not.toHaveBeenCalled();
+    expect(installer.prepareApkUpdate).not.toHaveBeenCalled();
+  });
   it("does not download when the user chooses Later", async () => {
     confirm.mockResolvedValueOnce(false);
-    await check();
+    const state = vi.fn();
+    await check(release, state);
+    expect(state).toHaveBeenLastCalledWith("available");
     expect(installer.prepareApkUpdate).not.toHaveBeenCalled();
   });
   it("does not install when pending writes fail", async () => {

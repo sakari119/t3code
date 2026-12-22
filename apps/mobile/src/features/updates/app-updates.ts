@@ -15,6 +15,7 @@ import {
 
 export type AppUpdateCheckState =
   | "idle"
+  | "available"
   | "checking"
   | "downloading"
   | "ready"

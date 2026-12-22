@@ -17,7 +17,7 @@ type ProgressModule = ApkInstaller & {
 const native = requireOptionalNativeModule<ProgressModule>("T3NativeControls");
 
 type State = Parameters<NonNullable<GithubApkUpdateOptions["onStateChange"]>>[0];
-let snapshot = { state: "idle" as State, percent: 0 };
+let snapshot = { state: "idle" as State, percent: 0, available: false };
 const subscribers = new Set<() => void>();
 export const apkProgress = {
   subscribe(listener: () => void) {
@@ -29,7 +29,8 @@ export const apkProgress = {
   read: () => snapshot,
 };
 function report(state: State, percent = 0) {
-  snapshot = { state, percent };
+  const available = state === "available" || (state !== "current" && snapshot.available);
+  snapshot = { state, percent, available };
   for (const notify of subscribers) notify();
 }
 

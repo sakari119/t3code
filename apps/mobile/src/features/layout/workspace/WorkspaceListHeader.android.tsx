@@ -1,7 +1,8 @@
 import { useGT } from "gt-react-native";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useNavigation, useNavigationState } from "@react-navigation/native";
-import { SymbolView } from "../../../components/ui/AppSymbol";
+import { Image } from "expo-image";
+import Svg, { Circle, Path } from "react-native-svg";
 import { AppText } from "../../../components/ui/AppText";
 import * as Dialog from "../../../components/ui/Dialog";
 import { runAppUpdateCheck } from "../../updates/app-updates";
@@ -19,16 +20,62 @@ import {
   type WorkspaceListHeaderProps,
 } from "./WorkspaceListHeader.types";
 
+const customIcon = require("../../../../../../assets/custom/icon-192.png");
+const ringLength = 2 * Math.PI * 14;
+
+function UpdateIcon({ percent }: { percent: number | null }) {
+  const color = "#3986ff";
+  return (
+    <Svg width={32} height={32} viewBox="0 0 32 32" fill="none">
+      {percent !== null ? (
+        <>
+          <Circle cx={16} cy={16} r={14} stroke={color} strokeOpacity={0.22} strokeWidth={1.5} />
+          {percent > 0 ? (
+            <Circle
+              cx={16}
+              cy={16}
+              r={14}
+              stroke={color}
+              strokeWidth={1.5}
+              strokeLinecap="round"
+              strokeDasharray={[ringLength, ringLength]}
+              strokeDashoffset={ringLength * (1 - percent / 100)}
+              transform="rotate(-90 16 16)"
+            />
+          ) : null}
+        </>
+      ) : (
+        <Circle cx={25} cy={7} r={3} fill={color} />
+      )}
+      <Path
+        d="M16 8v11m-5-5 5 5 5-5M8 19v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"
+        stroke={color}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 function UpdateTitle(props: React.ComponentProps<typeof WorkspaceBrandTitle>) {
   const gt = useGT();
-  const { state, percent } = useSyncExternalStore(apkProgress.subscribe, apkProgress.read);
+  const { state, percent, available } = useSyncExternalStore(
+    apkProgress.subscribe,
+    apkProgress.read,
+  );
   const downloading = state === "downloading";
   const busy = downloading || state === "checking";
-  const label = gt`Check for updates`;
+  const label = downloading
+    ? gt`Downloading…`
+    : available
+      ? gt`Update available`
+      : gt`Check for updates`;
   return (
     <View className="min-w-0 flex-1 flex-row items-center">
       <Pressable
-        accessibilityRole="button"
+        accessibilityRole={downloading ? "progressbar" : "button"}
+        accessibilityValue={downloading ? { min: 0, max: 100, now: percent } : undefined}
         accessibilityLabel={label}
         disabled={busy}
         className="size-11 items-center justify-center active:opacity-60"
@@ -42,7 +89,11 @@ function UpdateTitle(props: React.ComponentProps<typeof WorkspaceBrandTitle>) {
           })
         }
       >
-        <SymbolView name="arrow.down.circle" size={22} tintColor="#3986ff" />
+        {available || downloading ? (
+          <UpdateIcon percent={downloading ? percent : null} />
+        ) : (
+          <Image source={customIcon} style={{ width: 28, height: 28 }} accessible={false} />
+        )}
       </Pressable>
       <View className="min-w-0 flex-1 justify-center">
         <View className="flex-row items-center">
@@ -57,16 +108,6 @@ function UpdateTitle(props: React.ComponentProps<typeof WorkspaceBrandTitle>) {
             {downloading ? gt`Downloading…` : gt`Checking…`}
             {downloading ? ` ${percent}%` : null}
           </AppText>
-        ) : null}
-        {downloading ? (
-          <View
-            accessibilityRole="progressbar"
-            accessibilityLabel={gt`Downloading…`}
-            accessibilityValue={{ min: 0, max: 100, now: percent }}
-            className="mt-0.5 h-[3px] overflow-hidden rounded-full bg-subtle"
-          >
-            <View style={{ height: 3, width: `${percent}%`, backgroundColor: "#3986ff" }} />
-          </View>
         ) : null}
       </View>
     </View>

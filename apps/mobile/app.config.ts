@@ -22,7 +22,8 @@ const personalTeamBundleIdentifier = repoEnv.T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID?
 const IOS_BUNDLE_IDENTIFIER_PATTERN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 
 const fromRepoRoot = (relativePath: string) => `../../${relativePath}`;
-const androidAdaptiveForeground = fromRepoRoot("assets/custom/icon-1024.png");
+const androidAdaptiveForeground = fromRepoRoot("assets/custom/android-foreground.png");
+const androidAdaptiveBackgroundImage = fromRepoRoot("assets/custom/android-background.png");
 
 if (
   isIosPersonalTeamBuild &&
@@ -39,9 +40,9 @@ const DEVELOPMENT_ASSETS = {
   iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.developmentIconComposerProject),
   androidAdaptiveForeground,
   androidAdaptiveBackgroundColor: "#347FF8",
-  androidAdaptiveBackgroundImage: undefined,
-  androidMonochromeIcon: fromRepoRoot("assets/custom/icon-1024.png"),
-  androidNotificationIcon: fromRepoRoot("assets/custom/icon-1024.png"),
+  androidAdaptiveBackgroundImage,
+  androidMonochromeIcon: androidAdaptiveForeground,
+  androidNotificationIcon: androidAdaptiveForeground,
   androidNotificationColor: "#00639B",
 } as const;
 
@@ -50,9 +51,9 @@ const PREVIEW_ASSETS = {
   iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.nightlyIconComposerProject),
   androidAdaptiveForeground,
   androidAdaptiveBackgroundColor: "#111533",
-  androidAdaptiveBackgroundImage: undefined,
-  androidMonochromeIcon: fromRepoRoot("assets/custom/icon-1024.png"),
-  androidNotificationIcon: fromRepoRoot("assets/custom/icon-1024.png"),
+  androidAdaptiveBackgroundImage,
+  androidMonochromeIcon: androidAdaptiveForeground,
+  androidNotificationIcon: androidAdaptiveForeground,
   androidNotificationColor: "#7565C7",
 } as const;
 
@@ -61,9 +62,9 @@ const RELEASE_ASSETS = {
   iosIcon: fromRepoRoot(BRAND_ASSET_PATHS.productionIconComposerProject),
   androidAdaptiveForeground,
   androidAdaptiveBackgroundColor: "#000000",
-  androidAdaptiveBackgroundImage: undefined,
-  androidMonochromeIcon: fromRepoRoot("assets/custom/icon-1024.png"),
-  androidNotificationIcon: fromRepoRoot("assets/custom/icon-1024.png"),
+  androidAdaptiveBackgroundImage,
+  androidMonochromeIcon: androidAdaptiveForeground,
+  androidNotificationIcon: androidAdaptiveForeground,
   androidNotificationColor: "#FFFFFF",
 } as const;
 

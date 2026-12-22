@@ -16,7 +16,6 @@ const Release = Schema.Struct({
   url: Schema.String,
 });
 const decodeRelease = Schema.decodeUnknownOption(Release);
-let promptedVersion: number | undefined;
 
 export async function applyApkUpdate(
   metadata: unknown,
@@ -58,16 +57,10 @@ export async function applyApkUpdate(
     state("current");
     return;
   }
-  if (!options.immediate && promptedVersion === release.versionCode) {
-    state("idle");
-    return;
-  }
-  promptedVersion = release.versionCode;
+  state("available");
+  if (!options.immediate) return;
   const accepted = await confirm();
-  if (!accepted) {
-    state("idle");
-    return;
-  }
+  if (!accepted) return;
   state("downloading");
   const path = await native.prepareApkUpdate(
     release.url,
