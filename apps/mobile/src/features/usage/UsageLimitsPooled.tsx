@@ -23,7 +23,7 @@ import {
   cursorUsageWindowDetails,
 } from "@t3tools/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react-native";
-import { Fragment, type ReactNode, use, useId, useState, useEffect } from "react";
+import { type ReactNode, use, useId, useState, useEffect } from "react";
 import { Pressable, View } from "react-native";
 import { useNowMinuteMs } from "../../lib/clock";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
@@ -207,6 +207,7 @@ function AccountSegment({
 }
 
 function PoolWindowCard({
+  driver,
   pool,
   color,
   now,
@@ -216,6 +217,7 @@ function PoolWindowCard({
   wide,
   scopeEligible,
 }: {
+  readonly driver: LimitPool["driver"];
   readonly pool: LimitPoolWindow;
   readonly color: string;
   readonly now: number;
@@ -244,16 +246,17 @@ function PoolWindowCard({
     });
   const plot = useQuotaPlot([{ pool, color, label: pool.label }], now);
   const drain = plot.lines[0]?.forecast?.drainPerHour;
+  const provider = providerClients.get(driver)?.label ?? driver;
+  const title = label === null ? provider : `${provider} ${label ?? pool.label}`;
   const summary = (
     <>
       <View className="flex-row items-center justify-end gap-2">
-        {label !== null ? (
-          <Text numberOfLines={1} className="min-w-0 flex-1 text-sm font-t3-medium text-foreground">
-            {label ?? pool.label}
-          </Text>
-        ) : null}
+        <ProviderIcon provider={driver} size={18} />
+        <Text numberOfLines={1} className="min-w-0 flex-1 text-sm font-t3-medium text-foreground">
+          {title}
+        </Text>
         <View className="-my-2">
-          <GraphToggle expanded={plot.expanded} onPress={plot.toggle} label={label ?? pool.label} />
+          <GraphToggle expanded={plot.expanded} onPress={plot.toggle} label={title} />
         </View>
       </View>
       <View className="flex-row items-center justify-between gap-2">
@@ -476,7 +479,7 @@ function ProviderComparison({
     const color = kind ? colors[kind] : `hsl(${(index * 137 + 35) % 360}, 65%, 54%)`;
     return { driver, pool, label, color, windows };
   });
-  const plot = useQuotaPlot(series, now);
+  const plot = useQuotaPlot(series, now, true);
   const codex = series.findIndex(
     ({ driver, pool }) => driver === "codex" && pool.kind === "weekly",
   );
@@ -706,47 +709,37 @@ export function UsageLimitsSection({
         </View>
       ))}
       {comparable.length > 1 ? <ProviderComparison pools={comparable} now={now} /> : null}
-      {pools.map((pool) => {
-        const windows = displayLimitWindows(pool);
-        return (
-          <Fragment key={pool.driver}>
-            <View className="gap-3">
-              <View className="flex-row items-center gap-2 px-1">
-                <ProviderIcon provider={pool.driver} size={18} />
-                <Text className="text-base font-t3-medium text-foreground">
-                  {providerClients.get(pool.driver)?.label ?? pool.driver}
-                </Text>
-              </View>
-              {windows.map((window) => {
-                const details =
-                  pool.driver === "cursor"
-                    ? cursorUsageWindowDetails(window.id, pool, m)
-                    : undefined;
-                return (
-                  <PoolWindowCard
-                    key={`${window.kind}:${window.id}`}
-                    pool={window}
-                    color={colors[usageProviderKind(pool.driver) ?? "codex"]}
-                    now={now}
-                    environmentIds={
-                      selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]
-                    }
-                    label={details?.label}
-                    description={details?.description}
-                    wide={wide}
-                    scopeEligible={
-                      window.members.length === pool.accounts.length &&
-                      window.members.every(
-                        ({ window }) => !window.modelIds?.length && !window.providerIds?.length,
-                      )
-                    }
-                  />
-                );
-              })}
-            </View>
-          </Fragment>
-        );
-      })}
+      {pools.length > 0 ? (
+        <View className="gap-3">
+          {pools.flatMap((pool) =>
+            displayLimitWindows(pool).map((window) => {
+              const details =
+                pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, m) : undefined;
+              return (
+                <PoolWindowCard
+                  key={`${pool.driver}:${window.kind}:${window.id}`}
+                  driver={pool.driver}
+                  pool={window}
+                  color={colors[usageProviderKind(pool.driver) ?? "codex"]}
+                  now={now}
+                  environmentIds={
+                    selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]
+                  }
+                  label={details?.label}
+                  description={details?.description}
+                  wide={wide}
+                  scopeEligible={
+                    window.members.length === pool.accounts.length &&
+                    window.members.every(
+                      ({ window }) => !window.modelIds?.length && !window.providerIds?.length,
+                    )
+                  }
+                />
+              );
+            }),
+          )}
+        </View>
+      ) : null}
       {externalLinks.map((link) => (
         <View key={link.url} className="gap-3 rounded-xl border border-border-subtle p-4">
           <Text className="text-base font-t3-medium text-foreground">{link.label}</Text>
