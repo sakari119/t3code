@@ -96,6 +96,7 @@ interface SerializedFile {
 
 interface SerializedCache {
   readonly grokTurnFallback?: boolean;
+  readonly piCacheWrite1h?: boolean;
   readonly version: number;
   readonly models: readonly string[];
   readonly sessions: readonly string[];
@@ -189,6 +190,7 @@ export function makeScanCacheWriter(): (
       ...extra,
       version: USAGE_SCAN_CACHE_VERSION,
       grokTurnFallback: true,
+      piCacheWrite1h: true,
       models: tables.models,
       sessions: tables.sessions,
     });
@@ -421,6 +423,7 @@ export function decodeScanCache(
     const legacy =
       (entry.p === "claude" && version < 20) ||
       (entry.p === "grok" && (version < 21 || root.grokTurnFallback !== true)) ||
+      (entry.p === "pi" && root.piCacheWrite1h !== true) ||
       (entry.p === "codex" && version < 22) ||
       (format.state !== undefined && version < 6);
     // A corrupt state disqualifies the entry: resuming with it would attach

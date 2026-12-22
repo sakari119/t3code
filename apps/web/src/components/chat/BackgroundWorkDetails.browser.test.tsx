@@ -54,6 +54,7 @@ it("keeps the command row through short gaps and drops it immediately on thread 
           backgroundWorkNowItems({
             environmentId: EnvironmentId.make("test"),
             threadId: ThreadId.make(id),
+            locale: undefined,
             tasks,
             recentCommands,
             turnItems: [],
@@ -106,6 +107,7 @@ it("offers to open a subagent running in a linked environment", async () => {
         backgroundWorkNowItems({
           environmentId: EnvironmentId.make("mac"),
           threadId: ThreadId.make("parent"),
+          locale: undefined,
           tasks: [
             {
               taskId: "remote-task",
@@ -169,6 +171,7 @@ it("keeps the command tile interactive at wide and narrow widths", async () => {
           backgroundWorkNowItems({
             environmentId: EnvironmentId.make("test"),
             threadId: ThreadId.make("thread"),
+            locale: undefined,
             tasks: [
               {
                 taskId: "shell-task",

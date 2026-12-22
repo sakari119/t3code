@@ -86,6 +86,7 @@ function ThreadNowLine({
             {item.icon}
           </span>
           <span
+            dir="auto"
             ref={textRef}
             className={cn("min-w-0", item.expanded ? "flex-1 whitespace-normal" : "truncate")}
           >
