@@ -153,8 +153,8 @@ function AccountSegment({
   const patternId = useId().replace(/:/g, "");
   const { color: mutedColor } = useResolveClassNames("text-foreground-muted");
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const used = 100 - remaining;
-  const refill = Math.min(used, refillPercent);
+  const used = (size.width * (100 - remaining)) / 100;
+  const refill = Math.min(used, (size.width * refillPercent) / 100);
   return (
     <View
       pointerEvents="none"
@@ -168,6 +168,7 @@ function AccountSegment({
     >
       {size.width > 0 && size.height > 0 ? (
         // Numeric canvas dimensions clear Android SVG geometry cached before a segment resized.
+        // The shapes are numeric too: iOS resolves percentages against the canvas size it first drew.
         <Svg width={size.width} height={size.height} accessible={false}>
           <Defs>
             <ClipPath id={`${patternId}used`}>
@@ -188,18 +189,24 @@ function AccountSegment({
           {/* Used quota is a hatched, unfilled track on the left; what is left fills from the right. */}
           <G clipPath={`url(#${patternId}used)`}>
             {used > 0 ? (
-              <Rect width={`${used}%`} height="100%" fill={`url(#${patternId}u)`} />
+              <Rect width={used} height={size.height} fill={`url(#${patternId}u)`} />
             ) : null}
             {refill > 0 ? (
               <Rect
-                x={`${used - refill}%`}
-                width={`${refill}%`}
-                height="100%"
+                x={used - refill}
+                width={refill}
+                height={size.height}
                 fill={`url(#${patternId}r)`}
               />
             ) : null}
           </G>
-          <Rect x={`${used}%`} width={`${remaining}%`} height="100%" fill={color} opacity={0.35} />
+          <Rect
+            x={used}
+            width={size.width - used}
+            height={size.height}
+            fill={color}
+            opacity={0.35}
+          />
         </Svg>
       ) : null}
     </View>

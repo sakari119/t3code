@@ -135,6 +135,32 @@ describe("buildThreadListItems", () => {
     );
   });
 
+  it("keeps custom inbox order and the older chats control together", () => {
+    const layout = buildThreadListItems({
+      threads: [active!, working!, { ...settledOpen!, settledOverride: "settled" as const }],
+      environmentId: null,
+      searchQuery: "",
+      now: NOW,
+      workingShelfEnabled: true,
+      inboxSections: true,
+      isWorking: (thread) => thread.id === working!.id,
+    });
+    const rows = buildThreadListRowItems({
+      ...layout,
+      pendingTasks: [],
+      order: ["idle", "settled"],
+      settledShelfExpanded: true,
+      hiddenSettledCount: 3,
+    });
+    expect(rows[0]).toMatchObject({ type: "list-category", category: "idle" });
+    const more = rows.findIndex((row) => row.type === "list-show-more");
+    expect(rows[more]).toMatchObject({ hiddenCount: 3 });
+    expect(rows[more - 1]).toMatchObject({
+      type: "list-thread",
+      item: { thread: { id: settledOpen!.id } },
+    });
+  });
+
   it("lays out collapsible group headings and shares snooze wake labels", () => {
     const groupA = { id: "group-a", name: "Alpha" };
     const icon = { kind: "lucide", name: "bug", color: "red" } as const;

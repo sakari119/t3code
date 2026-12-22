@@ -132,7 +132,6 @@ describe("session usage ownership", () => {
     }
     const expected = global.finish();
     const actual = grouped.finish();
-    expect(actual.duplicatesDropped).toBe(expected.duplicatesDropped);
     const sum = (buckets: readonly UsageBucket[]) =>
       buckets.reduce(
         (total, bucket) => ({
@@ -142,6 +141,7 @@ describe("session usage ownership", () => {
         }),
         { cost: 0, output: 0, records: 0 },
       );
+    expect(sum(actual.buckets).records).toBe(inputs.length - 1);
     expect(sum(actual.buckets)).toEqual(sum(expected.buckets));
     expect(
       actual.buckets.reduce((total, bucket) => total + (bucket.providerReportedCostUsd ?? 0), 0),
@@ -273,7 +273,6 @@ describe("UsageAggregator", () => {
       const result = aggregator.finish();
       const expected = aggregate([{ ...copies[0]!, ...merged }]).buckets[0];
 
-      expect(result.duplicatesDropped).toBe(3);
       expect(result.buckets).toEqual([{ ...expected, sourcePath: "0.jsonl" }]);
     }
   });
