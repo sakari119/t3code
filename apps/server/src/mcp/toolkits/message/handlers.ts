@@ -10,6 +10,12 @@ const handlers = {
       message: "Shown to the user. Don't repeat it.",
     }),
   ),
+  notify_user: McpToolAccess.actsAsCaller((input) =>
+    Effect.succeed({
+      sentMessage: input.message,
+      message: "Shown to the user. Continue your work.",
+    }),
+  ),
 } satisfies McpToolAccess.Handlers<typeof MessageToolkit.tools>;
 
 export const layer = McpToolAccess.toLayer(MessageToolkit, handlers);

@@ -392,7 +392,7 @@ it.effect("returns an HTML render reference that Codex and Claude tool rows both
   ),
 );
 
-it.effect("captures send_to_user results for providers that drop MCP outputs", () =>
+it.effect("captures inline message results for providers that drop MCP outputs", () =>
   Effect.gen(function* () {
     const server = yield* McpServer.McpServer;
     const mcpSessions = yield* McpProviderSessions.McpProviderSessions;
@@ -409,6 +409,18 @@ it.effect("captures send_to_user results for providers that drop MCP outputs", (
     );
     expect(yield* mcpSessions.takeToolResult(threadId, "send_to_user", { message: draft })).toBe(
       undefined,
+    );
+
+    const update = "The first pass is ready.";
+    const notification = yield* server
+      .callTool({ name: "notify_user", arguments: { message: update } })
+      .pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+        Effect.provideService(McpSchema.McpServerClient, client),
+      );
+    expect(notification.isError).not.toBe(true);
+    expect(yield* mcpSessions.takeToolResult(threadId, "notify_user", { message: update })).toEqual(
+      { sentMessage: update },
     );
 
     const invalid = yield* server
