@@ -1496,7 +1496,11 @@ function ChatsContent() {
             onPress: () => toggleProjectFolderShowAll(entry.folderKey),
           },
         });
-      } else {
+      } else if (
+        entry.type === "list-working-shelf" ||
+        entry.type === "list-snoozed-shelf" ||
+        entry.type === "list-settled-shelf"
+      ) {
         const kind: ShelfKind =
           entry.type === "list-working-shelf"
             ? "working"

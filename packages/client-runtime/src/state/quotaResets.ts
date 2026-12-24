@@ -51,7 +51,7 @@ function freshForecast(data: unknown, now: number) {
   return data;
 }
 
-export function codexResetEstimate(input: unknown, now: number) {
+function codexResetEstimate(input: unknown, now: number) {
   const data = freshForecast(input, now);
   if (!data) return null;
   const signal = data.official_signal;
@@ -85,7 +85,7 @@ export function codexResetEstimate(input: unknown, now: number) {
   return { at, url };
 }
 
-export type ResetEstimate = ReturnType<typeof codexResetEstimate>;
+type ResetEstimate = ReturnType<typeof codexResetEstimate>;
 
 function percentage(value: unknown) {
   return typeof value === "number" && value >= 0 && value <= 100 ? Math.round(value) : null;
