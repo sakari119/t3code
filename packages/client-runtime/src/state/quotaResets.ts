@@ -51,23 +51,31 @@ function freshForecast(data: unknown, now: number) {
   return data;
 }
 
-function codexResetEstimate(input: unknown, now: number) {
-  const data = freshForecast(input, now);
-  if (!data) return null;
+function codexResetEstimate(
+  data: Record<string, unknown>,
+  now: number,
+  chance24: number | null,
+  chance7d: number | null,
+) {
   const signal = data.official_signal;
-  if (isObject(signal) && isObject(signal.window)) {
-    const at = time(signal.window.end_at);
-    const url = post(signal.url);
-    if (
-      at > now &&
-      time(signal.at) <= now &&
-      typeof signal.window.label === "string" &&
-      signal.window.label.trim() &&
-      !/timing unspecified/i.test(signal.window.label)
-    ) {
-      return { at, url };
+  if (isObject(signal) && time(signal.at) <= now) {
+    const at = time(signal.reset_at);
+    if (at > now) return { at, url: post(signal.url) };
+    if (isObject(signal.window)) {
+      const end = time(signal.window.end_at);
+      const label = signal.window.label;
+      if (
+        end > now &&
+        typeof label === "string" &&
+        label.trim() &&
+        !/timing unspecified/i.test(label)
+      ) {
+        return { at: end, url: post(signal.url) };
+      }
     }
   }
+  // Only a provider time can bypass the probability thresholds. A 48-hour forecast is not a week.
+  if (chance24 === null || chance24 <= 90 || chance7d === null || chance7d <= 80) return null;
   if (!isObject(data.cadence)) return null;
   const days = data.cadence.recent_median_days;
   const last = time(data.last_reset_at);
@@ -88,7 +96,7 @@ function codexResetEstimate(input: unknown, now: number) {
 type ResetEstimate = ReturnType<typeof codexResetEstimate>;
 
 function percentage(value: unknown) {
-  return typeof value === "number" && value >= 0 && value <= 100 ? Math.round(value) : null;
+  return typeof value === "number" && value >= 0 && value <= 100 ? value : null;
 }
 
 function sourcePost(value: unknown) {
@@ -129,6 +137,10 @@ export function codexResetDetails(input: unknown, now: number) {
   const combined = outlook?.scope === "global_or_new_banked" && isObject(outlook.probabilities);
   const report = combined ? outlook : data;
   const probabilities = isObject(report.probabilities) ? report.probabilities : null;
+  const chance24 = percentage(probabilities?.rounded_24h ?? probabilities?.rounded_1d);
+  const chance7d = percentage(probabilities?.rounded_7d ?? probabilities?.rounded_168h);
+  const estimate = codexResetEstimate(data, now, chance24, chance7d);
+  if (!estimate) return null;
   const tease = isObject(report.tease_signal) ? report.tease_signal.post : null;
   const context = isObject(data.context) ? data.context.primary_post : null;
   const reference = [
@@ -146,11 +158,12 @@ export function codexResetDetails(input: unknown, now: number) {
     combined,
     updated: time(data.updated_at),
     last: last <= now ? last : null,
-    chance24: percentage(probabilities?.rounded_24h),
+    chance24,
+    chance7d,
     chance48: percentage(probabilities?.rounded_48h),
     peak: historicalPeak(report.time_window, now),
     reference,
-    estimate: codexResetEstimate(data, now),
+    estimate,
   };
 }
 

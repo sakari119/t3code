@@ -49,7 +49,7 @@ export const graphTextShadow = {
   textShadowRadius: 7,
 };
 export const estimateBlue = "#59adff";
-const creditColor = "#e5a237";
+export const creditColor = "#f4c542";
 const ticketSize = 16;
 const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
 
@@ -213,7 +213,7 @@ export function UsageQuotaHistory({
   readonly plot: ReturnType<typeof useQuotaPlot>;
   readonly scopeEligible?: boolean;
   readonly extraReset?: { readonly index: number; readonly at: number } | null;
-  readonly captions?: readonly ReactNode[];
+  readonly captions?: readonly ((timerInset: number) => ReactNode)[];
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -244,7 +244,7 @@ export function UsageQuotaHistory({
   const capacity = comparing ? 100 : first.capacity;
   const height = comparing ? LANE_HEIGHT : 180;
   const top = comparing ? 0 : 8;
-  const ticketTop = top + 20;
+  const ticketTop = top + 2;
   const bottom = comparing ? height : 162;
   const from = zoom?.from ?? graphRange.from;
   const to = zoom?.to ?? graphRange.to;
@@ -263,12 +263,16 @@ export function UsageQuotaHistory({
   const path = (
     points: readonly { readonly atMs: number; readonly usedPercent: number }[],
     scale = 1,
-    emptyAt = Infinity,
+    { emptyAt = Infinity, splitResets = false }: { emptyAt?: number; splitResets?: boolean } = {},
   ) =>
     points
       .map((point, index) => {
         const previous = points[index - 1];
-        const move = !previous || (previous.usedPercent >= emptyAt && point.usedPercent >= emptyAt);
+        // Each reset marker draws its own vertical line. Start a new slope after the jump.
+        const move =
+          !previous ||
+          (splitResets && previous.atMs === point.atMs) ||
+          (previous.usedPercent >= emptyAt && point.usedPercent >= emptyAt);
         return `${move ? "M" : "L"}${x(point.atMs).toFixed(1)},${y(point.usedPercent * scale).toFixed(1)}`;
       })
       .join(" ");
@@ -291,7 +295,13 @@ export function UsageQuotaHistory({
     const nowY = y(used * scale);
     const nowShown = now >= from && now <= to;
     const resetAt = extraReset?.index === index ? extraReset.at : null;
-    const expiries = resetCreditExpiries(line.pool, now).filter((at) => at >= from && at <= to);
+    const tickets = resetCreditExpiries(line.pool, now)
+      .filter((at) => at >= from && at <= to)
+      .map((at) => ({
+        at,
+        left: Math.max(0, Math.min(width - ticketSize, x(at) - ticketSize / 2)),
+      }));
+    const nearTimer = tickets.find(({ left }) => left + ticketSize > width - 80);
     const percentTop = Math.max(
       19,
       Math.min(height - 18, nowY > height - 21 ? nowY - 18 : nowY + 3),
@@ -504,26 +514,31 @@ export function UsageQuotaHistory({
                 )}
                 {forecast ? (
                   <Path
-                    d={path(forecast.points, scale, line.capacity)}
+                    d={path(forecast.points, scale, { emptyAt: line.capacity })}
                     stroke={color}
                     strokeWidth={2}
                     strokeDasharray="5 4"
                     fill="none"
                   />
                 ) : null}
-                {expiries.map((at) => (
+                {tickets.map(({ at }) => (
                   <G key={at}>
                     {showPace ? (
                       <Path
-                        d={path(resetPace(line.pool, now, to, at, true), scale)}
+                        d={path(resetPace(line.pool, now, to, at, true), scale, {
+                          splitResets: true,
+                        })}
                         stroke={creditColor}
                         strokeWidth={1.7}
                         strokeDasharray="2 3"
                         fill="none"
                       />
                     ) : null}
-                    <Path
-                      d={`M${x(at)},${top} V${ticketTop} M${x(at)},${ticketTop + ticketSize} V${bottom}`}
+                    <Line
+                      x1={x(at)}
+                      x2={x(at)}
+                      y1={ticketTop + ticketSize}
+                      y2={bottom}
                       stroke={creditColor}
                       strokeWidth={1.5}
                       strokeDasharray="2 2"
@@ -545,7 +560,9 @@ export function UsageQuotaHistory({
                     ) : null}
                     {showPace ? (
                       <Path
-                        d={path(resetPace(line.pool, now, to, resetAt, false), scale)}
+                        d={path(resetPace(line.pool, now, to, resetAt, false), scale, {
+                          splitResets: true,
+                        })}
                         stroke={estimateBlue}
                         strokeWidth={1.7}
                         strokeDasharray="4 3"
@@ -596,15 +613,12 @@ export function UsageQuotaHistory({
             </Svg>
           ) : null}
           {width > 0
-            ? expiries.map((at) => (
+            ? tickets.map(({ at, left }) => (
                 <View
                   key={at}
                   pointerEvents="none"
-                  className="absolute"
-                  style={{
-                    top: ticketTop,
-                    left: Math.max(0, Math.min(width - ticketSize, x(at) - ticketSize / 2)),
-                  }}
+                  className="absolute rounded bg-grouped-card"
+                  style={{ top: ticketTop, left }}
                 >
                   <SymbolView name="ticket" size={ticketSize} tintColor={creditColor} />
                 </View>
@@ -627,7 +641,7 @@ export function UsageQuotaHistory({
         ) : null}
         {comparing ? (
           <View pointerEvents="box-none" className="absolute inset-x-1 inset-y-1">
-            {captions?.[index]}
+            {captions?.[index]?.(nearTimer ? width - nearTimer.left : 4)}
           </View>
         ) : null}
       </>

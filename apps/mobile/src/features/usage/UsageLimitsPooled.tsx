@@ -49,11 +49,13 @@ import {
   comparablePools,
   extraWeeklyReset,
   requestResetForecast,
+  resetCreditExpiries,
   resetSource,
 } from "@t3tools/client-runtime/state/quotaResets";
 import {
   graphTextShadow,
   estimateBlue,
+  creditColor,
   GraphToggle,
   useQuotaPlot,
   UsageQuotaHistory,
@@ -220,6 +222,30 @@ function AccountSegment({
   );
 }
 
+function CreditCountdown({ pool, now }: { readonly pool: LimitPoolWindow; readonly now: number }) {
+  const m = useMessages();
+  const gt = useGT();
+  const expiry = resetCreditExpiries(pool, now)[0];
+  if (!expiry || expiry - now > 30 * 86_400_000) return null;
+  const duration = formatDuration(expiry - now, m);
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${gt`Reset credits`}, ${duration}`}
+      className="h-5 flex-row items-center gap-1"
+    >
+      <SymbolView name="ticket" size={15} tintColor={creditColor} />
+      <Text
+        numberOfLines={1}
+        className="shrink text-xs font-t3-medium tabular-nums"
+        style={{ ...graphTextShadow, color: creditColor }}
+      >
+        {duration}
+      </Text>
+    </View>
+  );
+}
+
 function PoolWindowCard({
   driver,
   pool,
@@ -315,6 +341,7 @@ function PoolWindowCard({
               )}
             </Text>
           ) : null}
+          <CreditCountdown pool={pool} now={now} />
         </View>
       </View>
       {description ? <Text className="text-xs text-foreground-muted">{description}</Text> : null}
@@ -487,14 +514,17 @@ function ProviderComparison({
   const captions = series.map(({ driver, pool, label, windows, color }, index) => {
     const next = pool.resets.find((reset) => reset.at > now);
     const reset = next ? resetLabels(next.member.window, now, m) : null;
-    return (
+    const forecast = index === codex && details && estimate ? { details, at: estimate.at } : null;
+    const windowPosition = forecast ? { right: 4 } : { left: 4 };
+    return (timerInset: number) => (
       <View key={driver} pointerEvents="box-none" className="flex-1">
         {reset ? (
           <View
             pointerEvents="none"
             accessible
             accessibilityLabel={reset.full}
-            className="absolute top-0 right-1 h-5 max-w-[48%] flex-row items-center gap-1"
+            className="absolute top-0 h-5 max-w-[48%] flex-row items-center gap-1"
+            style={{ right: timerInset }}
           >
             <SymbolView
               name="arrow.clockwise"
@@ -511,6 +541,9 @@ function ProviderComparison({
             </Text>
           </View>
         ) : null}
+        <View pointerEvents="none" className="absolute top-5 right-1 max-w-[48%]">
+          <CreditCountdown pool={pool} now={now} />
+        </View>
         <View
           pointerEvents="none"
           className="absolute top-0 left-1 h-5 max-w-[50%] flex-row items-center gap-1"
@@ -524,12 +557,12 @@ function ProviderComparison({
             {label}
           </Text>
         </View>
-        {details && index === codex ? (
+        {forecast ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={gt`Estimated reset`}
-            onPress={() => setOpenForecast({ details, at: estimate?.at })}
-            className="absolute bottom-0 right-1 h-11 max-w-[51%] justify-end"
+            onPress={() => setOpenForecast(forecast)}
+            className="absolute bottom-0 left-1 h-11 max-w-[58%] justify-end"
           >
             <View className="h-5 flex-row items-center gap-0.5">
               <Text
@@ -547,7 +580,11 @@ function ProviderComparison({
                 className="shrink text-xs font-t3-medium tabular-nums"
                 style={{ ...graphTextShadow, color: estimateBlue }}
               >
-                {estimate ? formatDuration(estimate.at - now, m) : null}
+                {new Intl.DateTimeFormat(undefined, {
+                  weekday: "short",
+                  hour: "numeric",
+                  minute: "2-digit",
+                }).format(forecast.at)}
               </Text>
               <SymbolView
                 name="questionmark.circle.fill"
@@ -561,7 +598,8 @@ function ProviderComparison({
         {windows.length === 1 ? (
           <View
             pointerEvents="none"
-            className="absolute bottom-0 left-1 h-5 max-w-[42%] justify-center"
+            className="absolute bottom-0 h-5 max-w-[40%] justify-center"
+            style={windowPosition}
           >
             <Text
               numberOfLines={1}
@@ -575,7 +613,7 @@ function ProviderComparison({
           <Menu
             accessibilityRole="button"
             accessibilityLabel={`${label}, ${pool.label}`}
-            style={{ position: "absolute", bottom: 0, left: 4, maxWidth: "42%" }}
+            style={{ position: "absolute", bottom: 0, ...windowPosition, maxWidth: "40%" }}
             actions={windows.map((window) => ({
               id: `${window.kind}:${window.id}`,
               title: window.label,
@@ -638,12 +676,12 @@ function ProviderComparison({
 
 type ResetForecast = {
   readonly details: NonNullable<ReturnType<typeof codexResetDetails>>;
-  readonly at: number | undefined;
+  readonly at: number;
 };
 
 function ResetDetails({ details, at }: ResetForecast) {
   const gt = useGT();
-  const { reference, peak, chance24, chance48 } = details;
+  const { reference, peak, chance24, chance48, chance7d } = details;
   const local = new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "numeric",
@@ -653,10 +691,8 @@ function ResetDetails({ details, at }: ResetForecast) {
   });
   return (
     <>
-      {at ? (
-        <Text className="text-base font-t3-medium text-foreground">{local.format(at)}</Text>
-      ) : null}
-      {chance24 !== null || chance48 !== null ? (
+      <Text className="text-base font-t3-medium text-foreground">{local.format(at)}</Text>
+      {chance24 !== null || chance48 !== null || chance7d !== null ? (
         <View className="gap-2">
           <Text className="text-sm text-foreground-muted">
             {details.combined
@@ -666,13 +702,14 @@ function ResetDetails({ details, at }: ResetForecast) {
           <View className="flex-row gap-3">
             {(
               [
-                [24, chance24],
-                [48, chance48],
+                ["24h", chance24],
+                ["48h", chance48],
+                ["7d", chance7d],
               ] as const
-            ).map(([hours, chance]) =>
+            ).map(([period, chance]) =>
               chance !== null ? (
-                <View key={hours} className="flex-1 rounded-2xl bg-grouped-card px-4 py-3">
-                  <Text className="text-xs text-foreground-muted">{`${hours}h`}</Text>
+                <View key={period} className="flex-1 rounded-2xl bg-grouped-card px-3 py-3">
+                  <Text className="text-xs text-foreground-muted">{period}</Text>
                   <Text className="text-2xl font-t3-medium tabular-nums text-foreground">{`${chance}%`}</Text>
                 </View>
               ) : null,
