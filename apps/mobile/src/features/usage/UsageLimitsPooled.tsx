@@ -28,6 +28,7 @@ import { Pressable, View } from "react-native";
 import { useNowMinuteMs } from "../../lib/clock";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
+import { Sheet } from "../../components/ui/Sheet";
 import { ClipPath, Defs, G, Path, Pattern, Rect, Svg } from "react-native-svg";
 import { useResolveClassNames } from "uniwind";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -479,7 +480,7 @@ function ProviderComparison({
   const codex = series.findIndex(
     ({ driver, pool }) => driver === "codex" && pool.kind === "weekly",
   );
-  const [showDetails, setShowDetails] = useState(false);
+  const [openForecast, setOpenForecast] = useState<ResetForecast | null>(null);
   const details = useExtraReset(plot.expanded && codex >= 0, now);
   const weekly = series[codex]?.pool;
   const estimate = weekly ? extraWeeklyReset(weekly, details?.estimate ?? null, now) : null;
@@ -526,10 +527,9 @@ function ProviderComparison({
         {details && index === codex ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityState={{ expanded: showDetails }}
             accessibilityLabel={gt`Estimated reset`}
-            onPress={() => setShowDetails(!showDetails)}
-            className="absolute bottom-0 right-1 h-9 max-w-[51%] justify-end"
+            onPress={() => setOpenForecast({ details, at: estimate?.at })}
+            className="absolute bottom-0 right-1 h-11 max-w-[51%] justify-end"
           >
             <View className="h-5 flex-row items-center gap-0.5">
               <Text
@@ -622,27 +622,26 @@ function ProviderComparison({
           extraReset={estimate ? { index: codex, at: estimate.at } : null}
         />
       ) : null}
-      {details && showDetails ? <ResetDetails details={details} at={estimate?.at} /> : null}
-      {plot.expanded && details ? (
-        <Text
-          accessibilityRole="link"
-          onPress={() => void tryOpenExternalUrl(resetSource)}
-          className="self-end text-2xs text-foreground-muted underline"
-        >
-          codex-reset.com
-        </Text>
+      {openForecast ? (
+        <Sheet title={gt`Estimated reset`} onClose={() => setOpenForecast(null)}>
+          <ScrollView
+            contentInsetAdjustmentBehavior="automatic"
+            contentContainerClassName="gap-4 px-5 pt-2 pb-8"
+          >
+            <ResetDetails {...openForecast} />
+          </ScrollView>
+        </Sheet>
       ) : null}
     </View>
   );
 }
 
-function ResetDetails({
-  details,
-  at,
-}: {
+type ResetForecast = {
   readonly details: NonNullable<ReturnType<typeof codexResetDetails>>;
   readonly at: number | undefined;
-}) {
+};
+
+function ResetDetails({ details, at }: ResetForecast) {
   const gt = useGT();
   const { reference, peak, chance24, chance48 } = details;
   const local = new Intl.DateTimeFormat(undefined, {
@@ -653,29 +652,41 @@ function ResetDetails({
     timeZoneName: "short",
   });
   return (
-    <View className="gap-2 border-t border-border py-2">
+    <>
       {at ? (
-        <Text className="text-sm font-t3-medium text-foreground">
-          {gt`Estimated reset`} · {local.format(at)}
-        </Text>
+        <Text className="text-base font-t3-medium text-foreground">{local.format(at)}</Text>
       ) : null}
-      <Text className="text-xs text-foreground-muted">
-        {details.combined
-          ? gt`Chance of a global reset or a new reset credit`
-          : gt`Chance of a global reset`}
-      </Text>
-      <View className="flex-row gap-4">
-        {chance24 !== null ? (
-          <Text className="text-sm font-t3-medium text-foreground">{`24h · ${chance24}%`}</Text>
-        ) : null}
-        {chance48 !== null ? (
-          <Text className="text-sm font-t3-medium text-foreground">{`48h · ${chance48}%`}</Text>
-        ) : null}
-      </View>
+      {chance24 !== null || chance48 !== null ? (
+        <View className="gap-2">
+          <Text className="text-sm text-foreground-muted">
+            {details.combined
+              ? gt`Chance of a global reset or a new reset credit`
+              : gt`Chance of a global reset`}
+          </Text>
+          <View className="flex-row gap-3">
+            {(
+              [
+                [24, chance24],
+                [48, chance48],
+              ] as const
+            ).map(([hours, chance]) =>
+              chance !== null ? (
+                <View key={hours} className="flex-1 rounded-2xl bg-grouped-card px-4 py-3">
+                  <Text className="text-xs text-foreground-muted">{`${hours}h`}</Text>
+                  <Text className="text-2xl font-t3-medium tabular-nums text-foreground">{`${chance}%`}</Text>
+                </View>
+              ) : null,
+            )}
+          </View>
+        </View>
+      ) : null}
       {peak ? (
-        <Text className="text-xs text-foreground-muted">
-          {gt`Historical peak`} · {local.format(peak.from)} – {local.format(peak.to)}
-        </Text>
+        <View className="gap-1">
+          <Text className="text-xs text-foreground-muted">{gt`Historical peak`}</Text>
+          <Text className="text-sm text-foreground">
+            {local.format(peak.from)} – {local.format(peak.to)}
+          </Text>
+        </View>
       ) : null}
       {reference ? (
         <Pressable
@@ -683,7 +694,10 @@ function ResetDetails({
           onPress={() => void tryOpenExternalUrl(reference.url)}
           className="gap-1 rounded-xl border border-border p-3"
         >
-          <Text className="text-xs font-t3-medium text-foreground">@{reference.author}</Text>
+          <View className="flex-row items-center justify-between">
+            <Text className="text-sm font-t3-medium text-foreground">@{reference.author}</Text>
+            <SymbolView name="arrow.up.right" size={15} tintColorClassName="accent-icon" />
+          </View>
           {reference.at !== null ? (
             <Text className="text-xs text-foreground-muted">{local.format(reference.at)}</Text>
           ) : null}
@@ -692,7 +706,15 @@ function ResetDetails({
           ) : null}
         </Pressable>
       ) : null}
-    </View>
+      <Pressable
+        accessibilityRole="link"
+        onPress={() => void tryOpenExternalUrl(resetSource)}
+        className="min-h-[44px] flex-row items-center gap-1 self-start"
+      >
+        <Text className="text-sm text-foreground-muted underline">codex-reset.com</Text>
+        <SymbolView name="arrow.up.right" size={15} tintColorClassName="accent-icon" />
+      </Pressable>
+    </>
   );
 }
 

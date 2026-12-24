@@ -15,6 +15,10 @@ on:
         description: "Build Android APK (disable for a Linux-only verification run)"
         type: boolean
         default: true
+      android_only:
+        description: "Build only Android. Keep the published Windows update and skip Linux."
+        type: boolean
+        default: false
       android_artifact_run:
         description: "Reuse the Android artifact from this run when the Android build is disabled"
         type: string
@@ -49,11 +53,16 @@ jobs:
         shell: bash
         env:
           BUILD_ANDROID: ${{ inputs.android }}
+          ANDROID_ONLY: ${{ inputs.android_only }}
           ANDROID_ARTIFACT_RUN: ${{ inputs.android_artifact_run }}
           ANDROID_VERSION_CODE: ${{ inputs.android_version_code }}
           ANDROID_SHA256: ${{ inputs.android_sha256 }}
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-custom\.[0-9]{12}$ ]] || exit 1
+          if [[ "$ANDROID_ONLY" == "true" && "$BUILD_ANDROID" != "true" ]]; then
+            echo "Enable the Android build for an Android-only release." >&2
+            exit 1
+          fi
           if [[ "$BUILD_ANDROID" == "false" && -n "$ANDROID_ARTIFACT_RUN" ]]; then
             [[ "$ANDROID_ARTIFACT_RUN" =~ ^[1-9][0-9]*$ && "$ANDROID_VERSION_CODE" =~ ^[1-9][0-9]*$ && "$ANDROID_SHA256" =~ ^[a-f0-9]{64}$ ]] || exit 1
             echo "code=$ANDROID_VERSION_CODE" >> "$GITHUB_OUTPUT"
@@ -63,7 +72,7 @@ jobs:
 
   desktop:
     needs: validate
-    if: inputs.desktop
+    if: inputs.desktop && !inputs.android_only
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -169,6 +178,7 @@ jobs:
 
   linux:
     needs: validate
+    if: ${{ !inputs.android_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -199,7 +209,11 @@ jobs:
 
   draft:
     needs: [validate, desktop, android, linux]
-    if: always() && needs.validate.result == 'success' && (needs.desktop.result == 'success' || needs.desktop.result == 'skipped') && (needs.android.result == 'success' || (needs.android.result == 'skipped' && inputs.android_artifact_run != '')) && needs.linux.result == 'success'
+    if: >-
+      always() && needs.validate.result == 'success' &&
+      (needs.desktop.result == 'success' || needs.desktop.result == 'skipped') &&
+      (needs.android.result == 'success' || (needs.android.result == 'skipped' && inputs.android_artifact_run != '')) &&
+      (needs.linux.result == 'success' || (inputs.android_only && needs.linux.result == 'skipped'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -219,10 +233,29 @@ jobs:
           run-id: ${{ inputs.android_artifact_run }}
           github-token: ${{ github.token }}
           path: Agent_Test_Output/release/assets
+      # Both updaters read the latest release. Keep the same installer for older Windows clients.
+      - name: Preserve the published Windows update
+        if: inputs.android_only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ "$previous" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-custom\.[0-9]{12}$ ]]
+          dir="$RUNNER_TEMP/previous-windows"
+          gh release download "$previous" --dir "$dir" -p latest.yml -p SHA256SUMS -p 'T3-Custom-*-x64.exe' -p 'T3-Custom-*-x64.exe.blockmap'
+          installer=$(sed -n 's/^path: //p' "$dir/latest.yml")
+          [[ "$installer" =~ ^T3-Custom-[0-9]+\.[0-9]+\.[0-9]+-custom\.[0-9]{12}-x64\.exe$ ]]
+          for file in latest.yml "$installer" "$installer.blockmap"; do
+            (cd "$dir" && awk -v file="$file" '$2 == file' SHA256SUMS | sha256sum --check)
+            cp "$dir/$file" Agent_Test_Output/release/assets/
+          done
       - name: Prepare draft and update manifest
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION_CODE: ${{ needs.validate.outputs.code }}
+          ANDROID_ONLY: ${{ inputs.android_only }}
           REUSED_ANDROID_SHA256: ${{ !inputs.android && inputs.android_sha256 || '' }}
         shell: bash
         run: |
@@ -232,6 +265,9 @@ jobs:
           fi
           python3 .github/scripts/custom-release-manifest.py Agent_Test_Output/release/assets
           printf '%s\n' 'Unofficial fork based on T3 Code. Not affiliated with, endorsed by, or maintained by T3 Tools, Inc.' '' 'Windows: install the NSIS executable. Future updates use this repository.' 'Android: install the APK. Future updates require Android installation confirmation.' '' 'Windows builds are unsigned. Android APKs use the persistent T3 Custom signing key.' > "$RUNNER_TEMP/notes.md"
+          if [[ "$ANDROID_ONLY" == "true" ]]; then
+            printf '\nAndroid only. The Windows installer is unchanged.\n' >> "$RUNNER_TEMP/notes.md"
+          fi
           if gh release view "v$VERSION" --json isDraft --jq .isDraft > "$RUNNER_TEMP/draft-state"; then
             [[ "$(cat "$RUNNER_TEMP/draft-state")" == "true" ]] || { echo 'Cannot replace a published release.' >&2; exit 1; }
             gh release edit "v$VERSION" --target "$GITHUB_SHA"

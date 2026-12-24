@@ -50,6 +50,7 @@ export const graphTextShadow = {
 };
 export const estimateBlue = "#59adff";
 const creditColor = "#e5a237";
+const ticketSize = 16;
 const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
 
 function ForecastMenu<Value extends number>({
@@ -243,6 +244,7 @@ export function UsageQuotaHistory({
   const capacity = comparing ? 100 : first.capacity;
   const height = comparing ? LANE_HEIGHT : 180;
   const top = comparing ? 0 : 8;
+  const ticketTop = top + 20;
   const bottom = comparing ? height : 162;
   const from = zoom?.from ?? graphRange.from;
   const to = zoom?.to ?? graphRange.to;
@@ -520,19 +522,12 @@ export function UsageQuotaHistory({
                         fill="none"
                       />
                     ) : null}
-                    <Line
-                      x1={x(at)}
-                      x2={x(at)}
-                      y1={top}
-                      y2={bottom}
+                    <Path
+                      d={`M${x(at)},${top} V${ticketTop} M${x(at)},${ticketTop + ticketSize} V${bottom}`}
                       stroke={creditColor}
                       strokeWidth={1.5}
                       strokeDasharray="2 2"
                     />
-                    <G x={Math.min(width - 18, Math.max(0, x(at) - 9))} y={top + 20}>
-                      <Path d="M1 1H17V5A2 2 0 0 0 17 9V13H1V9A2 2 0 0 0 1 5Z" fill={creditColor} />
-                      <Path d="M11 2V12" stroke="black" strokeOpacity={0.6} strokeDasharray="2 1" />
-                    </G>
                   </G>
                 ))}
                 {resetAt !== null && resetAt <= to ? (
@@ -600,6 +595,21 @@ export function UsageQuotaHistory({
               ) : null}
             </Svg>
           ) : null}
+          {width > 0
+            ? expiries.map((at) => (
+                <View
+                  key={at}
+                  pointerEvents="none"
+                  className="absolute"
+                  style={{
+                    top: ticketTop,
+                    left: Math.max(0, Math.min(width - ticketSize, x(at) - ticketSize / 2)),
+                  }}
+                >
+                  <SymbolView name="ticket" size={ticketSize} tintColor={creditColor} />
+                </View>
+              ))
+            : null}
         </View>
         {comparing && nowShown && width > 0 ? (
           <View
