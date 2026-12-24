@@ -307,7 +307,7 @@ function UsageScreen(props: {
           contentInsetAdjustmentBehavior="automatic"
           showsVerticalScrollIndicator={false}
           className="flex-1"
-          contentContainerClassName="px-5 pt-4"
+          contentContainerClassName={showingLimits ? "px-5 pt-2" : "px-5 pt-4"}
           contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
           onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
           refreshControl={
@@ -319,7 +319,10 @@ function UsageScreen(props: {
             ) : undefined
           }
         >
-          <View className="w-full gap-4 self-center" style={{ maxWidth: MAX_CONTENT_WIDTH }}>
+          <View
+            className={showingLimits ? "w-full gap-2 self-center" : "w-full gap-4 self-center"}
+            style={{ maxWidth: MAX_CONTENT_WIDTH }}
+          >
             {wide ? (
               <View className="flex-row items-center gap-3">
                 {showingLimits ? (

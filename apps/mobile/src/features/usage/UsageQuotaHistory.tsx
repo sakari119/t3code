@@ -16,7 +16,7 @@ import {
 } from "@t3tools/shared/usageLimitHistory";
 import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
 import { msg, part, plural, useGT, useMessages } from "gt-react-native";
-import { type ReactNode, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import {
   Circle,
@@ -39,7 +39,6 @@ import { Menu } from "../../components/ui/Menu";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { usageLimitsShowUsedAtom } from "../../state/preferences";
 import { serverEnvironment } from "../../state/server";
-import { Button } from "../../components/ui/Button";
 import { UsageQuotaAttribution } from "./UsageQuotaAttribution";
 
 const DAY_MS = 86_400_000;
@@ -102,6 +101,7 @@ interface QuotaSeries {
   readonly pool: LimitPoolWindow;
   readonly color: string;
   readonly label: string;
+  readonly scopeEligible?: boolean;
 }
 
 export function GraphToggle({
@@ -159,7 +159,7 @@ export function useQuotaPlot(
   const histories = useAtomValue(
     historyAtom(JSON.stringify({ environmentIds, days: historyDays })),
   );
-  const lines = sources.map(({ pool, color, label }) => {
+  const lines = sources.map(({ pool, color, label, scopeEligible }) => {
     const { capacity, used } = quotaPoolTotals(pool);
     const members = quotaHistoryLines(pool, histories, now, {
       hours,
@@ -168,12 +168,13 @@ export function useQuotaPlot(
       fromMs: Math.floor(Math.min(graphRange.from, now - 7 * DAY_MS) / 3600000) * 3600000,
     });
     const combined = quotaPoolHistory(members, graphRange.from, graphRange.to);
-    const scale = comparing ? 100 / capacity : 1;
+    const scale = 100 / capacity;
     return {
       ...combined,
       pool,
       color,
       label,
+      scopeEligible,
       capacity,
       used,
       scale,
@@ -191,8 +192,6 @@ export function useQuotaPlot(
     expanded,
     toggle,
     lines,
-    comparing,
-    environmentIds,
     graphRange,
     rangeDays,
     setRangeDays,
@@ -207,14 +206,12 @@ export function useQuotaPlot(
 
 export function UsageQuotaHistory({
   plot,
-  scopeEligible,
   captions,
   extraReset,
 }: {
   readonly plot: ReturnType<typeof useQuotaPlot>;
-  readonly scopeEligible?: boolean;
   readonly extraReset?: { readonly index: number; readonly at: number } | null;
-  readonly captions?: readonly ((timerInset: number, timerGap: number) => ReactNode)[];
+  readonly captions: readonly ReactNode[];
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -223,8 +220,6 @@ export function UsageQuotaHistory({
   const {
     now,
     lines,
-    comparing,
-    environmentIds,
     graphRange,
     rangeDays,
     setRangeDays,
@@ -240,14 +235,28 @@ export function UsageQuotaHistory({
   const [inspectAt, setInspectAt] = useState<number | null>(null);
   const [drag, setDrag] = useState<{ start: number; end: number } | null>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
+  const [summary, setSummary] = useState<{ line: (typeof lines)[number]; atMs: number } | null>(
+    null,
+  );
+  const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cancelHold = () => {
+    if (hold.current !== null) clearTimeout(hold.current);
+    hold.current = null;
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Cancel a pending long press when the chart closes.
+  useEffect(
+    () => () => {
+      if (hold.current !== null) clearTimeout(hold.current);
+    },
+    [],
+  );
   const clipId = `quota-plot-${useId().replace(/:/g, "")}`;
   const first = lines[0];
   if (!first) return null;
-  const capacity = comparing ? 100 : first.capacity;
-  const height = comparing ? LANE_HEIGHT : 180;
-  const top = comparing ? 0 : 8;
-  const ticketTop = top + 2;
-  const bottom = comparing ? height : 162;
+  const capacity = 100;
+  const height = LANE_HEIGHT;
+  const top = 0;
+  const bottom = height;
   const from = zoom?.from ?? graphRange.from;
   const to = zoom?.to ?? graphRange.to;
   const hourlyLabels = to - from <= DAY_MS;
@@ -291,7 +300,7 @@ export function UsageQuotaHistory({
     ).format(at);
   const description = gt`Recorded quota and estimated future quota, from left to right`;
   const selectedTime =
-    comparing && inspectAt !== null
+    inspectAt !== null
       ? new Intl.DateTimeFormat(undefined, {
           month: "short",
           day: "numeric",
@@ -300,7 +309,7 @@ export function UsageQuotaHistory({
         }).format(inspectAt)
       : null;
   const renderPlot = (line: (typeof lines)[number], index: number) => {
-    const { segments, resets, forecast, pace, scale, used, color } = line;
+    const { segments, forecast, pace, scale, used, color } = line;
     const id = `${clipId}-${index}`;
     const sample = samples[index]?.sample;
     const nowY = y(used * scale);
@@ -311,15 +320,8 @@ export function UsageQuotaHistory({
       .map((at) => ({
         at,
         left: Math.max(0, Math.min(width - ticketSize, x(at) - ticketSize / 2)),
+        ticketTop: x(at) > width - 164 ? 24 : 2,
       }));
-    // Leave the ticket at its exact time. Move the clocks around it.
-    const nearTimer = tickets.find(({ left }) => left + ticketSize > width - 80);
-    const timerInset = nearTimer ? width - nearTimer.left : 4;
-    const creditEdge = width - timerInset - 80;
-    const nearCredit = tickets.find(
-      ({ left }) => left < creditEdge && left + ticketSize > creditEdge - 76,
-    );
-    const timerGap = nearCredit ? creditEdge - nearCredit.left : 0;
     const point = sample ? ("usedPercent" in sample ? sample.usedPercent : null) : used;
     const percent = point === null ? null : showUsed ? point * scale : 100 - point * scale;
     const value = percent === null ? "–" : `${percent.toFixed(sample ? 1 : 0)}%`;
@@ -332,6 +334,31 @@ export function UsageQuotaHistory({
           onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
           onTouchStart={(event) => {
             touch.current = { x: event.nativeEvent.locationX, y: event.nativeEvent.locationY };
+            cancelHold();
+            const atMs = atX(event.nativeEvent.locationX);
+            if (event.nativeEvent.touches.length !== 1) {
+              touch.current = null;
+              return;
+            }
+            hold.current = setTimeout(() => {
+              touch.current = null;
+              hold.current = null;
+              setInspectAt(atMs);
+              setSummary({ line, atMs });
+            }, 500);
+          }}
+          onTouchMove={({ nativeEvent }) => {
+            const start = touch.current;
+            if (
+              start &&
+              (Math.abs(nativeEvent.locationX - start.x) >= 8 ||
+                Math.abs(nativeEvent.locationY - start.y) >= 8)
+            )
+              cancelHold();
+          }}
+          onTouchCancel={() => {
+            cancelHold();
+            touch.current = null;
           }}
           onMoveShouldSetResponder={(event) => {
             const start = touch.current;
@@ -343,6 +370,7 @@ export function UsageQuotaHistory({
             );
           }}
           onResponderGrant={(event) => {
+            cancelHold();
             const start = atX(touch.current?.x ?? event.nativeEvent.locationX);
             setDrag({ start, end: atX(event.nativeEvent.locationX) });
             setInspectAt(null);
@@ -365,7 +393,9 @@ export function UsageQuotaHistory({
           }}
           onResponderTerminationRequest={() => false}
           onTouchEnd={(event) => {
+            cancelHold();
             const start = touch.current;
+            touch.current = null;
             if (
               !drag &&
               start &&
@@ -374,16 +404,22 @@ export function UsageQuotaHistory({
             ) {
               const position = event.nativeEvent.locationX;
               setInspectAt(
-                comparing && inspectAt !== null && Math.abs(position - markerX) < 8
-                  ? null
-                  : atX(position),
+                inspectAt !== null && Math.abs(position - markerX) < 8 ? null : atX(position),
               );
             }
           }}
           style={{ height }}
           accessibilityRole="adjustable"
-          accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-          onAccessibilityAction={(event) =>
+          accessibilityActions={[
+            { name: "increment" },
+            { name: "decrement" },
+            { name: "longpress", label: gt`Usage` },
+          ]}
+          onAccessibilityAction={(event) => {
+            if (event.nativeEvent.actionName === "longpress") {
+              setSummary({ line, atMs: inspectAt ?? now });
+              return;
+            }
             setInspectAt(
               Math.max(
                 from,
@@ -393,9 +429,9 @@ export function UsageQuotaHistory({
                     ((event.nativeEvent.actionName === "increment" ? 1 : -1) * (to - from)) / 100,
                 ),
               ),
-            )
-          }
-          accessibilityLabel={comparing ? `${line.label}, ${description}` : description}
+            );
+          }}
+          accessibilityLabel={`${line.label}, ${description}`}
           accessibilityValue={
             selectedTime
               ? { text: `${selectedTime}, ${percent === null ? gt`No readings` : value}` }
@@ -417,13 +453,7 @@ export function UsageQuotaHistory({
                   <Stop offset="100%" stopColor={color} stopOpacity={0.015} />
                 </LinearGradient>
                 <ClipPath id={`${id}-clip`}>
-                  <Rect
-                    x={0}
-                    y={0}
-                    width={width}
-                    height={comparing ? height : 170}
-                    rx={comparing ? 10 : 0}
-                  />
+                  <Rect x={0} y={0} width={width} height={height} rx={10} />
                 </ClipPath>
                 {/* The account bars hatch used quota the same way. */}
                 <Pattern id={`${id}-empty`} width={6} height={6} patternUnits="userSpaceOnUse">
@@ -436,9 +466,7 @@ export function UsageQuotaHistory({
                 </Pattern>
               </Defs>
               <G clipPath={`url(#${id}-clip)`} pointerEvents="none">
-                {comparing ? (
-                  <Rect width={width} height={height} fill={color} fillOpacity={0.06} />
-                ) : null}
+                <Rect width={width} height={height} fill={color} fillOpacity={0.06} />
                 {days.map((day) => (
                   <G key={day.startMs}>
                     {day.weekend ? (
@@ -463,19 +491,6 @@ export function UsageQuotaHistory({
                     ) : null}
                   </G>
                 ))}
-                {comparing
-                  ? null
-                  : [0, capacity / 2, capacity].map((level) => (
-                      <Line
-                        key={level}
-                        x1={0}
-                        x2={width}
-                        y1={y(level)}
-                        y2={y(level)}
-                        stroke={color}
-                        opacity={0.15}
-                      />
-                    ))}
                 {quotaEmptySpans(forecast?.points ?? [], line.capacity).map((span) => (
                   <Rect
                     key={span.startMs}
@@ -486,14 +501,7 @@ export function UsageQuotaHistory({
                     fill={`url(#${id}-empty)`}
                   />
                 ))}
-                <Line
-                  x1={x(now)}
-                  x2={x(now)}
-                  y1={0}
-                  y2={comparing ? bottom : 170}
-                  stroke={color}
-                  opacity={0.5}
-                />
+                <Line x1={x(now)} x2={x(now)} y1={0} y2={bottom} stroke={color} opacity={0.5} />
                 <G fill={`url(#${id}-fill)`} stroke="none">
                   {segments.map((segment) => (
                     <Path
@@ -552,7 +560,7 @@ export function UsageQuotaHistory({
                     fill="none"
                   />
                 ) : null}
-                {tickets.map(({ at }) => (
+                {tickets.map(({ at, ticketTop }) => (
                   <G key={at}>
                     {showPace ? (
                       <Path
@@ -603,13 +611,6 @@ export function UsageQuotaHistory({
                   </G>
                 ) : null}
               </G>
-              {comparing
-                ? null
-                : [...resets, ...(forecast?.resets ?? [])]
-                    .filter((at) => at >= from && at <= to)
-                    .map((at) => (
-                      <Path key={at} d={`M${x(at) - 3},174 l3,-5 l3,5 Z`} fill={color} />
-                    ))}
               {nowShown ? <Circle cx={x(now)} cy={nowY} r={3} fill={color} /> : null}
               {drag ? (
                 <Rect
@@ -644,7 +645,7 @@ export function UsageQuotaHistory({
             </Svg>
           ) : null}
           {width > 0
-            ? tickets.map(({ at, left }) => (
+            ? tickets.map(({ at, left, ticketTop }) => (
                 <View
                   key={at}
                   pointerEvents="none"
@@ -656,7 +657,7 @@ export function UsageQuotaHistory({
               ))
             : null}
         </View>
-        {comparing && (nowShown || sample) && width > 0 ? (
+        {(nowShown || sample) && width > 0 ? (
           <View
             pointerEvents="none"
             className={sample ? "absolute rounded-md bg-grouped-card/90 px-1.5 py-0.5" : "absolute"}
@@ -673,11 +674,9 @@ export function UsageQuotaHistory({
             </Text>
           </View>
         ) : null}
-        {comparing ? (
-          <View pointerEvents="box-none" className="absolute inset-x-1 inset-y-1">
-            {captions?.[index]?.(timerInset, timerGap)}
-          </View>
-        ) : null}
+        <View pointerEvents="box-none" className="absolute inset-x-1 inset-y-1">
+          {captions[index]}
+        </View>
       </>
     );
   };
@@ -736,35 +735,12 @@ export function UsageQuotaHistory({
         />
       </View>
       <View className="gap-1">
-        {comparing ? (
-          <View className="gap-2">
-            {lines.map((line, index) => (
-              <View key={line.pool.members[0]!.account.key}>{renderPlot(line, index)}</View>
-            ))}
-          </View>
-        ) : (
-          <>
-            <View className="flex-row justify-between">
-              <Text className="text-2xs text-foreground-muted">{capacity}%</Text>
-              {now >= from && now <= to ? (
-                <Text
-                  numberOfLines={1}
-                  className="absolute w-16 text-center text-2xs text-foreground-muted"
-                  style={{ left: Math.max(36, Math.min(width - 64, x(now) - 32)) }}
-                >
-                  {gt`Now`}
-                </Text>
-              ) : null}
-              {to < now || x(now) < width - 110 ? (
-                <Text className="text-2xs text-foreground-muted">
-                  {to < now ? gt`History` : gt`Forecast`}
-                </Text>
-              ) : null}
-            </View>
-            {renderPlot(first, 0)}
-          </>
-        )}
-        <View className="flex-row items-center justify-between">
+        <View className="gap-2">
+          {lines.map((line, index) => (
+            <View key={line.pool.members[0]!.account.key}>{renderPlot(line, index)}</View>
+          ))}
+        </View>
+        <View className="h-7 flex-row items-center justify-between">
           <Text className="text-2xs text-foreground-muted">{axisTime(from)}</Text>
           {selectedTime ? (
             <Pressable
@@ -782,7 +758,16 @@ export function UsageQuotaHistory({
               </Text>
               <SymbolView name="xmark" size={12} tintColorClassName="accent-icon" />
             </Pressable>
-          ) : comparing && x(now) > 72 && x(now) < width - 72 ? (
+          ) : zoom ? (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() => setZoom(null)}
+              className="shrink px-1"
+            >
+              <Text numberOfLines={1} className="text-2xs text-foreground">{gt`Reset zoom`}</Text>
+            </Pressable>
+          ) : x(now) > 72 && x(now) < width - 72 ? (
             <Text
               numberOfLines={1}
               className="absolute w-16 text-center text-2xs text-foreground-muted"
@@ -794,50 +779,23 @@ export function UsageQuotaHistory({
           <Text className="text-2xs text-foreground-muted">{axisTime(to)}</Text>
         </View>
       </View>
-      {zoom ? (
-        <Button
-          size="compact"
-          tone="text"
-          label={gt`Reset zoom`}
-          onPress={() => {
-            setZoom(null);
-            setInspectAt(null);
-          }}
+      {summary ? (
+        <UsageQuotaAttribution
+          title={summary.line.label}
+          onClose={() => setSummary(null)}
+          pool={summary.line.pool}
+          environmentIds={[
+            ...new Set(
+              summary.line.pool.members.flatMap(({ account }) =>
+                account.environments.map(({ environmentId }) => environmentId),
+              ),
+            ),
+          ].sort()}
+          history={summary.line}
+          atMs={summary.atMs}
+          now={now}
+          scopeEligible={summary.line.scopeEligible ?? false}
         />
-      ) : null}
-      {!comparing && inspectAt !== null ? (
-        <View className="gap-2 rounded-xl border border-border p-3">
-          <Text className="text-xs text-foreground">{new Date(inspectAt).toLocaleString()}</Text>
-          {samples.map(({ line, sample }) => (
-            <View key={line.pool.members[0]!.account.key} className="gap-0.5">
-              <Text className="text-xs text-foreground">
-                {sample.kind === "forecast"
-                  ? gt`Forecast`
-                  : sample.kind === "reading"
-                    ? gt`Smoothed reading`
-                    : gt`No readings`}
-              </Text>
-              {"usedPercent" in sample ? (
-                <Text className="text-xs text-foreground">{gt`${{ percent: (capacity - sample.usedPercent * line.scale).toFixed(1) }}% remaining of ${{ capacity }}%`}</Text>
-              ) : null}
-              {"drainPerHour" in sample && sample.drainPerHour !== null ? (
-                <Text className="text-xs text-foreground">{gt`${{ rate: (sample.drainPerHour * line.scale).toFixed(2) }}% per hour`}</Text>
-              ) : null}
-            </View>
-          ))}
-          {scopeEligible !== undefined && inspectAt <= now ? (
-            <UsageQuotaAttribution
-              pool={first.pool}
-              environmentIds={environmentIds}
-              history={first}
-              atMs={Math.floor(inspectAt / 3600000) * 3600000}
-              now={now}
-              sinceMs={Math.min(graphRange.from, now - 7 * DAY_MS)}
-              scopeEligible={scopeEligible}
-            />
-          ) : null}
-          <Button size="compact" tone="text" label={gt`Close`} onPress={() => setInspectAt(null)} />
-        </View>
       ) : null}
     </View>
   );

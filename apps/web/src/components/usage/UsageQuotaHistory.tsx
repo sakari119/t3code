@@ -9,7 +9,6 @@ import {
 import {
   quotaEmptySpans,
   quotaGraphDays,
-  quotaGraphRange,
   quotaHistoryLines,
   quotaPoolHistory,
   smoothQuotaReading,
@@ -24,6 +23,7 @@ import { ResetForecast, ResetForecastContext } from "./ResetForecast";
 
 import { serverEnvironment } from "../../state/server";
 import { observeResize } from "../../lib/observeResize";
+import { useClientSettings } from "../../hooks/useSettings";
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -87,13 +87,7 @@ function ForecastSelect<Value extends number>({
   );
 }
 
-export function QuotaControls({
-  controls,
-  comparison = false,
-}: {
-  readonly controls: Controls;
-  readonly comparison?: boolean;
-}) {
+export function QuotaControls({ controls }: { readonly controls: Controls }) {
   const gt = useGT();
   const {
     rangeDays,
@@ -109,20 +103,18 @@ export function QuotaControls({
   } = controls;
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      {comparison ? (
-        <ForecastSelect
-          label={gt`History`}
-          value={rangeDays}
-          onChange={(days) => {
-            setRangeDays(days);
-            setZoom(null);
-          }}
-          items={[1, 2, 3, 4, 5, 6, 7, 14, 30, 60, 90].map((value) => ({
-            value,
-            label: `${value}d`,
-          }))}
-        />
-      ) : null}
+      <ForecastSelect
+        label={gt`History`}
+        value={rangeDays}
+        onChange={(days) => {
+          setRangeDays(days);
+          setZoom(null);
+        }}
+        items={[1, 2, 3, 4, 5, 6, 7, 14, 30, 60, 90].map((value) => ({
+          value,
+          label: `${value}d`,
+        }))}
+      />
       <span>{gt`Drain`}</span>
       <ForecastSelect
         label={gt`Drain`}
@@ -150,9 +142,13 @@ export function QuotaControls({
           onCheckedChange={setShowPace}
         />
       </label>
-      {zoom ? (
-        <Button size="xs" variant="ghost" onClick={() => setZoom(null)}>{gt`Reset zoom`}</Button>
-      ) : null}
+      <Button
+        size="xs"
+        variant="ghost"
+        className={zoom ? "" : "invisible"}
+        disabled={!zoom}
+        onClick={() => setZoom(null)}
+      >{gt`Reset zoom`}</Button>
     </div>
   );
 }
@@ -162,22 +158,24 @@ export function UsageQuotaHistory({
   color,
   now,
   scopeEligible = false,
-  comparison,
+  controls,
+  title,
+  caption,
+  last,
 }: {
   readonly pool: LimitPoolWindow;
   readonly color: string;
   readonly now: number;
   readonly scopeEligible?: boolean;
-  readonly comparison?: {
-    readonly controls: Controls;
-    readonly caption: ReactNode;
-    readonly last: boolean;
-  };
+  readonly title: string;
+  readonly controls: Controls;
+  readonly caption: ReactNode;
+  readonly last: boolean;
 }) {
   const gt = useGT();
-  const localControls = useQuotaControls();
-  const { hours, multiplier, showPace, zoom, setZoom, rangeDays } =
-    comparison?.controls ?? localControls;
+  const { hours, multiplier, showPace, zoom, setZoom, rangeDays } = controls;
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const [summaryAt, setSummaryAt] = useState<number | null>(null);
   const [hoverAt, setHoverAt] = useState<number | null>(null);
   const [pinned, setPinned] = useState(false);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
@@ -215,13 +213,7 @@ export function UsageQuotaHistory({
       ),
     ),
   ].sort();
-  const graphRange = comparison
-    ? comparisonRange(now, rangeDays)
-    : quotaGraphRange({
-        kind: pool.kind,
-        windows: pool.members.map((member) => member.window),
-        now,
-      });
+  const graphRange = comparisonRange(now, rangeDays);
   const { horizonMs, historyDays } = graphRange;
   const from = zoom?.from ?? graphRange.from;
   const to = zoom?.to ?? graphRange.to;
@@ -229,15 +221,15 @@ export function UsageQuotaHistory({
   const histories = useAtomValue(
     historyAtom(JSON.stringify({ environmentIds, days: historyDays })),
   );
-  const left = comparison ? 0 : 36;
-  const right = comparison ? plotWidth : plotWidth - 20;
+  const left = 0;
+  const right = plotWidth;
   const days = quotaGraphDays(from, to);
   const { capacity, used } = quotaPoolTotals(pool);
   const x = (at: number) => left + ((at - from) / (to - from)) * (right - left);
-  const top = comparison ? 0 : 18;
-  const height = comparison ? 84 : 160;
-  const bottom = height + top;
-  const plotHeight = comparison ? height : bottom + 38;
+  const top = 0;
+  const height = 84;
+  const bottom = height;
+  const plotHeight = height;
   const y = (used: number) => top + (Math.max(0, Math.min(capacity, used)) / capacity) * height;
   // Given emptyAt, the line skips stretches that stay empty; the hatch shows those instead.
   const path = (
@@ -258,13 +250,10 @@ export function UsageQuotaHistory({
     return `${path(points)} L${x(last.atMs).toFixed(1)},${y(capacity)} L${x(first.atMs).toFixed(1)},${y(capacity)} Z`;
   };
   const time = (at: number) =>
-    new Intl.DateTimeFormat(undefined, {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    }).format(at);
+    new Intl.DateTimeFormat(
+      undefined,
+      hourlyLabels ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" },
+    ).format(at);
   const clipId = `quota-plot-${useId().replace(/:/g, "")}`;
   const gradientId = `${clipId}-fill`;
   const individualLines = quotaHistoryLines(pool, histories, now, {
@@ -315,6 +304,14 @@ export function UsageQuotaHistory({
         : (member.account.displayName ?? member.account.email ?? gt`Account ${{ number: 1 }}`),
   }));
   const hovered = hoverAt === null ? null : quotaGraphSample(lines[0] ?? combined, hoverAt);
+  const point = hovered ? ("usedPercent" in hovered ? hovered.usedPercent : null) : used;
+  const marker = hovered?.atMs ?? now;
+  const openSummary = (at: number) => {
+    setPinned(false);
+    setDrag(null);
+    setHoverAt(at);
+    setSummaryAt(at);
+  };
   const pointerTime = (svg: SVGSVGElement, clientX: number, clientY: number, clamp = false) => {
     const matrix = svg.getScreenCTM();
     if (!matrix) return null;
@@ -331,12 +328,7 @@ export function UsageQuotaHistory({
     return from + Math.max(0, Math.min(1, fraction)) * (to - from);
   };
   return (
-    <div
-      className={
-        comparison ? "min-w-0" : "min-w-0 space-y-3 border-t border-border/60 pt-4 md:col-span-2"
-      }
-    >
-      {!comparison ? <QuotaControls controls={localControls} /> : null}
+    <div className="min-w-0">
       <div
         ref={setContainer}
         className="relative"
@@ -351,6 +343,11 @@ export function UsageQuotaHistory({
         }}
       >
         <svg
+          onContextMenu={(event) => {
+            event.preventDefault();
+            const at = pointerTime(event.currentTarget, event.clientX, event.clientY, true);
+            if (at !== null) openSummary(at);
+          }}
           onPointerMove={(event) => {
             const at = pointerTime(
               event.currentTarget,
@@ -397,6 +394,11 @@ export function UsageQuotaHistory({
             if (!pinned) setHoverAt(null);
           }}
           onKeyDown={(event) => {
+            if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+              event.preventDefault();
+              openSummary(hoverAt ?? Math.max(from, Math.min(to, now)));
+              return;
+            }
             if (event.key === "Escape") {
               setZoom(null);
               setHoverAt(null);
@@ -424,17 +426,11 @@ export function UsageQuotaHistory({
           aria-label={gt`Recorded quota and estimated future quota, from left to right`}
           aria-describedby={hovered && !drag ? `${clipId}-tooltip` : undefined}
           viewBox={`0 0 ${plotWidth} ${plotHeight}`}
-          className={
-            comparison
-              ? "w-full touch-pan-y select-none overflow-hidden rounded-xl"
-              : "w-full touch-pan-y select-none overflow-visible"
-          }
+          className="w-full touch-pan-y select-none overflow-hidden rounded-xl"
           height={plotHeight}
         >
           <g aria-hidden="true" pointerEvents="none">
-            {comparison ? (
-              <rect width={plotWidth} height={height} fill={color} fillOpacity={0.07} />
-            ) : null}
+            <rect width={plotWidth} height={height} fill={color} fillOpacity={0.07} />
             {days.map((day) => (
               <g key={day.startMs}>
                 {day.weekend ? (
@@ -460,59 +456,15 @@ export function UsageQuotaHistory({
               </g>
             ))}
           </g>
-          {!comparison &&
-            [0, capacity / 2, capacity].map((used) => (
-              <g key={used}>
-                <line
-                  x1={36}
-                  x2={plotWidth - 20}
-                  y1={y(used)}
-                  y2={y(used)}
-                  stroke="var(--border)"
-                />
-                <text
-                  x={30}
-                  y={y(used) + 4}
-                  textAnchor="end"
-                  fill="var(--muted-foreground)"
-                  fontSize={10}
-                >
-                  {capacity - used}%
-                </text>
-              </g>
-            ))}
           {now >= from && now <= to ? (
             <>
               <line
                 x1={x(now)}
                 x2={x(now)}
-                y1={comparison ? 0 : 10}
+                y1={top}
                 y2={bottom + 6}
                 stroke="var(--muted-foreground)"
               />
-              {comparison ? (
-                <text
-                  x={Math.max(43, x(now) - 6)}
-                  y={Math.max(32, Math.min(height - 26, y(used) + 4))}
-                  fill="var(--foreground)"
-                  textAnchor="end"
-                  fontSize={12}
-                  fontWeight={600}
-                  stroke="var(--background)"
-                  strokeWidth={3}
-                  paintOrder="stroke"
-                >
-                  {Math.round(100 - (used * 100) / capacity)}%
-                </text>
-              ) : (
-                <text
-                  x={x(now)}
-                  y={8}
-                  textAnchor="middle"
-                  fill="var(--muted-foreground)"
-                  fontSize={10}
-                >{gt`Now`}</text>
-              )}
             </>
           ) : null}
           <defs>
@@ -653,7 +605,7 @@ export function UsageQuotaHistory({
               </title>
               {kind !== "observed" && kind !== "projected" ? (
                 <line
-                  y1={top}
+                  y1={kind === "expiry" ? 37 : top}
                   y2={bottom}
                   stroke="currentColor"
                   strokeWidth={1.5}
@@ -663,18 +615,12 @@ export function UsageQuotaHistory({
                 />
               ) : null}
               {kind === "expiry" ? (
-                <TicketIcon
-                  x={-9}
-                  y={comparison ? 19 : 1}
-                  width={18}
-                  height={18}
-                  fill="var(--background)"
-                />
+                <TicketIcon x={-9} y={19} width={18} height={18} fill="var(--background)" />
               ) : kind === "estimate" ? (
-                <path d={`M0,${comparison ? bottom - 12 : bottom + 1} l5,5 -5,5 -5,-5 Z`} />
+                <path d={`M0,${bottom - 12} l5,5 -5,5 -5,-5 Z`} />
               ) : (
                 <path
-                  d={`M-4,${comparison ? bottom - 1 : bottom + 8} l4,-6 4,6 Z`}
+                  d={`M-4,${bottom - 1} l4,-6 4,6 Z`}
                   fillOpacity={kind === "projected" ? 0.5 : 1}
                 />
               )}
@@ -713,98 +659,42 @@ export function UsageQuotaHistory({
               ) : null}
             </g>
           ) : null}
-          {!comparison &&
-            [...new Set([from, now, to])]
-              .filter((at) => at >= from && at <= to)
-              .map((at) => (
-                <text
-                  key={at}
-                  x={x(at)}
-                  y={bottom + 29}
-                  textAnchor={at === from ? "start" : at === to ? "end" : "middle"}
-                  fill="var(--muted-foreground)"
-                  fontSize={10}
-                >
-                  {new Intl.DateTimeFormat(
-                    undefined,
-                    hourlyLabels
-                      ? { hour: "numeric", minute: "2-digit" }
-                      : { month: "short", day: "numeric" },
-                  ).format(at)}
-                </text>
-              ))}
+          {visible(marker) && capacity > 0 && !drag ? (
+            <text
+              pointerEvents="none"
+              x={Math.max(46, x(marker) - 6)}
+              y={Math.max(35, Math.min(height - 24, point === null ? 42 : y(point) + 4))}
+              fill="var(--foreground)"
+              textAnchor="end"
+              fontSize={12}
+              fontWeight={600}
+              stroke="var(--background)"
+              strokeWidth={3}
+              paintOrder="stroke"
+            >
+              {point === null
+                ? "–"
+                : `${(showUsed ? (point * 100) / capacity : 100 - (point * 100) / capacity).toFixed(hovered ? 1 : 0)}%`}
+            </text>
+          ) : null}
         </svg>
-        {comparison ? (
-          <>
-            {comparison.caption}
-            {weeklyCodex && details ? (
-              <div className="absolute bottom-0.5 right-1">
-                <ResetForecast forecast={details} at={estimate?.at} now={now} />
-              </div>
-            ) : null}
-          </>
+        {caption}
+        {weeklyCodex && details ? (
+          <div className="absolute bottom-0.5 right-1">
+            <ResetForecast forecast={details} at={estimate?.at} now={now} />
+          </div>
         ) : null}
-        {hovered && !drag && capacity > 0 ? (
+        {hovered && !drag ? (
           <div
             role="tooltip"
             id={`${clipId}-tooltip`}
-            className={`z-50 max-h-[min(28rem,70vh)] overflow-y-auto rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-sm ${plotWidth < 560 ? "relative mt-2 w-full" : "absolute top-2 w-80 max-w-[calc(100%-1rem)]"} ${pinned ? "pointer-events-auto" : "pointer-events-none"}`}
-            style={
-              plotWidth < 560
-                ? undefined
-                : hovered.atMs > (from + to) / 2
-                  ? { left: 8 }
-                  : { right: 8 }
-            }
+            className="pointer-events-none absolute inset-x-0 bottom-1 text-center text-xs font-medium text-foreground text-shadow-sm"
           >
-            <div className="flex items-center justify-between gap-2">
-              <span>{new Date(hovered.atMs).toLocaleString()}</span>
-              {pinned ? (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => {
-                    setPinned(false);
-                    setHoverAt(null);
-                  }}
-                >{gt`Close`}</Button>
-              ) : null}
-            </div>
-            <div>
-              {hovered.kind === "forecast"
-                ? gt`Forecast`
-                : hovered.kind === "reading"
-                  ? gt`Smoothed reading`
-                  : gt`No readings`}
-            </div>
-            {"usedPercent" in hovered ? (
-              <div>{gt`${{ percent: (capacity - hovered.usedPercent).toFixed(1) }}% remaining of ${{ capacity }}%`}</div>
-            ) : null}
-            {"drainPerHour" in hovered && hovered.drainPerHour !== null ? (
-              <div>{gt`${{ rate: hovered.drainPerHour.toFixed(2) }}% per hour`}</div>
-            ) : null}
-            {events
-              .filter(({ at }) => Math.abs(x(at) - x(hovered.atMs)) <= 5)
-              .map(({ at, kind, label }) => (
-                <div key={`${kind}:${at}`}>
-                  {label} · {time(at)}
-                </div>
-              ))}
-            {!comparison && hovered.atMs <= now ? (
-              <UsageQuotaAttribution
-                pool={pool}
-                environmentIds={environmentIds}
-                history={combined}
-                atMs={Math.floor(hovered.atMs / 3600000) * 3600000}
-                now={now}
-                sinceMs={Math.min(graphRange.from, now - 7 * 86400000)}
-                scopeEligible={scopeEligible}
-              />
-            ) : null}
+            {new Date(hovered.atMs).toLocaleString()}
           </div>
         ) : null}
       </div>
-      {comparison?.last ? (
+      {last ? (
         <div className="relative mt-1 flex justify-between text-2xs text-muted-foreground">
           <span>{time(from)}</span>
           {x(now) > 80 && x(now) < plotWidth - 80 ? (
@@ -813,47 +703,17 @@ export function UsageQuotaHistory({
           <span>{time(to)}</span>
         </div>
       ) : null}
-      {!comparison ? (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums empty:hidden">
-          {[...scheduled].filter(visible).map((at) => (
-            <span key={at}>
-              <span aria-hidden style={{ color }}>
-                ▲{" "}
-              </span>
-              {gt`Scheduled reset`} · {time(at)}
-            </span>
-          ))}
-          {expiries.filter(visible).map((at) => (
-            <span key={at} className="inline-flex items-center gap-1">
-              <TicketIcon className="size-4 text-warning" /> {gt`Reset credit expires`} · {time(at)}
-            </span>
-          ))}
-          {weeklyCodex && details ? (
-            <ResetForecast forecast={details} at={estimate?.at} now={now} />
-          ) : null}
-        </div>
-      ) : null}
-      {!comparison ? (
-        <>
-          <p className="text-xs text-muted-foreground">{gt`Drag across the graph to zoom. Double-click to reset. Use arrow keys to inspect.`}</p>
-          <p className="text-xs text-muted-foreground">{gt`Click to pin.`}</p>
-          <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
-            {lines.map(({ member, forecast, name }) => (
-              <span key={member.account.key}>
-                {name}
-                {forecast && forecast.drainPerHour !== null
-                  ? gt` · Drain ${{ rate: forecast.drainPerHour.toFixed(1) }}%/h`
-                  : gt` · More history needed`}
-                {forecast && forecast.pacePerHour !== null
-                  ? gt` · Window average ${{ rate: forecast.pacePerHour.toFixed(1) }}%/h`
-                  : null}
-                {forecast && forecast.emptyAtMs !== null
-                  ? gt` · Empty ${{ time: time(forecast.emptyAtMs) }}`
-                  : null}
-              </span>
-            ))}
-          </div>
-        </>
+      {summaryAt !== null ? (
+        <UsageQuotaAttribution
+          title={title}
+          onClose={() => setSummaryAt(null)}
+          pool={pool}
+          environmentIds={environmentIds}
+          history={combined}
+          atMs={summaryAt}
+          now={now}
+          scopeEligible={scopeEligible}
+        />
       ) : null}
     </div>
   );

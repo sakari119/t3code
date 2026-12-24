@@ -15,12 +15,39 @@ import {
   observedQuotaConsumption,
   type QuotaGraphHistory,
 } from "./usageLimitHistory.ts";
-import { estimateQuotaActivity, type QuotaActivityHour } from "./usageQuotaAttribution.ts";
+import {
+  estimateQuotaActivity,
+  quotaInspectionWindow,
+  quotaActivityRange,
+  type QuotaActivityHour,
+} from "./usageQuotaAttribution.ts";
 
 const HOUR = 60 * 60 * 1000;
 const MIN15 = 15 * 60 * 1000;
 
 describe("quota graph inspection and calibration", () => {
+  it("groups a trailing window by thread without changing hourly records", () => {
+    const { startMs, untilMs, input } = quotaInspectionWindow({ atMs: 4.5 * HOUR }, 3);
+    expect([startMs, untilMs]).toEqual([2 * HOUR, 5 * HOUR]);
+    expect(input).toEqual(quotaInspectionWindow({ atMs: 4.5 * HOUR }).input);
+    const hours = new Map<number, QuotaActivityHour>();
+    for (const n of [1, 2, 3, 4, 5]) {
+      const amount = { tokens: 20, costUsd: 2, unpricedTokens: 0 };
+      const row = { ...amount, key: "chat", title: "Build", environment: "local" };
+      hours.set(n * HOUR, {
+        atMs: n * HOUR,
+        total: amount,
+        unassigned: { ...amount, tokens: 0, costUsd: 0 },
+        projects: new Map(),
+        chats: new Map([[row.key, row]]),
+      });
+    }
+    const range = quotaActivityRange(hours, startMs, untilMs);
+    expect(range.total.tokens).toBe(60);
+    expect(range.chats.get("chat")).toMatchObject({ tokens: 60, costUsd: 6 });
+    expect(hours.get(startMs)?.chats.get("chat")?.tokens).toBe(20);
+  });
+
   const history: QuotaGraphHistory = {
     segments: [
       {

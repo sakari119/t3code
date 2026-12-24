@@ -156,11 +156,42 @@ export function rankQuotaActivity(rows: ReadonlyMap<string, QuotaActivityRow>) {
   );
 }
 
-/** Past hours calibrate a price-weighted proxy. The inspected hour never trains its own residual. */
+export const quotaWindowHours = [1, 3, 6, 12, 24] as const;
+
+export function quotaActivityRange(
+  hours: ReadonlyMap<number, QuotaActivityHour>,
+  start: number,
+  until: number,
+) {
+  const result: QuotaActivityHour = {
+    atMs: start,
+    total: empty(),
+    unassigned: empty(),
+    projects: new Map(),
+    chats: new Map(),
+  };
+  for (const [time, hour] of hours) {
+    if (time < start || time >= until) continue;
+    add(result.total, hour.total);
+    add(result.unassigned, hour.unassigned);
+    for (const group of ["chats", "projects"] as const) {
+      for (const [key, row] of hour[group]) {
+        const existing = result[group].get(key);
+        if (existing) add(existing, row);
+        else result[group].set(key, { ...row });
+      }
+    }
+  }
+  return result;
+}
+
+/** Only hours before the selected interval can calibrate its quota estimate. */
 export function estimateQuotaActivity({
   hours,
   history,
   atMs,
+  current = hours.get(atMs),
+  until = atMs + HOUR,
   now,
   scopeEligible,
   partial,
@@ -168,6 +199,8 @@ export function estimateQuotaActivity({
   readonly hours: ReadonlyMap<number, QuotaActivityHour>;
   readonly history: QuotaGraphHistory;
   readonly atMs: number;
+  readonly current?: QuotaActivityHour;
+  readonly until?: number;
   readonly now: number;
   readonly scopeEligible: boolean;
   readonly partial: boolean;
@@ -177,11 +210,11 @@ export function estimateQuotaActivity({
   ) => ({ kind: "unavailable" as const, reason });
   if (!scopeEligible) return unavailable("scope");
   if (partial) return unavailable("partial");
-  if (atMs + HOUR > now) return unavailable("current");
-  const hour = hours.get(atMs);
+  if (until > now) return unavailable("current");
+  const hour = current;
   if (hour && (hour.total.unpricedTokens > 0 || (hour.total.reportedCostUsd ?? 0) > 0))
     return unavailable("unpriced");
-  const consumed = observedQuotaConsumption(history, atMs, atMs + HOUR);
+  const consumed = observedQuotaConsumption(history, atMs, until);
   if (consumed === null) return unavailable("history");
   const samples = [...hours.values()]
     .flatMap((candidate) => {
@@ -224,14 +257,18 @@ export interface QuotaInspection {
   readonly history: QuotaGraphHistory;
   readonly atMs: number;
   readonly now: number;
-  readonly sinceMs: number;
   readonly scopeEligible: boolean;
 }
 
-export function quotaInspectionWindow({ sinceMs, now }: QuotaInspection) {
-  const untilMs = Math.ceil((now + 1) / HOUR) * HOUR;
-  const startMs = Math.floor(Math.max(sinceMs, untilMs - 30 * 86400000) / HOUR) * HOUR;
-  const sinceTime = DateTime.formatIso(DateTime.makeUnsafe(startMs));
+export function quotaInspectionWindow(
+  { atMs }: Pick<QuotaInspection, "atMs">,
+  hours: (typeof quotaWindowHours)[number] = 1,
+) {
+  const untilMs = (Math.floor(atMs / HOUR) + 1) * HOUR;
+  const startMs = untilMs - hours * HOUR;
+  // Reuse one hourly query when the user changes the window.
+  const queryFrom = untilMs - 24 * HOUR - LOOKBACK;
+  const sinceTime = DateTime.formatIso(DateTime.makeUnsafe(queryFrom));
   const untilTime = DateTime.formatIso(DateTime.makeUnsafe(untilMs));
   return {
     startMs,
@@ -248,7 +285,7 @@ export function quotaInspectionWindow({ sinceMs, now }: QuotaInspection) {
 }
 
 export function inspectQuotaActivity(
-  { environmentIds, history, atMs, now, scopeEligible }: QuotaInspection,
+  { environmentIds, history, pool, now, scopeEligible }: QuotaInspection,
   window: ReturnType<typeof quotaInspectionWindow>,
   state: {
     readonly environments: readonly EnvironmentUsageAttribution[];
@@ -259,16 +296,19 @@ export function inspectQuotaActivity(
   const environments = state.environments.filter((entry) =>
     environmentIds.includes(entry.environmentId),
   );
-  const activity = quotaActivityHours(environments, provider);
-  const available =
-    provider !== undefined &&
-    atMs >= window.startMs &&
-    atMs < window.untilMs &&
-    environments.length > 0;
+  const modelIds = pool.members.every(({ window }) => window.modelIds?.length)
+    ? pool.members.flatMap(({ window }) => window.modelIds ?? [])
+    : undefined;
+  const activity = quotaActivityHours(environments, provider, modelIds);
+  const { startMs: atMs, untilMs: until } = window;
+  const current = quotaActivityRange(activity.hours, atMs, until);
+  const available = provider !== undefined && atMs <= now && environments.length > 0;
   const estimate = estimateQuotaActivity({
     hours: activity.hours,
     history,
     atMs,
+    current,
+    until,
     now,
     scopeEligible: scopeEligible && provider !== undefined,
     partial:
@@ -277,5 +317,5 @@ export function inspectQuotaActivity(
       environments.length !== environmentIds.length ||
       state.failed.some((id) => environmentIds.includes(id)),
   });
-  return { available, current: activity.hours.get(atMs), estimate, until: atMs + HOUR };
+  return { available, current, estimate, until };
 }

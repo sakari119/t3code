@@ -1,3 +1,4 @@
+import { resetCreditExpiries } from "@t3tools/client-runtime/state/quotaResets";
 import { quotaPoolTotals } from "@t3tools/shared/usageLimitHistory";
 import {
   comparablePools,
@@ -701,6 +702,7 @@ function PoolWindowCard({
   const totals = quotaPoolTotals(pool);
   const showForecasts = useUsageInterfaceOption("quotaForecasts");
   const [expanded, setExpanded] = useState(false);
+  const controls = useQuotaControls();
   const provider = providerClients.get(driver)?.label ?? String(driver);
   const title = label === null ? provider : `${provider} ${label ?? pool.label}`;
   const gt = useGT();
@@ -753,10 +755,52 @@ function PoolWindowCard({
       </div>
       <PoolBar pool={pool} color={color} now={now} />
       {showForecasts && expanded ? (
-        <UsageQuotaHistory pool={pool} color={color} now={now} scopeEligible={scopeEligible} />
+        <div className="min-w-0 space-y-2 border-t border-border/60 pt-2 md:col-span-2">
+          <QuotaControls controls={controls} />
+          <UsageQuotaHistory
+            key={controls.rangeDays}
+            pool={pool}
+            title={title}
+            color={color}
+            now={now}
+            scopeEligible={scopeEligible}
+            controls={controls}
+            caption={
+              <div className="pointer-events-none absolute right-2 top-1 text-xs font-medium text-shadow-sm">
+                <GraphTimers pool={pool} now={now} />
+              </div>
+            }
+            last
+          />
+        </div>
       ) : null}
       {description ? (
         <p className="text-xs text-muted-foreground md:col-span-2">{description}</p>
+      ) : null}
+    </div>
+  );
+}
+
+function GraphTimers({ pool, now }: { readonly pool: LimitPoolWindow; readonly now: number }) {
+  const m = useMessages();
+  const next = pool.resets.find(({ at }) => at > now);
+  const expiry = resetCreditExpiries(pool, now)[0];
+  return (
+    <div className="flex shrink-0 items-center gap-2 tabular-nums text-foreground">
+      {expiry && expiry - now <= 30 * 86400000 ? (
+        <span className="flex items-center gap-1 text-warning">
+          <TicketIcon className="size-3.5" />
+          {formatDuration(expiry - now, m)}
+        </span>
+      ) : null}
+      {next ? (
+        <span
+          className="flex items-center gap-1 tabular-nums"
+          aria-label={formatResetsIn(next.member.window, now, m) ?? undefined}
+        >
+          <RotateCwIcon className="size-3.5" />
+          {formatDuration(next.at - now, m)}
+        </span>
       ) : null}
     </div>
   );
@@ -786,7 +830,7 @@ function ProviderComparison({
       </div>
       {expanded ? (
         <div className="space-y-2 border-t border-border/60 pt-2">
-          <QuotaControls controls={controls} comparison />
+          <QuotaControls controls={controls} />
           {pools.map((pool, index) => {
             const { driver, windows } = pool;
             const label = providerClients.get(driver)?.label ?? String(driver);
@@ -804,7 +848,6 @@ function ProviderComparison({
               items.find((item) => item.window.kind === "weekly") ??
               items[0];
             if (!selected) return null;
-            const next = selected.window.resets.find(({ at }) => at > now);
             const caption = (
               <div className="pointer-events-none absolute inset-x-2 inset-y-1 flex flex-col justify-between text-xs font-medium text-muted-foreground text-shadow-sm">
                 <div className="flex items-center justify-between gap-2">
@@ -818,15 +861,7 @@ function ProviderComparison({
                     />
                     <span className="truncate">{label}</span>
                   </span>
-                  {next ? (
-                    <span
-                      className="flex items-center gap-1 tabular-nums"
-                      aria-label={formatResetsIn(next.member.window, now, m) ?? undefined}
-                    >
-                      <RotateCwIcon className="size-3.5" />
-                      {formatDuration(next.at - now, m)}
-                    </span>
-                  ) : null}
+                  <GraphTimers pool={selected.window} now={now} />
                 </div>
                 <div className="pointer-events-auto max-w-[42%] self-start truncate">
                   {items.length > 1 ? (
@@ -864,7 +899,16 @@ function ProviderComparison({
                 pool={selected.window}
                 color={color}
                 now={now}
-                comparison={{ controls, caption, last: index === pools.length - 1 }}
+                title={`${label} ${selected.label}`}
+                controls={controls}
+                caption={caption}
+                last={index === pools.length - 1}
+                scopeEligible={
+                  selected.window.members.length === pool.accounts.length &&
+                  selected.window.members.every(
+                    ({ window }) => !window.modelIds?.length && !window.providerIds?.length,
+                  )
+                }
               />
             );
           })}

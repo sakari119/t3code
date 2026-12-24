@@ -222,7 +222,15 @@ function AccountSegment({
   );
 }
 
-function CreditCountdown({ pool, now }: { readonly pool: LimitPoolWindow; readonly now: number }) {
+function CreditCountdown({
+  pool,
+  now,
+  inGraph = false,
+}: {
+  readonly pool: LimitPoolWindow;
+  readonly now: number;
+  readonly inGraph?: boolean;
+}) {
   const m = useMessages();
   const gt = useGT();
   const expiry = resetCreditExpiries(pool, now)[0];
@@ -232,13 +240,19 @@ function CreditCountdown({ pool, now }: { readonly pool: LimitPoolWindow; readon
     <View
       accessible
       accessibilityLabel={`${gt`Reset credits`}, ${duration}`}
-      className="h-5 shrink flex-row items-center gap-1"
+      className="shrink flex-row items-center gap-1"
     >
       <SymbolView name="ticket" size={15} tintColor={creditColor} />
       <Text
         numberOfLines={1}
         className="shrink text-2xs font-t3-medium tabular-nums"
-        style={{ ...graphTextShadow, color: creditColor }}
+        adjustsFontSizeToFit
+        style={{
+          ...(inGraph ? graphTextShadow : {}),
+          color: creditColor,
+          lineHeight: 16,
+          includeFontPadding: false,
+        }}
       >
         {duration}
       </Text>
@@ -284,10 +298,10 @@ function PoolWindowCard({
       windowKind: pool.kind,
       environmentIds,
     });
-  const plot = useQuotaPlot([{ pool, color, label: pool.label }], now);
-  const drain = plot.lines[0]?.forecast?.drainPerHour;
   const provider = providerClients.get(driver)?.label ?? driver;
   const title = label === null ? provider : `${provider} ${label ?? pool.label}`;
+  const plot = useQuotaPlot([{ pool, color, label: title, scopeEligible }], now);
+  const drain = plot.lines[0]?.forecast?.drainPerHour;
   const summary = (
     <>
       <View className="flex-row items-center justify-end gap-2">
@@ -299,44 +313,59 @@ function PoolWindowCard({
           <GraphToggle expanded={plot.expanded} onPress={plot.toggle} label={title} />
         </View>
       </View>
-      <View className="flex-row flex-wrap items-center justify-between gap-1">
-        <View>
-          <View className="flex-row items-center gap-1">
-            <Text className="text-3xl font-t3-bold tabular-nums text-foreground">
-              {showUsed ? Math.round(totals.used) : totals.remaining}%
+      <View className="flex-row items-center justify-between gap-1">
+        <View className="shrink flex-row items-center gap-1">
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            className="text-3xl font-t3-bold tabular-nums text-foreground"
+            style={{ lineHeight: 34, includeFontPadding: false }}
+          >
+            {showUsed ? Math.round(totals.used) : totals.remaining}%
+          </Text>
+          <View className="shrink">
+            {drain != null ? (
+              <Text
+                accessibilityLabel={gt`${{ rate: drain.toFixed(1) }}% per hour`}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                className="text-2xs tabular-nums text-foreground-muted"
+                style={metricLine}
+              >{`↓ ${drain.toFixed(1)}%/h`}</Text>
+            ) : null}
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              className="text-xs text-foreground-muted"
+              style={metricLine}
+            >
+              {showUsed ? (
+                <T context="consumed usage percentage">used</T>
+              ) : (
+                <T context="remaining usage percentage">left</T>
+              )}
             </Text>
-            <View className="shrink">
-              {drain != null ? (
-                <Text
-                  accessibilityLabel={gt`${{ rate: drain.toFixed(1) }}% per hour`}
-                  className="text-2xs tabular-nums text-foreground-muted"
-                >{`↓ ${drain.toFixed(1)}%/h`}</Text>
-              ) : null}
-              <Text className="text-sm text-foreground-muted">
-                {showUsed ? (
-                  <T context="consumed usage percentage">used</T>
-                ) : (
-                  <T context="remaining usage percentage">left</T>
-                )}
-              </Text>
-            </View>
           </View>
-          {totals.capacity > 100 ? (
-            <Text className="text-xs text-foreground-muted">{gt`of ${{ capacity: totals.capacity }}%`}</Text>
-          ) : null}
         </View>
-        <View className="ml-auto max-w-full items-end gap-1">
+        <View className="min-w-0 shrink items-end">
           {pool.pace ? (
-            <Text className="text-right text-xs text-foreground-tertiary">
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={metricLine}
+              className="text-right text-xs text-foreground-tertiary"
+            >
               {m(PACE_LABEL[pool.pace])}
             </Text>
           ) : null}
-          <View className="flex-row items-center justify-end gap-1.5">
+          <View className="h-4 flex-row items-center justify-end gap-1">
             <CreditCountdown pool={pool} now={now} />
             {nextRefill ? (
               <Text
                 className="shrink text-right text-2xs font-t3-medium tabular-nums text-foreground"
-                style={graphTextShadow}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={metricLine}
               >
                 {refillLabel(
                   nextRefill.member.window,
@@ -349,6 +378,9 @@ function PoolWindowCard({
           </View>
         </View>
       </View>
+      {totals.capacity > 100 ? (
+        <Text className="text-xs text-foreground-muted">{gt`of ${{ capacity: totals.capacity }}%`}</Text>
+      ) : null}
       {description ? <Text className="text-xs text-foreground-muted">{description}</Text> : null}
     </>
   );
@@ -442,10 +474,7 @@ function PoolWindowCard({
                       size={12}
                       tintColorClassName="accent-foreground-muted"
                     />
-                    <Text
-                      className="text-xs tabular-nums text-foreground-muted"
-                      style={graphTextShadow}
-                    >
+                    <Text className="text-xs tabular-nums text-foreground-muted">
                       {reset?.compact}
                     </Text>
                   </>
@@ -454,10 +483,7 @@ function PoolWindowCard({
                   <>
                     {resetsIn ? <Text className="text-xs text-foreground-tertiary">·</Text> : null}
                     <SymbolView name="ticket" size={13} tintColorClassName="accent-icon" />
-                    <Text
-                      className="text-xs font-t3-medium tabular-nums text-foreground"
-                      style={graphTextShadow}
-                    >
+                    <Text className="text-xs font-t3-medium tabular-nums text-foreground">
                       {credits}
                     </Text>
                   </>
@@ -470,10 +496,10 @@ function PoolWindowCard({
     </View>
   );
   return (
-    <View className="gap-2 rounded-[24px] border-continuous bg-grouped-card p-4">
+    <View className="gap-1 rounded-[24px] border-continuous bg-grouped-card px-4 py-2.5">
       {summary}
       {bar}
-      {plot.expanded ? <UsageQuotaHistory plot={plot} scopeEligible={scopeEligible} /> : null}
+      {plot.expanded ? <ProviderPlot plot={plot} /> : null}
     </View>
   );
 }
@@ -493,6 +519,8 @@ function useExtraReset(enabled: boolean, now: number) {
   return enabled && result?.slot === slot ? codexResetDetails(result.data, now) : null;
 }
 
+const metricLine = { lineHeight: 16, includeFontPadding: false };
+
 function ProviderComparison({
   pools,
   now,
@@ -501,10 +529,9 @@ function ProviderComparison({
   readonly now: number;
 }) {
   const gt = useGT();
-  const m = useMessages();
   const colors = useProviderColors();
   const [selection, setSelection] = useState<Record<string, string>>({});
-  const series = pools.map(({ driver, windows }, index) => {
+  const series = pools.map(({ driver, windows, accounts }, index) => {
     const pool =
       windows.find((window) => `${window.kind}:${window.id}` === selection[driver]) ??
       windows.find((window) => window.kind === "weekly") ??
@@ -512,9 +539,49 @@ function ProviderComparison({
     const label = providerClients.get(driver)?.label ?? String(driver);
     const kind = usageProviderKind(driver);
     const color = kind ? colors[kind] : `hsl(${(index * 137 + 35) % 360}, 65%, 54%)`;
-    return { driver, pool, label, color, windows };
+    return {
+      pool,
+      label,
+      color,
+      scopeEligible:
+        pool.members.length === accounts.length &&
+        pool.members.every(({ window }) => !window.modelIds?.length && !window.providerIds?.length),
+    };
   });
   const plot = useQuotaPlot(series, now, true);
+  return (
+    <View className="gap-1 rounded-[24px] border-continuous bg-grouped-card px-4 py-2">
+      <View className="flex-row items-center justify-between -my-1">
+        <Text className="text-base font-t3-medium text-foreground">{gt`All providers`}</Text>
+        <GraphToggle expanded={plot.expanded} onPress={plot.toggle} label={gt`All providers`} />
+      </View>
+      {plot.expanded ? (
+        <ProviderPlot
+          plot={plot}
+          comparison={{
+            pools,
+            select: (driver, id) => setSelection((prev) => ({ ...prev, [driver]: id })),
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function ProviderPlot({
+  plot,
+  comparison,
+}: {
+  readonly plot: ReturnType<typeof useQuotaPlot>;
+  readonly comparison?: {
+    readonly pools: readonly LimitPool[];
+    readonly select: (driver: string, id: string) => void;
+  };
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const { lines, now } = plot;
+  const series = lines.map((line) => ({ ...line, driver: line.pool.members[0]!.account.driver }));
   const codex = series.findIndex(
     ({ driver, pool }) => driver === "codex" && pool.kind === "weekly",
   );
@@ -522,35 +589,38 @@ function ProviderComparison({
   const details = useExtraReset(plot.expanded && codex >= 0, now);
   const weekly = series[codex]?.pool;
   const estimate = weekly ? extraWeeklyReset(weekly, details?.estimate ?? null, now) : null;
-  const captions = series.map(({ driver, pool, label, windows, color }, index) => {
+  const captions = series.map(({ driver, pool, label, color }, index) => {
+    const windows = comparison?.pools[index]?.windows;
     const next = pool.resets.find((reset) => reset.at > now);
     const reset = next ? resetLabels(next.member.window, now, m) : null;
     const forecast = index === codex && details && estimate ? { details, at: estimate.at } : null;
     const windowPosition = forecast ? { right: 4 } : { left: 4 };
-    return (timerInset: number, timerGap: number) => (
+    return (
       <View key={driver} pointerEvents="box-none" className="flex-1">
         <View
           pointerEvents="none"
-          className="absolute top-0 left-1 h-5 flex-row items-center gap-2"
-          style={{ right: timerInset }}
+          className="absolute top-0 inset-x-1 h-5 flex-row items-center gap-1.5"
         >
           <View className="min-w-0 flex-1 flex-row items-center gap-1">
-            <ProviderIcon provider={driver} size={14} />
-            <Text
-              numberOfLines={1}
-              className="shrink text-xs font-t3-medium"
-              style={{ ...graphTextShadow, color }}
-            >
-              {label}
-            </Text>
+            {comparison ? (
+              <>
+                <ProviderIcon provider={driver} size={14} />
+                <Text
+                  numberOfLines={1}
+                  className="shrink text-xs font-t3-medium"
+                  style={{ ...graphTextShadow, color }}
+                >
+                  {label}
+                </Text>
+              </>
+            ) : null}
           </View>
-          <CreditCountdown pool={pool} now={now} />
+          <CreditCountdown pool={pool} now={now} inGraph />
           {reset ? (
             <View
               accessible
               accessibilityLabel={reset.full}
-              className="min-w-[72px] shrink flex-row items-center justify-end gap-1"
-              style={{ marginLeft: timerGap }}
+              className="shrink flex-row items-center justify-end gap-1"
             >
               <SymbolView
                 name="arrow.clockwise"
@@ -606,7 +676,7 @@ function ProviderComparison({
             </View>
           </Pressable>
         ) : null}
-        {windows.length === 1 ? (
+        {!windows ? null : windows.length === 1 ? (
           <View
             pointerEvents="none"
             className="absolute bottom-0 h-5 max-w-[40%] justify-center"
@@ -631,8 +701,7 @@ function ProviderComparison({
               state: window === pool ? "on" : undefined,
             }))}
             onPressAction={({ nativeEvent }) => {
-              const id = nativeEvent.event;
-              setSelection((prev) => ({ ...prev, [driver]: id }));
+              comparison?.select(driver, nativeEvent.event);
             }}
           >
             <View className="h-10 justify-end">
@@ -658,19 +727,13 @@ function ProviderComparison({
     );
   });
   return (
-    <View className="gap-1 rounded-[24px] border-continuous bg-grouped-card px-4 py-2">
-      <View className="flex-row items-center justify-between">
-        <Text className="text-base font-t3-medium text-foreground">{gt`All providers`}</Text>
-        <GraphToggle expanded={plot.expanded} onPress={plot.toggle} label={gt`All providers`} />
-      </View>
-      {plot.expanded ? (
-        <UsageQuotaHistory
-          key={JSON.stringify(series.map(({ driver, pool }) => [driver, pool.kind, pool.id]))}
-          plot={plot}
-          captions={captions}
-          extraReset={estimate ? { index: codex, at: estimate.at } : null}
-        />
-      ) : null}
+    <>
+      <UsageQuotaHistory
+        key={JSON.stringify(series.map(({ driver, pool }) => [driver, pool.kind, pool.id]))}
+        plot={plot}
+        captions={captions}
+        extraReset={estimate ? { index: codex, at: estimate.at } : null}
+      />
       {openForecast ? (
         <Sheet title={gt`Estimated reset`} onClose={() => setOpenForecast(null)}>
           <ScrollView
@@ -681,7 +744,7 @@ function ProviderComparison({
           </ScrollView>
         </Sheet>
       ) : null}
-    </View>
+    </>
   );
 }
 
@@ -795,7 +858,7 @@ export function UsageLimitsSection({
   const colors = useProviderColors();
   const gt = useGT();
   return (
-    <View className="gap-6">
+    <View className="gap-3">
       {pools.length === 0 &&
       notices.length === 0 &&
       failedLabels.length === 0 &&
@@ -833,7 +896,7 @@ export function UsageLimitsSection({
       ))}
       {comparable.length > 1 ? <ProviderComparison pools={comparable} now={now} /> : null}
       {pools.length > 0 ? (
-        <View className="gap-3">
+        <View className="gap-2">
           {pools.flatMap((pool) =>
             displayLimitWindows(pool).map((window) => {
               const details =
@@ -915,8 +978,13 @@ export function UsageLimitsSection({
 }
 
 function AccountGraph({ pool, now, color }: { pool: LimitPoolWindow; now: number; color: string }) {
-  const plot = useQuotaPlot([{ pool, color, label: pool.label }], now, true);
-  return <UsageQuotaHistory plot={plot} />;
+  const driver = pool.members[0]!.account.driver;
+  const plot = useQuotaPlot(
+    [{ pool, color, label: `${providerClients.get(driver)?.label ?? driver} ${pool.label}` }],
+    now,
+    true,
+  );
+  return <ProviderPlot plot={plot} />;
 }
 
 type AccountScreenProps = StaticScreenProps<{
