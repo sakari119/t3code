@@ -462,7 +462,9 @@ object AgentNotifications {
     id: Int
   ): PendingIntent? {
     val threadPath = path?.takeIf { it.startsWith("/threads/") }
-    val route = threadPath?.takeUnless { it.contains('?') || it.contains('#') } ?: "/"
+    val route = threadPath?.takeUnless { it.contains('#') }?.let { candidate ->
+      if (!candidate.contains('?') || Regex("^/threads/[^/?#]+/[^/?#]+\\?jumpItemId=[^&#]+$").matches(candidate)) candidate else null
+    } ?: "/"
     val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
       ?: return null
     intent.setAction(Intent.ACTION_VIEW).setData(Uri.parse("$scheme:/$route"))

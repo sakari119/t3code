@@ -1,4 +1,7 @@
+import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import { formatModelSlugName } from "@t3tools/shared/model";
+import { sentMessageFromToolItem } from "@t3tools/shared/toolOutput";
+import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import {
   defaultNotificationLayout,
   notificationText,
@@ -16,6 +19,8 @@ import { usesLocalAgentNotifications } from "./capabilities";
 import { cancelLocalNotification, updateLocalNotification } from "./androidNotifications";
 import { localNotificationPreferences } from "./localNotificationPreferences";
 import { notificationStatusAtom } from "./notificationPermissions";
+import { requestThreadMessageJump } from "../threads/threadMessageJump";
+import { scopedThreadKey } from "../../lib/scopedEntities";
 
 const labels = {
   working: msg({ context: "thread status" })`Working`,
@@ -68,6 +73,8 @@ interface Watch {
 export function installLocalAgentNotifications() {
   if (!usesLocalAgentNotifications()) return () => {};
   const watches = new Map<string, Watch>();
+  const reportWatches = new Map<string, () => void>();
+  const seenReports = new Set<string>();
   const inputs = Atom.make((get) => {
     const prefs = get(mobilePreferencesAtom);
     if (get(notificationStatusAtom) !== "enabled" || !AsyncResult.isSuccess(prefs)) return null;
@@ -86,6 +93,8 @@ export function installLocalAgentNotifications() {
   function reset() {
     for (const watch of watches.values()) watch.unsubscribe();
     watches.clear();
+    for (const unsubscribe of reportWatches.values()) unsubscribe();
+    reportWatches.clear();
     cancelLocalNotification(null);
   }
   reset();
@@ -231,8 +240,100 @@ export function installLocalAgentNotifications() {
     },
     { immediate: true },
   );
+
+  const stopReports = registry.subscribe(
+    Atom.make((get) => {
+      const prefs = get(mobilePreferencesAtom);
+      if (get(notificationStatusAtom) !== "enabled" || !AsyncResult.isSuccess(prefs)) return null;
+      return get(environmentThreadShells.threadShellsAtom);
+    }),
+    (threads) => {
+      if (!threads) {
+        for (const unsubscribe of reportWatches.values()) unsubscribe();
+        reportWatches.clear();
+        return;
+      }
+      const keep = new Set<string>();
+      for (const thread of threads) {
+        const key = `${thread.environmentId}:${thread.id}`;
+        keep.add(key);
+        if (reportWatches.has(key)) continue;
+        const detail = environmentThreadDetails.threadAtom({
+          environmentId: thread.environmentId,
+          threadId: thread.id,
+        });
+        let initialized = false;
+        const unsubscribe = registry.subscribe(
+          detail,
+          (state) => {
+            if (!state) return;
+            const items = state.projection.turnItems;
+            if (!initialized) {
+              initialized = true;
+              for (const item of items) {
+                if (isNotifyUserReport(item)) seenReports.add(`${key}:${item.id}`);
+              }
+              return;
+            }
+            for (const item of items) {
+              if (!isNotifyUserReport(item)) continue;
+              const reportKey = `${key}:${item.id}`;
+              if (seenReports.has(reportKey)) continue;
+              const text = sentMessageFromToolItem(item);
+              if (!text) continue;
+              seenReports.add(reportKey);
+              const path = `/threads/${encodeURIComponent(thread.environmentId)}/${encodeURIComponent(thread.id)}?jumpItemId=${encodeURIComponent(item.id)}`;
+              updateLocalNotification(path, thread.title, text, true, false);
+            }
+          },
+          { immediate: true },
+        );
+        reportWatches.set(key, unsubscribe);
+      }
+      for (const [key, unsubscribe] of reportWatches) {
+        if (keep.has(key)) continue;
+        unsubscribe();
+        reportWatches.delete(key);
+      }
+    },
+    { immediate: true },
+  );
   return () => {
     stop();
+    stopReports();
     reset();
   };
+}
+
+function isNotifyUserReport(
+  item: { readonly type: string; readonly status?: string; readonly toolName?: string | null },
+): item is {
+  readonly type: "dynamic_tool";
+  readonly status: "completed";
+  readonly toolName: string;
+  readonly id: string;
+  readonly output?: unknown;
+} {
+  return (
+    item.type === "dynamic_tool" &&
+    item.status === "completed" &&
+    resolveT3McpToolId(item.toolName) === "notify_user"
+  );
+}
+
+export function requestJumpFromReportLink(path: string): string {
+  const match = /^(?:[a-z][\w+.-]*:\/\/)?\/?threads\/([^/?#]+)\/([^/?#]+)\?jumpItemId=([^&#]+)$/i.exec(path);
+  if (!match?.[1] || !match[2] || !match[3]) return path;
+  try {
+    const environmentId = decodeURIComponent(match[1]);
+    const threadId = decodeURIComponent(match[2]);
+    const itemId = decodeURIComponent(match[3]);
+    requestThreadMessageJump(
+      scopedThreadKey(EnvironmentId.make(environmentId), ThreadId.make(threadId)),
+      MessageId.make(itemId),
+    );
+    return `/threads/${match[1]}/${match[2]}`;
+  } catch {
+    return path;
+  }
 }

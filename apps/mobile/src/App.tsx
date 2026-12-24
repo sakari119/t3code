@@ -6,7 +6,10 @@ import * as SplashScreen from "expo-splash-screen";
 import { requireNativeModule } from "expo";
 import { useLocale } from "gt-react-native";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { installLocalAgentNotifications } from "./features/agent-awareness/localAgentNotifications";
+import {
+  installLocalAgentNotifications,
+  requestJumpFromReportLink,
+} from "./features/agent-awareness/localAgentNotifications";
 import { AppState, Platform, StatusBar } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -158,9 +161,10 @@ const linkingConfig = {
 } as const;
 
 function getAppStateFromPath(path: string, options: Parameters<typeof getStateFromPath>[1]) {
+  const appPath = requestJumpFromReportLink(path);
   return pipe(
-    getStateFromPath(path, options),
-    (state) => restoreDraftLinkState(state, path),
+    getStateFromPath(appPath, options),
+    (state) => restoreDraftLinkState(state, appPath),
     (state) => restoreSettingsLinkState(state, settingsLinkPage()),
     takeThreadPromptLink,
     takeNewTaskPromptLink,
