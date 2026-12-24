@@ -232,12 +232,12 @@ function CreditCountdown({ pool, now }: { readonly pool: LimitPoolWindow; readon
     <View
       accessible
       accessibilityLabel={`${gt`Reset credits`}, ${duration}`}
-      className="h-5 flex-row items-center gap-1"
+      className="h-5 shrink flex-row items-center gap-1"
     >
       <SymbolView name="ticket" size={15} tintColor={creditColor} />
       <Text
         numberOfLines={1}
-        className="shrink text-xs font-t3-medium tabular-nums"
+        className="shrink text-2xs font-t3-medium tabular-nums"
         style={{ ...graphTextShadow, color: creditColor }}
       >
         {duration}
@@ -299,9 +299,9 @@ function PoolWindowCard({
           <GraphToggle expanded={plot.expanded} onPress={plot.toggle} label={title} />
         </View>
       </View>
-      <View className="flex-row items-center justify-between gap-2">
-        <View className="min-w-0 flex-1">
-          <View className="flex-row items-center gap-1.5">
+      <View className="flex-row flex-wrap items-center justify-between gap-1">
+        <View>
+          <View className="flex-row items-center gap-1">
             <Text className="text-3xl font-t3-bold tabular-nums text-foreground">
               {showUsed ? Math.round(totals.used) : totals.remaining}%
             </Text>
@@ -309,7 +309,7 @@ function PoolWindowCard({
               {drain != null ? (
                 <Text
                   accessibilityLabel={gt`${{ rate: drain.toFixed(1) }}% per hour`}
-                  className="text-xs tabular-nums text-foreground-muted"
+                  className="text-2xs tabular-nums text-foreground-muted"
                 >{`↓ ${drain.toFixed(1)}%/h`}</Text>
               ) : null}
               <Text className="text-sm text-foreground-muted">
@@ -325,23 +325,28 @@ function PoolWindowCard({
             <Text className="text-xs text-foreground-muted">{gt`of ${{ capacity: totals.capacity }}%`}</Text>
           ) : null}
         </View>
-        <View className="max-w-[48%] items-end gap-1">
+        <View className="ml-auto max-w-full items-end gap-1">
           {pool.pace ? (
             <Text className="text-right text-xs text-foreground-tertiary">
               {m(PACE_LABEL[pool.pace])}
             </Text>
           ) : null}
-          {nextRefill ? (
-            <Text className="text-right text-xs tabular-nums text-foreground-muted">
-              {refillLabel(
-                nextRefill.member.window,
-                now,
-                Math.round(nextRefill.member.refillPercent),
-                m,
-              )}
-            </Text>
-          ) : null}
-          <CreditCountdown pool={pool} now={now} />
+          <View className="flex-row items-center justify-end gap-1.5">
+            <CreditCountdown pool={pool} now={now} />
+            {nextRefill ? (
+              <Text
+                className="shrink text-right text-2xs font-t3-medium tabular-nums text-foreground"
+                style={graphTextShadow}
+              >
+                {refillLabel(
+                  nextRefill.member.window,
+                  now,
+                  Math.round(nextRefill.member.refillPercent),
+                  m,
+                )}
+              </Text>
+            ) : null}
+          </View>
         </View>
       </View>
       {description ? <Text className="text-xs text-foreground-muted">{description}</Text> : null}
@@ -437,7 +442,10 @@ function PoolWindowCard({
                       size={12}
                       tintColorClassName="accent-foreground-muted"
                     />
-                    <Text className="text-xs tabular-nums text-foreground-muted">
+                    <Text
+                      className="text-xs tabular-nums text-foreground-muted"
+                      style={graphTextShadow}
+                    >
                       {reset?.compact}
                     </Text>
                   </>
@@ -446,7 +454,10 @@ function PoolWindowCard({
                   <>
                     {resetsIn ? <Text className="text-xs text-foreground-tertiary">·</Text> : null}
                     <SymbolView name="ticket" size={13} tintColorClassName="accent-icon" />
-                    <Text className="text-xs font-t3-medium tabular-nums text-foreground">
+                    <Text
+                      className="text-xs font-t3-medium tabular-nums text-foreground"
+                      style={graphTextShadow}
+                    >
                       {credits}
                     </Text>
                   </>
@@ -516,46 +527,46 @@ function ProviderComparison({
     const reset = next ? resetLabels(next.member.window, now, m) : null;
     const forecast = index === codex && details && estimate ? { details, at: estimate.at } : null;
     const windowPosition = forecast ? { right: 4 } : { left: 4 };
-    return (timerInset: number) => (
+    return (timerInset: number, timerGap: number) => (
       <View key={driver} pointerEvents="box-none" className="flex-1">
-        {reset ? (
-          <View
-            pointerEvents="none"
-            accessible
-            accessibilityLabel={reset.full}
-            className="absolute top-0 h-5 max-w-[48%] flex-row items-center gap-1"
-            style={{ right: timerInset }}
-          >
-            <SymbolView
-              name="arrow.clockwise"
-              size={15}
-              tintColorClassName="accent-foreground-muted"
-              type="monochrome"
-            />
-            <Text
-              numberOfLines={1}
-              className="shrink text-xs tabular-nums text-foreground-muted"
-              style={graphTextShadow}
-            >
-              {reset.compact}
-            </Text>
-          </View>
-        ) : null}
-        <View pointerEvents="none" className="absolute top-5 right-1 max-w-[48%]">
-          <CreditCountdown pool={pool} now={now} />
-        </View>
         <View
           pointerEvents="none"
-          className="absolute top-0 left-1 h-5 max-w-[50%] flex-row items-center gap-1"
+          className="absolute top-0 left-1 h-5 flex-row items-center gap-2"
+          style={{ right: timerInset }}
         >
-          <ProviderIcon provider={driver} size={14} />
-          <Text
-            numberOfLines={1}
-            className="shrink text-xs font-t3-medium"
-            style={{ ...graphTextShadow, color }}
-          >
-            {label}
-          </Text>
+          <View className="min-w-0 flex-1 flex-row items-center gap-1">
+            <ProviderIcon provider={driver} size={14} />
+            <Text
+              numberOfLines={1}
+              className="shrink text-xs font-t3-medium"
+              style={{ ...graphTextShadow, color }}
+            >
+              {label}
+            </Text>
+          </View>
+          <CreditCountdown pool={pool} now={now} />
+          {reset ? (
+            <View
+              accessible
+              accessibilityLabel={reset.full}
+              className="min-w-[72px] shrink flex-row items-center justify-end gap-1"
+              style={{ marginLeft: timerGap }}
+            >
+              <SymbolView
+                name="arrow.clockwise"
+                size={15}
+                tintColorClassName="accent-foreground"
+                type="monochrome"
+              />
+              <Text
+                numberOfLines={1}
+                className="shrink text-xs font-t3-medium tabular-nums text-foreground"
+                style={graphTextShadow}
+              >
+                {reset.compact}
+              </Text>
+            </View>
+          ) : null}
         </View>
         {forecast ? (
           <Pressable

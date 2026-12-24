@@ -37,6 +37,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
+import { usageLimitsShowUsedAtom } from "../../state/preferences";
 import { serverEnvironment } from "../../state/server";
 import { Button } from "../../components/ui/Button";
 import { UsageQuotaAttribution } from "./UsageQuotaAttribution";
@@ -44,9 +45,9 @@ import { UsageQuotaAttribution } from "./UsageQuotaAttribution";
 const DAY_MS = 86_400_000;
 const LANE_HEIGHT = 72;
 export const graphTextShadow = {
-  textShadowColor: "rgba(0,0,0,0.48)",
+  textShadowColor: "rgba(0,0,0,0.95)",
   textShadowOffset: { width: 0, height: 1 },
-  textShadowRadius: 7,
+  textShadowRadius: 3,
 };
 export const estimateBlue = "#59adff";
 export const creditColor = "#f4c542";
@@ -213,11 +214,12 @@ export function UsageQuotaHistory({
   readonly plot: ReturnType<typeof useQuotaPlot>;
   readonly scopeEligible?: boolean;
   readonly extraReset?: { readonly index: number; readonly at: number } | null;
-  readonly captions?: readonly ((timerInset: number) => ReactNode)[];
+  readonly captions?: readonly ((timerInset: number, timerGap: number) => ReactNode)[];
 }) {
   const gt = useGT();
   const m = useMessages();
   const { color: hatchColor } = useResolveClassNames("text-foreground-muted");
+  const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
   const {
     now,
     lines,
@@ -288,6 +290,15 @@ export function UsageQuotaHistory({
       hourlyLabels ? { hour: "numeric", minute: "2-digit" } : { month: "short", day: "numeric" },
     ).format(at);
   const description = gt`Recorded quota and estimated future quota, from left to right`;
+  const selectedTime =
+    comparing && inspectAt !== null
+      ? new Intl.DateTimeFormat(undefined, {
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        }).format(inspectAt)
+      : null;
   const renderPlot = (line: (typeof lines)[number], index: number) => {
     const { segments, resets, forecast, pace, scale, used, color } = line;
     const id = `${clipId}-${index}`;
@@ -301,11 +312,20 @@ export function UsageQuotaHistory({
         at,
         left: Math.max(0, Math.min(width - ticketSize, x(at) - ticketSize / 2)),
       }));
+    // Leave the ticket at its exact time. Move the clocks around it.
     const nearTimer = tickets.find(({ left }) => left + ticketSize > width - 80);
-    const percentTop = Math.max(
-      19,
-      Math.min(height - 18, nowY > height - 21 ? nowY - 18 : nowY + 3),
+    const timerInset = nearTimer ? width - nearTimer.left : 4;
+    const creditEdge = width - timerInset - 80;
+    const nearCredit = tickets.find(
+      ({ left }) => left < creditEdge && left + ticketSize > creditEdge - 76,
     );
+    const timerGap = nearCredit ? creditEdge - nearCredit.left : 0;
+    const point = sample ? ("usedPercent" in sample ? sample.usedPercent : null) : used;
+    const percent = point === null ? null : showUsed ? point * scale : 100 - point * scale;
+    const value = percent === null ? "–" : `${percent.toFixed(sample ? 1 : 0)}%`;
+    const markerX = x(inspectAt ?? now);
+    const markerY = point === null ? height / 2 : y(point * scale);
+    const percentTop = Math.max(22, Math.min(height - 40, markerY - 10));
     return (
       <>
         <View
@@ -351,8 +371,14 @@ export function UsageQuotaHistory({
               start &&
               Math.abs(event.nativeEvent.locationX - start.x) < 8 &&
               Math.abs(event.nativeEvent.locationY - start.y) < 8
-            )
-              setInspectAt(atX(event.nativeEvent.locationX));
+            ) {
+              const position = event.nativeEvent.locationX;
+              setInspectAt(
+                comparing && inspectAt !== null && Math.abs(position - markerX) < 8
+                  ? null
+                  : atX(position),
+              );
+            }
           }}
           style={{ height }}
           accessibilityRole="adjustable"
@@ -370,6 +396,11 @@ export function UsageQuotaHistory({
             )
           }
           accessibilityLabel={comparing ? `${line.label}, ${description}` : description}
+          accessibilityValue={
+            selectedTime
+              ? { text: `${selectedTime}, ${percent === null ? gt`No readings` : value}` }
+              : undefined
+          }
         >
           {width > 0 ? (
             <Svg width={width} height={height} accessible={false} pointerEvents="none">
@@ -625,23 +656,26 @@ export function UsageQuotaHistory({
               ))
             : null}
         </View>
-        {comparing && nowShown && width > 0 ? (
+        {comparing && (nowShown || sample) && width > 0 ? (
           <View
             pointerEvents="none"
-            className="absolute"
-            style={{ right: Math.max(0, width - Math.max(44, x(now) - 5)), top: percentTop }}
+            className={sample ? "absolute rounded-md bg-grouped-card/90 px-1.5 py-0.5" : "absolute"}
+            style={{
+              top: percentTop,
+              ...(markerX < 78 ? { left: markerX + 7 } : { right: width - markerX + 7 }),
+            }}
           >
             <Text
               style={graphTextShadow}
               className="text-xs font-t3-medium tabular-nums text-foreground"
             >
-              {Math.round(100 - used * scale)}%
+              {value}
             </Text>
           </View>
         ) : null}
         {comparing ? (
           <View pointerEvents="box-none" className="absolute inset-x-1 inset-y-1">
-            {captions?.[index]?.(nearTimer ? width - nearTimer.left : 4)}
+            {captions?.[index]?.(timerInset, timerGap)}
           </View>
         ) : null}
       </>
@@ -730,9 +764,25 @@ export function UsageQuotaHistory({
             {renderPlot(first, 0)}
           </>
         )}
-        <View className="flex-row justify-between">
+        <View className="flex-row items-center justify-between">
           <Text className="text-2xs text-foreground-muted">{axisTime(from)}</Text>
-          {comparing && x(now) > 72 && x(now) < width - 72 ? (
+          {selectedTime ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt`Close`}
+              hitSlop={8}
+              className="shrink flex-row items-center gap-1 rounded-md bg-subtle-strong px-2 py-1"
+              onPress={() => setInspectAt(null)}
+            >
+              <Text
+                numberOfLines={1}
+                className="shrink text-2xs font-t3-medium tabular-nums text-foreground"
+              >
+                {selectedTime}
+              </Text>
+              <SymbolView name="xmark" size={12} tintColorClassName="accent-icon" />
+            </Pressable>
+          ) : comparing && x(now) > 72 && x(now) < width - 72 ? (
             <Text
               numberOfLines={1}
               className="absolute w-16 text-center text-2xs text-foreground-muted"
@@ -755,13 +805,12 @@ export function UsageQuotaHistory({
           }}
         />
       ) : null}
-      {inspectAt !== null ? (
+      {!comparing && inspectAt !== null ? (
         <View className="gap-2 rounded-xl border border-border p-3">
           <Text className="text-xs text-foreground">{new Date(inspectAt).toLocaleString()}</Text>
           {samples.map(({ line, sample }) => (
             <View key={line.pool.members[0]!.account.key} className="gap-0.5">
               <Text className="text-xs text-foreground">
-                {comparing ? `${line.label} · ` : ""}
                 {sample.kind === "forecast"
                   ? gt`Forecast`
                   : sample.kind === "reading"
@@ -776,7 +825,7 @@ export function UsageQuotaHistory({
               ) : null}
             </View>
           ))}
-          {!comparing && scopeEligible !== undefined && inspectAt <= now ? (
+          {scopeEligible !== undefined && inspectAt <= now ? (
             <UsageQuotaAttribution
               pool={first.pool}
               environmentIds={environmentIds}
