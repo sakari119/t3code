@@ -3,6 +3,11 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import type { NavigationState } from "@react-navigation/native";
 import {
+  finishThreadMessageJump,
+  pendingThreadMessageJump,
+  requestJumpFromReportLink,
+} from "../features/threads/threadMessageJump";
+import {
   consumeInitialAppURL,
   FILE_PATH_LINK_PARAM,
   findLinkedRoute,
@@ -143,6 +148,16 @@ describe("takeCachedAndroidNotificationPath", () => {
     expect(takeCachedAndroidNotificationPath(linking)).toBe("/threads/env-1/thread-1");
     expect(takeCachedAndroidNotificationPath(linking)).toBeUndefined();
     expect(linking.clearInitialURL).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the exact report target on a cold T3 Custom launch", () => {
+    const linking = cachedLinking("t3custom://threads/env-1/thread-1?jumpItemId=tool%3A42");
+    const path = takeCachedAndroidNotificationPath(linking);
+    expect(requestJumpFromReportLink(path!)).toBe("/threads/env-1/thread-1");
+    expect(pendingThreadMessageJump("env-1:thread-1")).toBe("tool:42");
+    expect(pendingThreadMessageJump("env-1:thread-2")).toBeNull();
+    finishThreadMessageJump("env-1:thread-1");
+    expect(takeCachedAndroidNotificationPath(linking)).toBeUndefined();
   });
 
   it("leaves other cached links and a newer cached tap alone", () => {

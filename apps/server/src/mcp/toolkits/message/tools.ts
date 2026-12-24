@@ -43,7 +43,7 @@ const SendToUserTool = Tool.make(SEND_TO_USER_TOOL_NAME, {
 
 const NotifyUserTool = Tool.make(NOTIFY_USER_TOOL_NAME, {
   description:
-    "Post a Markdown update in this thread while you continue working. Use it for brief progress, findings, or blockers the user should see before your turn ends. Call again for each update. Don't repeat the update in your reply.",
+    "Post a Markdown report in this thread and request a separate mobile alert. Use it when a milestone needs review while you continue working. Each alert opens its report. Avoid routine updates.",
   parameters: Schema.Struct({
     message: Schema.String.check(
       Schema.isMinLength(1),

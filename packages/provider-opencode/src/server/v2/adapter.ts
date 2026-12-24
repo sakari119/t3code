@@ -76,11 +76,7 @@ import { t3OrchestrationSystemPrompt } from "@t3tools/provider-core/server/orche
 import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { SKILL_MENTION_PATTERN } from "@t3tools/shared/composerInlineTokens";
 import { HTML_RENDER_TOOL_NAME } from "@t3tools/shared/htmlRender";
-import {
-  htmlRenderFromToolItem,
-  SEND_TO_USER_TOOL_NAME,
-  sentMessageFromToolItem,
-} from "@t3tools/shared/toolOutput";
+import { htmlRenderFromToolItem, sentMessageFromToolItem } from "@t3tools/shared/toolOutput";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { modelSelectionsEqual, trimMessageText } from "@t3tools/shared/model";
@@ -1593,36 +1589,33 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
       const nestedSentMessages: Array<{
         readonly index: number;
         readonly messageId: string;
+        readonly toolName: string;
         readonly sentMessage: string;
       }> = [];
       const seenSentMessages = new Set<string>();
       if (mcpServerName !== undefined) {
-        for (const { index, input } of openCodeCodeModeSentMessages(
+        for (const { index, input, toolName } of openCodeCodeModeSentMessages(
           result?.metadata,
           mcpServerName,
         )) {
-          const messageId = `${nativeId}:${SEND_TO_USER_TOOL_NAME}:${index}`;
+          const messageId = `${nativeId}:${toolName}:${index}`;
           const existing = turn.takenSentMessages.get(messageId);
           if (existing !== undefined) {
             if (existing !== null) {
               seenSentMessages.add(existing);
-              nestedSentMessages.push({ index, messageId, sentMessage: existing });
+              nestedSentMessages.push({ index, messageId, toolName, sentMessage: existing });
             }
             continue;
           }
-          const recovered = yield* mcpSessions.takeToolResult(
-            mcpOwnerThreadId,
-            SEND_TO_USER_TOOL_NAME,
-            input,
-          );
+          const recovered = yield* mcpSessions.takeToolResult(mcpOwnerThreadId, toolName, input);
           const sentMessage = sentMessageFromToolItem({
-            toolName: SEND_TO_USER_TOOL_NAME,
+            toolName,
             output: recovered,
           });
           turn.takenSentMessages.set(messageId, sentMessage ?? null);
           if (sentMessage !== undefined) {
             seenSentMessages.add(sentMessage);
-            nestedSentMessages.push({ index, messageId, sentMessage });
+            nestedSentMessages.push({ index, messageId, toolName, sentMessage });
           }
         }
       }
@@ -1658,10 +1651,10 @@ export const make = Effect.fn("OpenCode2Adapter.make")(function* (instanceId: Pr
         readonly toolName: string;
         readonly input: Record<string, unknown>;
         readonly output: Record<string, unknown>;
-      }> = nestedSentMessages.map(({ index, messageId, sentMessage }) => ({
+      }> = nestedSentMessages.map(({ index, messageId, toolName, sentMessage }) => ({
         index,
         id: messageId,
-        toolName: `t3-code.${SEND_TO_USER_TOOL_NAME}`,
+        toolName: `t3-code.${toolName}`,
         input: { message: sentMessage },
         output: { sentMessage },
       }));

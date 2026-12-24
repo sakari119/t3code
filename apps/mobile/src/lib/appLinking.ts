@@ -61,7 +61,10 @@ export function takeCachedAndroidNotificationPath(
 ): string | undefined {
   const url = linking.getLinkingURL();
   if (!url || (receivedURL !== undefined && receivedURL !== url)) return undefined;
-  const path = /^t3code(?:-dev|-preview)?:\/\/(threads\/[^/?#]+\/[^/?#]+)$/.exec(url)?.[1];
+  const path =
+    /^t3(?:code|custom)(?:-dev|-preview)?:\/\/(threads\/[^/?#]+\/[^/?#]+(?:\?jumpItemId=[^&#]+)?)$/.exec(
+      url,
+    )?.[1];
   if (!path) return undefined;
   linking.clearInitialURL();
   try {

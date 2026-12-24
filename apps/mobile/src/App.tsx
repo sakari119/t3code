@@ -6,10 +6,8 @@ import * as SplashScreen from "expo-splash-screen";
 import { requireNativeModule } from "expo";
 import { useLocale } from "gt-react-native";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import {
-  installLocalAgentNotifications,
-  requestJumpFromReportLink,
-} from "./features/agent-awareness/localAgentNotifications";
+import { installLocalAgentNotifications } from "./features/agent-awareness/localAgentNotifications";
+import { requestJumpFromReportLink } from "./features/threads/threadMessageJump";
 import { AppState, Platform, StatusBar } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -177,6 +175,9 @@ function getAppStateFromPath(path: string, options: Parameters<typeof getStateFr
 const appLinking = {
   prefixes: [
     Linking.createURL("/"),
+    "t3custom://",
+    "t3custom-dev://",
+    "t3custom-preview://",
     "t3code://",
     "t3code-dev://",
     "t3code-preview://",

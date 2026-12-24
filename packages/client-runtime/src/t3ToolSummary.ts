@@ -1136,6 +1136,7 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "notify-user":
     case "send-to-user": {
       const count = selected.length;
       label = done

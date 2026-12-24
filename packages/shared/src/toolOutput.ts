@@ -316,7 +316,8 @@ export function sentMessageFromToolItem(item: {
     item.toolName !== OPENCODE_CODE_MODE_TOOL_NAME &&
     toolId !== SEND_TO_USER_TOOL_NAME &&
     toolId !== NOTIFY_USER_TOOL_NAME
-  ) return undefined;
+  )
+    return undefined;
   const output = compactDynamicToolOutput(item.output);
   return output?.isError ? undefined : output?.sentMessage;
 }

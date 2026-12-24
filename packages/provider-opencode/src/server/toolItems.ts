@@ -12,6 +12,7 @@ import {
   MAX_TOOL_OUTPUT_IMAGES,
   readToolOutputImage,
   SEND_TO_USER_TOOL_NAME,
+  NOTIFY_USER_TOOL_NAME,
   sentMessageFromToolItem,
   type ToolOutputImage,
 } from "@t3tools/shared/toolOutput";
@@ -231,11 +232,15 @@ export function openCodeCodeModeHtmlRenders(
 }
 
 /** Code Mode reports nested calls with their input but no result, so sent messages are found by input. */
-export function openCodeCodeModeSentMessages(
-  completedMetadata: unknown,
-  mcpServerName: string,
-): ReadonlyArray<{ readonly index: number; readonly input: Record<string, unknown> }> {
-  return openCodeCodeModeToolCalls(completedMetadata, mcpServerName, SEND_TO_USER_TOOL_NAME);
+export function openCodeCodeModeSentMessages(completedMetadata: unknown, mcpServerName: string) {
+  return [SEND_TO_USER_TOOL_NAME, NOTIFY_USER_TOOL_NAME]
+    .flatMap((toolName) =>
+      openCodeCodeModeToolCalls(completedMetadata, mcpServerName, toolName).map((call) => ({
+        ...call,
+        toolName,
+      })),
+    )
+    .sort((a, b) => a.index - b.index);
 }
 
 const MAX_JSON_STRING_UNWRAP_DEPTH = 4;
