@@ -7,7 +7,12 @@ import * as Dialog from "../../components/ui/Dialog";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { useAppActive } from "../../lib/appState";
 import { useEnvironmentScope } from "../../state/session";
-import { alarms, notifyResetAlarms, subscribeResetAlarms } from "./resetCreditAlarms";
+import {
+  alarms,
+  changeResetAlarm,
+  notifyResetAlarms,
+  subscribeResetAlarms,
+} from "./resetCreditAlarms";
 import { RESET_LEAD_MS, type ResetTarget } from "./resetCreditSchedule";
 
 export function ResetCreditSwitch({
@@ -31,23 +36,12 @@ export function ResetCreditSwitch({
   const title = gt`Use one reset 5 minutes before expiry`;
   const access = active && alarms.resetAlarmAccess();
   const toggle = async (value: boolean) => {
-    if (busy || !alarms) return;
+    if (busy) return;
     setBusy(true);
-    try {
-      if (value && !alarms.resetAlarmAccess()) {
-        alarms.requestResetAlarmAccess();
-        return;
-      }
-      const ok = value
-        ? await alarms.enableResetAlarm(target.id, target.expiry)
-        : await alarms.removeResetAlarm(target.id, false);
-      if (!ok) Dialog.alert(title, gt`Could not change the reset alarm.`);
-    } catch {
-      Dialog.alert(title, gt`Could not change the reset alarm.`);
-    } finally {
-      notifyResetAlarms();
-      setBusy(false);
-    }
+    const ok = await changeResetAlarm(target, value);
+    notifyResetAlarms();
+    setBusy(false);
+    if (!ok) Dialog.alert(title, gt`Could not change the reset alarm.`);
   };
   const label = [name, target.label].filter(Boolean).join(" · ");
   return (

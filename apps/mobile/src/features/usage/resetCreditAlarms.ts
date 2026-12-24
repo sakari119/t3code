@@ -23,6 +23,19 @@ export const alarms =
     : null;
 
 const listeners = new Set<() => void>();
+export async function changeResetAlarm(target: ResetTarget, enabled: boolean): Promise<boolean> {
+  if (!alarms) return false;
+  try {
+    if (!enabled) return await alarms.removeResetAlarm(target.id, false);
+    if (!alarms.resetAlarmAccess()) {
+      alarms.requestResetAlarmAccess();
+      return true;
+    }
+    return await alarms.enableResetAlarm(target.id, target.expiry);
+  } catch {
+    return false;
+  }
+}
 export function subscribeResetAlarms(callback: () => void) {
   listeners.add(callback);
   return () => {
