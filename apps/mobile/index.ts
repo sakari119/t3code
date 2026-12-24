@@ -11,7 +11,7 @@ import "./src/features/observability/observe";
 import { waitForEarlyStartup } from "./src/startup";
 import { registerRootComponent } from "expo";
 import { createElement, useEffect, useState, type ComponentType } from "react";
-import { LogBox } from "react-native";
+import { AppRegistry, LogBox } from "react-native";
 
 if (process.env.EXPO_PUBLIC_SHOWCASE === "1") {
   LogBox.ignoreAllLogs();
@@ -34,6 +34,12 @@ function startAppLoad(): Promise<ComponentType> {
   loadAppPromise ??= waitForEarlyStartup().then(loadApp);
   return loadAppPromise;
 }
+
+AppRegistry.registerHeadlessTask("T3ResetCredit", () => async () => {
+  await startAppLoad();
+  const { runResetAlarms } = await import("./src/features/usage/resetCreditAlarms");
+  await runResetAlarms();
+});
 
 void startAppLoad();
 

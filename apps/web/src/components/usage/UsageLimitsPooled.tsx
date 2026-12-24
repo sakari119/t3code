@@ -786,13 +786,7 @@ function GraphTimers({ pool, now }: { readonly pool: LimitPoolWindow; readonly n
   const next = pool.resets.find(({ at }) => at > now);
   const expiry = resetCreditExpiries(pool, now)[0];
   return (
-    <div className="flex shrink-0 items-center gap-2 tabular-nums text-foreground">
-      {expiry && expiry - now <= 30 * 86400000 ? (
-        <span className="flex items-center gap-1 text-warning">
-          <TicketIcon className="size-3.5" />
-          {formatDuration(expiry - now, m)}
-        </span>
-      ) : null}
+    <div className="flex shrink-0 flex-col items-end gap-0.5 tabular-nums text-foreground">
       {next ? (
         <span
           className="flex items-center gap-1 tabular-nums"
@@ -800,6 +794,12 @@ function GraphTimers({ pool, now }: { readonly pool: LimitPoolWindow; readonly n
         >
           <RotateCwIcon className="size-3.5" />
           {formatDuration(next.at - now, m)}
+        </span>
+      ) : null}
+      {expiry && expiry - now <= 30 * 86400000 ? (
+        <span className="flex items-center gap-1 text-warning">
+          <TicketIcon className="size-3.5" />
+          {formatDuration(expiry - now, m)}
         </span>
       ) : null}
     </div>
@@ -902,6 +902,7 @@ function ProviderComparison({
                 title={`${label} ${selected.label}`}
                 controls={controls}
                 caption={caption}
+                compact
                 last={index === pools.length - 1}
                 scopeEligible={
                   selected.window.members.length === pool.accounts.length &&

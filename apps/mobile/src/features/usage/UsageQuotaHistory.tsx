@@ -42,7 +42,8 @@ import { serverEnvironment } from "../../state/server";
 import { UsageQuotaAttribution } from "./UsageQuotaAttribution";
 
 const DAY_MS = 86_400_000;
-const LANE_HEIGHT = 72;
+const COMPARISON_HEIGHT = 72;
+const PROVIDER_HEIGHT = 156;
 export const graphTextShadow = {
   textShadowColor: "rgba(0,0,0,0.95)",
   textShadowOffset: { width: 0, height: 1 },
@@ -207,10 +208,12 @@ export function useQuotaPlot(
 export function UsageQuotaHistory({
   plot,
   captions,
+  compact,
   extraReset,
 }: {
   readonly plot: ReturnType<typeof useQuotaPlot>;
   readonly extraReset?: { readonly index: number; readonly at: number } | null;
+  readonly compact: boolean;
   readonly captions: readonly ReactNode[];
 }) {
   const gt = useGT();
@@ -254,7 +257,7 @@ export function UsageQuotaHistory({
   const first = lines[0];
   if (!first) return null;
   const capacity = 100;
-  const height = LANE_HEIGHT;
+  const height = compact ? COMPARISON_HEIGHT : PROVIDER_HEIGHT;
   const top = 0;
   const bottom = height;
   const from = zoom?.from ?? graphRange.from;
@@ -320,14 +323,17 @@ export function UsageQuotaHistory({
       .map((at) => ({
         at,
         left: Math.max(0, Math.min(width - ticketSize, x(at) - ticketSize / 2)),
-        ticketTop: x(at) > width - 164 ? 24 : 2,
+        ticketTop: x(at) > width - 92 ? 44 : 2,
       }));
     const point = sample ? ("usedPercent" in sample ? sample.usedPercent : null) : used;
     const percent = point === null ? null : showUsed ? point * scale : 100 - point * scale;
     const value = percent === null ? "–" : `${percent.toFixed(sample ? 1 : 0)}%`;
     const markerX = x(inspectAt ?? now);
     const markerY = point === null ? height / 2 : y(point * scale);
-    const percentTop = Math.max(22, Math.min(height - 40, markerY - 10));
+    const percentTop = Math.max(
+      markerX > width - 88 ? 42 : 22,
+      Math.min(height - (compact ? 40 : 24), markerY - 10),
+    );
     return (
       <>
         <View

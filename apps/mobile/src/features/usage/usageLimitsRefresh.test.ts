@@ -1,10 +1,67 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ServerProviderResetCredits,
+} from "@t3tools/contracts";
+import { dueForReset, resetTargets } from "./resetCreditSchedule";
 import { environmentIdsKey } from "@t3tools/client-runtime/state/usage";
 import * as Cause from "effect/Cause";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 type RefreshResult = AsyncResult.AsyncResult<void, string>;
+
+it("permits a scheduled reset only in the last five minutes of the selected grant", () => {
+  const now = Date.parse("2026-12-24T00:00:00Z");
+  const expiry = now + 300000;
+  expect(dueForReset(expiry, now - 1)).toBe(false);
+  expect(dueForReset(expiry, now)).toBe(true);
+  expect(dueForReset(expiry, expiry - 1)).toBe(true);
+  expect(dueForReset(expiry, expiry)).toBe(false);
+  const targets = (resetCredits: ServerProviderResetCredits) =>
+    resetTargets(
+      {
+        key: "a",
+        driver: ProviderDriverKind.make("claudeAgent"),
+        email: undefined,
+        displayName: null,
+        environments: [],
+        plan: undefined,
+        sourceLabel: null,
+        accentColor: undefined,
+        limits: { windows: [], checkedAt: new Date(now).toISOString(), resetCredits },
+        redeem: {
+          environmentId: EnvironmentId.make("local"),
+          input: { instanceId: ProviderInstanceId.make("claude") },
+        },
+      },
+      now,
+    );
+  const grant = {
+    creditId: "weekly",
+    availableCount: 2,
+    label: "Weekly",
+    description: "Weekly reset",
+    expiresAt: new Date(expiry).toISOString(),
+  };
+  const selected = targets({ availableCount: 2, options: [grant] })[0]!;
+  expect(selected.input).toEqual({ instanceId: "claude", creditId: "weekly" });
+  for (const change of [
+    { creditId: "replacement" },
+    { availableCount: 1 },
+    { expiresAt: new Date(expiry + 1000).toISOString() },
+  ]) {
+    expect(targets({ availableCount: 2, options: [{ ...grant, ...change }] })[0]?.id).not.toBe(
+      selected.id,
+    );
+  }
+  expect(targets({ availableCount: 1, nextExpiresAt: grant.expiresAt })).toEqual([]);
+  expect(targets({ availableCount: 0, options: [grant] })).toEqual([]);
+  expect(
+    targets({ availableCount: 1, options: [{ ...grant, expiresAt: new Date(now).toISOString() }] }),
+  ).toEqual([]);
+});
 
 const state = vi.hoisted(() => ({
   refresh: (_environmentId: string): Promise<RefreshResult> => {

@@ -41,6 +41,8 @@ import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { environmentPresentations } from "../../state/presentation";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
+import { ResetCreditSwitch } from "./ResetCreditSwitch";
+import { resetTargets } from "./resetCreditSchedule";
 import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
 import { usageProviderKind, useProviderColors } from "./usageProviders";
 import { Menu } from "../../components/ui/Menu";
@@ -240,13 +242,12 @@ function CreditCountdown({
     <View
       accessible
       accessibilityLabel={`${gt`Reset credits`}, ${duration}`}
-      className="shrink flex-row items-center gap-1"
+      className="flex-row items-center gap-1"
     >
       <SymbolView name="ticket" size={15} tintColor={creditColor} />
       <Text
         numberOfLines={1}
-        className="shrink text-2xs font-t3-medium tabular-nums"
-        adjustsFontSizeToFit
+        className="shrink text-xs font-t3-medium tabular-nums"
         style={{
           ...(inGraph ? graphTextShadow : {}),
           color: creditColor,
@@ -291,6 +292,8 @@ function PoolWindowCard({
   const segmentWidth = barWidth / Math.max(pool.columns.length, 1);
   const stacked = !wide || segmentWidth < 220;
   const nextRefill = pool.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
+  const expiry = resetCreditExpiries(pool, now)[0];
+  const compactRefill = expiry !== undefined && expiry - now <= 30 * 86400000 && barWidth < 324;
   const openAccount = (account: LimitAccount) =>
     navigation.navigate("SettingsUsageAccount", {
       accountKey: account.key,
@@ -317,7 +320,6 @@ function PoolWindowCard({
         <View className="shrink flex-row items-center gap-1">
           <Text
             numberOfLines={1}
-            adjustsFontSizeToFit
             className="text-3xl font-t3-bold tabular-nums text-foreground"
             style={{ lineHeight: 34, includeFontPadding: false }}
           >
@@ -328,17 +330,11 @@ function PoolWindowCard({
               <Text
                 accessibilityLabel={gt`${{ rate: drain.toFixed(1) }}% per hour`}
                 numberOfLines={1}
-                adjustsFontSizeToFit
-                className="text-2xs tabular-nums text-foreground-muted"
+                className="text-xs tabular-nums text-foreground-muted"
                 style={metricLine}
               >{`↓ ${drain.toFixed(1)}%/h`}</Text>
             ) : null}
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              className="text-xs text-foreground-muted"
-              style={metricLine}
-            >
+            <Text numberOfLines={1} className="text-xs text-foreground-muted" style={metricLine}>
               {showUsed ? (
                 <T context="consumed usage percentage">used</T>
               ) : (
@@ -351,28 +347,28 @@ function PoolWindowCard({
           {pool.pace ? (
             <Text
               numberOfLines={1}
-              adjustsFontSizeToFit
               style={metricLine}
               className="text-right text-xs text-foreground-tertiary"
             >
               {m(PACE_LABEL[pool.pace])}
             </Text>
           ) : null}
-          <View className="h-4 flex-row items-center justify-end gap-1">
+          <View className="flex-row items-center justify-end gap-1.5">
             <CreditCountdown pool={pool} now={now} />
             {nextRefill ? (
               <Text
-                className="shrink text-right text-2xs font-t3-medium tabular-nums text-foreground"
+                className="shrink text-right text-xs font-t3-medium tabular-nums text-foreground"
                 numberOfLines={1}
-                adjustsFontSizeToFit
                 style={metricLine}
               >
-                {refillLabel(
-                  nextRefill.member.window,
-                  now,
-                  Math.round(nextRefill.member.refillPercent),
-                  m,
-                )}
+                {compactRefill
+                  ? `↻ ${formatDuration(nextRefill.at - now, m)}`
+                  : refillLabel(
+                      nextRefill.member.window,
+                      now,
+                      Math.round(nextRefill.member.refillPercent),
+                      m,
+                    )}
               </Text>
             ) : null}
           </View>
@@ -599,7 +595,7 @@ function ProviderPlot({
       <View key={driver} pointerEvents="box-none" className="flex-1">
         <View
           pointerEvents="none"
-          className="absolute top-0 inset-x-1 h-5 flex-row items-center gap-1.5"
+          className="absolute top-0 inset-x-1 flex-row items-start gap-1.5"
         >
           <View className="min-w-0 flex-1 flex-row items-center gap-1">
             {comparison ? (
@@ -615,28 +611,30 @@ function ProviderPlot({
               </>
             ) : null}
           </View>
-          <CreditCountdown pool={pool} now={now} inGraph />
-          {reset ? (
-            <View
-              accessible
-              accessibilityLabel={reset.full}
-              className="shrink flex-row items-center justify-end gap-1"
-            >
-              <SymbolView
-                name="arrow.clockwise"
-                size={15}
-                tintColorClassName="accent-foreground"
-                type="monochrome"
-              />
-              <Text
-                numberOfLines={1}
-                className="shrink text-xs font-t3-medium tabular-nums text-foreground"
-                style={graphTextShadow}
+          <View className="items-end gap-0.5">
+            {reset ? (
+              <View
+                accessible
+                accessibilityLabel={reset.full}
+                className="shrink flex-row items-center justify-end gap-1"
               >
-                {reset.compact}
-              </Text>
-            </View>
-          ) : null}
+                <SymbolView
+                  name="arrow.clockwise"
+                  size={15}
+                  tintColorClassName="accent-foreground"
+                  type="monochrome"
+                />
+                <Text
+                  numberOfLines={1}
+                  className="shrink text-xs font-t3-medium tabular-nums text-foreground"
+                  style={graphTextShadow}
+                >
+                  {reset.compact}
+                </Text>
+              </View>
+            ) : null}
+            <CreditCountdown pool={pool} now={now} inGraph />
+          </View>
         </View>
         {forecast ? (
           <Pressable
@@ -732,6 +730,7 @@ function ProviderPlot({
         key={JSON.stringify(series.map(({ driver, pool }) => [driver, pool.kind, pool.id]))}
         plot={plot}
         captions={captions}
+        compact={comparison !== undefined}
         extraReset={estimate ? { index: codex, at: estimate.at } : null}
       />
       {openForecast ? (
@@ -849,7 +848,8 @@ export function UsageLimitsSection({
     selectedEnvironmentIds === null
       ? presentations
       : new Map([...presentations].filter(([id]) => selectedEnvironmentIds.has(id)));
-  const pools = collectLimitPools(collectLimitAccounts(selected), now);
+  const accounts = collectLimitAccounts(selected);
+  const pools = collectLimitPools(accounts, now);
   const comparable = comparablePools(pools);
   const quotaSources = collectHttpQuotaSources(selected);
   const m = useMessages();
@@ -926,6 +926,11 @@ export function UsageLimitsSection({
           )}
         </View>
       ) : null}
+      {accounts.flatMap((account) =>
+        resetTargets(account, now).map((target) => (
+          <ResetCreditSwitch key={target.id} target={target} name={accountName(account, m)} card />
+        )),
+      )}
       {externalLinks.map((link) => (
         <View key={link.url} className="gap-3 rounded-xl border border-border-subtle p-4">
           <Text className="text-base font-t3-medium text-foreground">{link.label}</Text>
@@ -1020,6 +1025,7 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
   const window = single?.members[0]?.window;
   const evenPace = window ? paceRemainingPercent(window, now) : null;
   const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);
+  const m = useMessages();
   const [revealed, setRevealed] = useState(false);
   const gt = useGT();
   return (
@@ -1140,6 +1146,13 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                   credits={account.limits.resetCredits}
                   now={now}
                 />
+                {resetTargets(account, now).map((target) => (
+                  <ResetCreditSwitch
+                    key={target.id}
+                    target={target}
+                    name={accountName(account, m)}
+                  />
+                ))}
               </View>
             ) : null}
           </>

@@ -29,6 +29,16 @@ class T3NativeControlsModule : Module() {
     Name("T3NativeControls")
     Events("onApkProgress")
 
+    Function("resetAlarmAccess") { ResetCreditAlarm.allowed(requireNotNull(appContext.reactContext)) }
+    Function("requestResetAlarmAccess") { ResetCreditAlarm.request(requireNotNull(appContext.reactContext)) }
+    Function("resetAlarms") { ResetCreditAlarm.pending(requireNotNull(appContext.reactContext)) }
+    AsyncFunction("enableResetAlarm") { id: String, expiry: Double ->
+      ResetCreditAlarm.enable(requireNotNull(appContext.reactContext), id, expiry.toLong())
+    }
+    AsyncFunction("removeResetAlarm") { id: String, claim: Boolean ->
+      ResetCreditAlarm.remove(requireNotNull(appContext.reactContext), id, claim)
+    }
+
     // React Native sets this once, at launch, from the system theme rather than the app's.
     AsyncFunction("setNavigationBarStyle") { light: Boolean ->
       // Below Android 10, React Native paints the navigation bar color itself.

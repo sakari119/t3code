@@ -161,6 +161,7 @@ export function UsageQuotaHistory({
   controls,
   title,
   caption,
+  compact = false,
   last,
 }: {
   readonly pool: LimitPoolWindow;
@@ -170,6 +171,7 @@ export function UsageQuotaHistory({
   readonly title: string;
   readonly controls: Controls;
   readonly caption: ReactNode;
+  readonly compact?: boolean;
   readonly last: boolean;
 }) {
   const gt = useGT();
@@ -227,7 +229,7 @@ export function UsageQuotaHistory({
   const { capacity, used } = quotaPoolTotals(pool);
   const x = (at: number) => left + ((at - from) / (to - from)) * (right - left);
   const top = 0;
-  const height = 84;
+  const height = compact ? 84 : 176;
   const bottom = height;
   const plotHeight = height;
   const y = (used: number) => top + (Math.max(0, Math.min(capacity, used)) / capacity) * height;
@@ -605,7 +607,7 @@ export function UsageQuotaHistory({
               </title>
               {kind !== "observed" && kind !== "projected" ? (
                 <line
-                  y1={kind === "expiry" ? 37 : top}
+                  y1={kind === "expiry" ? (x(at) > right - 92 ? 60 : 20) : top}
                   y2={bottom}
                   stroke="currentColor"
                   strokeWidth={1.5}
@@ -615,7 +617,13 @@ export function UsageQuotaHistory({
                 />
               ) : null}
               {kind === "expiry" ? (
-                <TicketIcon x={-9} y={19} width={18} height={18} fill="var(--background)" />
+                <TicketIcon
+                  x={-9}
+                  y={x(at) > right - 92 ? 42 : 2}
+                  width={18}
+                  height={18}
+                  fill="var(--background)"
+                />
               ) : kind === "estimate" ? (
                 <path d={`M0,${bottom - 12} l5,5 -5,5 -5,-5 Z`} />
               ) : (
