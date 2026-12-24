@@ -69,6 +69,17 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - uses: ./.github/actions/setup-ci-deps
+      - name: Configure T3 Connect public identifiers
+        shell: pwsh
+        run: |
+          Copy-Item -LiteralPath .env.example -Destination .env
+          @'
+          import { loadRepoEnv } from "./scripts/lib/public-config.ts";
+          const config = loadRepoEnv();
+          for (const key of ["CLERK_PUBLISHABLE_KEY", "CLERK_JWT_TEMPLATE", "RELAY_URL", "CLERK_CLI_OAUTH_CLIENT_ID"]) {
+            if (!config["T3CODE_" + key]) throw new Error("Missing T3 Connect setting T3CODE_" + key);
+          }
+          '@ | node --input-type=module
       - name: Build independent Windows installer
         shell: pwsh
         env:
@@ -167,6 +178,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          cp .env.example .env
           sudo apt-get update && sudo apt-get install -y patchelf
           vp test run apps/desktop/src/wsl/DesktopWslEnvironment.test.ts packages/ssh/src/tunnel.test.ts apps/desktop/src/app/DesktopCliCommand.test.ts apps/desktop/src/app/DesktopCliShim.test.ts apps/server/src/os-jank.test.ts apps/server/src/cli/update.test.ts
           node scripts/update-release-package-versions.ts "$VERSION"

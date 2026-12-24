@@ -1,5 +1,10 @@
 import { quotaPoolTotals } from "@t3tools/shared/usageLimitHistory";
 import {
+  comparablePools,
+  codexResetDetails,
+  requestResetForecast,
+} from "@t3tools/client-runtime/state/quotaResets";
+import {
   CHATGPT_USAGE_URL,
   collectHttpQuotaSources,
   collectLimitAccounts,
@@ -16,10 +21,17 @@ import {
 import { T, Var, useGT, useMessages, plural, part } from "gt-react";
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import { AlertTriangleIcon, ExternalLinkIcon, TicketIcon } from "lucide-react";
+import {
+  AlertTriangleIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  ExternalLinkIcon,
+  RotateCwIcon,
+  TicketIcon,
+} from "lucide-react";
 import {
   createContext,
-  Fragment,
+  useEffect,
   type ReactNode,
   type RefObject,
   use,
@@ -41,11 +53,13 @@ import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
 import { Button } from "../ui/button";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { OpenAI } from "../Icons";
 import { Alert, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { PaceIcon, ResetCreditDialog, barColor, usePaceMark, useResetCredit } from "./UsageLimits";
-import { UsageQuotaHistory } from "./UsageQuotaHistory";
+import { UsageQuotaHistory, QuotaControls, useQuotaControls } from "./UsageQuotaHistory";
+import { ResetForecastContext } from "./ResetForecast";
 import { useUsageInterfaceOption } from "./usageInterface";
 import {
   collectExternalUsageLinks,
@@ -643,7 +657,31 @@ function PoolBar({
   );
 }
 
+function GraphToggle({
+  title,
+  expanded,
+  toggle,
+}: {
+  readonly title: string;
+  readonly expanded: boolean;
+  readonly toggle: () => void;
+}) {
+  const gt = useGT();
+  return (
+    <Button
+      size="icon-xs"
+      variant="ghost-muted"
+      aria-expanded={expanded}
+      aria-label={`${title}, ${expanded ? gt`Show less` : gt`Show more`}`}
+      onClick={toggle}
+    >
+      {expanded ? <ChevronUpIcon /> : <ChevronDownIcon />}
+    </Button>
+  );
+}
+
 function PoolWindowCard({
+  driver,
   pool,
   color,
   now,
@@ -651,6 +689,7 @@ function PoolWindowCard({
   description,
   scopeEligible,
 }: {
+  readonly driver: LimitPool["driver"];
   readonly pool: LimitPoolWindow;
   readonly color: string;
   readonly now: number;
@@ -661,15 +700,28 @@ function PoolWindowCard({
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const totals = quotaPoolTotals(pool);
   const showForecasts = useUsageInterfaceOption("quotaForecasts");
+  const [expanded, setExpanded] = useState(false);
+  const provider = providerClients.get(driver)?.label ?? String(driver);
+  const title = label === null ? provider : `${provider} ${label ?? pool.label}`;
   const gt = useGT();
   const m = useMessages();
   const nextRefill = pool.resets.find((reset) => reset.at > now && reset.restoresPercent > 0);
   return (
-    <div className="grid items-center gap-x-6 gap-y-3 rounded-lg border border-border/60 p-4 md:grid-cols-[11rem_minmax(0,1fr)]">
-      <div className="flex flex-col gap-1">
-        {label !== null ? (
-          <span className="text-sm font-medium text-foreground">{label ?? pool.label}</span>
+    <div className="grid items-center gap-x-6 gap-y-2 rounded-2xl border border-border/60 bg-card p-4 md:grid-cols-[11rem_minmax(0,1fr)]">
+      <div className="flex items-center gap-2 md:col-span-2">
+        <ProviderInstanceIcon
+          driverKind={driver}
+          displayName={provider}
+          indicatorBackground="var(--card)"
+          className="size-5"
+          iconClassName="size-4"
+        />
+        <h2 className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{title}</h2>
+        {showForecasts ? (
+          <GraphToggle title={title} expanded={expanded} toggle={() => setExpanded(!expanded)} />
         ) : null}
+      </div>
+      <div className="flex flex-col gap-1">
         <span className="flex items-baseline gap-2">
           <span className="text-3xl font-semibold text-foreground tabular-nums">
             {showUsed ? Math.round(totals.used) : totals.remaining}%
@@ -700,7 +752,7 @@ function PoolWindowCard({
         ) : null}
       </div>
       <PoolBar pool={pool} color={color} now={now} />
-      {showForecasts ? (
+      {showForecasts && expanded ? (
         <UsageQuotaHistory pool={pool} color={color} now={now} scopeEligible={scopeEligible} />
       ) : null}
       {description ? (
@@ -710,28 +762,130 @@ function PoolWindowCard({
   );
 }
 
+function ProviderComparison({
+  pools,
+  now,
+}: {
+  readonly pools: readonly LimitPool[];
+  readonly now: number;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const [expanded, setExpanded] = useState(true);
+  const [selection, setSelection] = useState<Record<string, string>>({});
+  const controls = useQuotaControls();
+  return (
+    <section className="min-w-0 space-y-2 rounded-2xl border border-border/60 bg-card px-4 py-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-medium">{gt`All providers`}</h2>
+        <GraphToggle
+          title={gt`All providers`}
+          expanded={expanded}
+          toggle={() => setExpanded(!expanded)}
+        />
+      </div>
+      {expanded ? (
+        <div className="space-y-2 border-t border-border/60 pt-2">
+          <QuotaControls controls={controls} comparison />
+          {pools.map((pool, index) => {
+            const { driver, windows } = pool;
+            const label = providerClients.get(driver)?.label ?? String(driver);
+            const color = barColor(driver);
+            const items = windows.map((window) => ({
+              value: `${window.kind}:${window.id}`,
+              label:
+                (driver === "cursor"
+                  ? cursorUsageWindowDetails(window.id, pool, m)?.label
+                  : null) ?? window.label,
+              window,
+            }));
+            const selected =
+              items.find((item) => item.value === selection[driver]) ??
+              items.find((item) => item.window.kind === "weekly") ??
+              items[0];
+            if (!selected) return null;
+            const next = selected.window.resets.find(({ at }) => at > now);
+            const caption = (
+              <div className="pointer-events-none absolute inset-x-2 inset-y-1 flex flex-col justify-between text-xs font-medium text-muted-foreground text-shadow-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex min-w-0 items-center gap-1" style={{ color }}>
+                    <ProviderInstanceIcon
+                      driverKind={driver}
+                      displayName={label}
+                      indicatorBackground="var(--card)"
+                      className="size-4"
+                      iconClassName="size-3.5"
+                    />
+                    <span className="truncate">{label}</span>
+                  </span>
+                  {next ? (
+                    <span
+                      className="flex items-center gap-1 tabular-nums"
+                      aria-label={formatResetsIn(next.member.window, now, m) ?? undefined}
+                    >
+                      <RotateCwIcon className="size-3.5" />
+                      {formatDuration(next.at - now, m)}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="pointer-events-auto max-w-[42%] self-start truncate">
+                  {items.length > 1 ? (
+                    <Select
+                      items={items}
+                      value={selected.value}
+                      onValueChange={(value) => {
+                        if (value !== null)
+                          setSelection((previous) => ({ ...previous, [driver]: value }));
+                      }}
+                    >
+                      <SelectTrigger
+                        size="compact"
+                        aria-label={providerClients.get(driver)?.label ?? String(driver)}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectPopup>
+                        {items.map((item) => (
+                          <SelectItem key={item.value} value={item.value}>
+                            {item.label}
+                          </SelectItem>
+                        ))}
+                      </SelectPopup>
+                    </Select>
+                  ) : (
+                    <span>{selected.label}</span>
+                  )}
+                </div>
+              </div>
+            );
+            return (
+              <UsageQuotaHistory
+                key={`${driver}:${selected.value}:${controls.rangeDays}`}
+                pool={selected.window}
+                color={color}
+                now={now}
+                comparison={{ controls, caption, last: index === pools.length - 1 }}
+              />
+            );
+          })}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 function PoolSection({ pool, now }: { readonly pool: LimitPool; readonly now: number }) {
   const color = barColor(pool.driver);
-  const label = providerClients.get(pool.driver)?.label ?? String(pool.driver);
   const windows = displayLimitWindows(pool);
   const m = useMessages();
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="flex items-center gap-2 text-sm font-medium text-foreground">
-        <ProviderInstanceIcon
-          driverKind={pool.driver}
-          displayName={label}
-          indicatorBackground="var(--background)"
-          className="size-5"
-          iconClassName="size-4 text-foreground/80"
-        />
-        {label}
-      </h2>
       {windows.map((window) => {
         const details =
           pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, m) : undefined;
         return (
           <PoolWindowCard
+            driver={pool.driver}
             key={`${window.kind}:${window.id}`}
             pool={window}
             color={color}
@@ -763,6 +917,22 @@ export function UsageLimitsPooled({
   const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
   const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
   const pools = collectLimitPools(collectLimitAccounts(presentations), now);
+  const showForecasts = useUsageInterfaceOption("quotaForecasts");
+  const comparable = comparablePools(pools);
+  const canEstimate =
+    showForecasts &&
+    pools.some(
+      (pool) => pool.driver === "codex" && pool.windows.some((window) => window.kind === "weekly"),
+    );
+  const [forecast, setForecast] = useState<{ slot: number; data: unknown } | null>(null);
+  const slot = Math.floor(now / 900000);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- One public forecast request serves all visible Codex charts.
+  useEffect(() => {
+    if (!canEstimate) return;
+    return requestResetForecast((data) => setForecast({ slot, data }));
+  }, [canEstimate, slot]);
+  const estimate =
+    canEstimate && forecast?.slot === slot ? codexResetDetails(forecast.data, now) : null;
   const quotaSources = collectHttpQuotaSources(presentations);
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);
@@ -776,13 +946,16 @@ export function UsageLimitsPooled({
           <T>No provider on the selected environments reports subscription limits.</T>
         </p>
       ) : null}
-      <SegmentPopoverContext value={segmentPopover}>
-        {pools.map((pool) => (
-          <Fragment key={pool.driver}>
-            <PoolSection pool={pool} now={now} />
-          </Fragment>
-        ))}
-      </SegmentPopoverContext>
+      <ResetForecastContext value={estimate}>
+        {showForecasts && comparable.length > 1 ? (
+          <ProviderComparison pools={comparable} now={now} />
+        ) : null}
+        <SegmentPopoverContext value={segmentPopover}>
+          {pools.map((pool) => (
+            <PoolSection key={pool.driver} pool={pool} now={now} />
+          ))}
+        </SegmentPopoverContext>
+      </ResetForecastContext>
       <Popover handle={segmentPopover} actionsRef={segmentPopoverActions}>
         {({ payload }) =>
           payload ? (

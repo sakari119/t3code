@@ -1,6 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { createQuotaHistoryAtomFamily } from "@t3tools/client-runtime/state/usage";
 import {
+  comparisonRange,
+  resetCreditExpiries,
+  resetPace,
+} from "@t3tools/client-runtime/state/quotaResets";
+import {
   quotaHistoryLines,
   quotaPoolHistory,
   smoothQuotaReading,
@@ -44,6 +49,7 @@ export const graphTextShadow = {
   textShadowRadius: 7,
 };
 export const estimateBlue = "#59adff";
+const creditColor = "#e5a237";
 const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
 
 function ForecastMenu<Value extends number>({
@@ -146,9 +152,8 @@ export function useQuotaPlot(
       ),
     ),
   ].sort();
-  const horizonMs = Math.min(rangeDays, 7) * DAY_MS;
-  const graphRange = { from: now - rangeDays * DAY_MS, to: now + horizonMs };
-  const historyDays = Math.min(90, Math.max(14, rangeDays + 1));
+  const graphRange = comparisonRange(now, rangeDays);
+  const { horizonMs, historyDays } = graphRange;
   const histories = useAtomValue(
     historyAtom(JSON.stringify({ environmentIds, days: historyDays })),
   );
@@ -284,6 +289,7 @@ export function UsageQuotaHistory({
     const nowY = y(used * scale);
     const nowShown = now >= from && now <= to;
     const resetAt = extraReset?.index === index ? extraReset.at : null;
+    const expiries = resetCreditExpiries(line.pool, now).filter((at) => at >= from && at <= to);
     const percentTop = Math.max(
       19,
       Math.min(height - 18, nowY > height - 21 ? nowY - 18 : nowY + 3),
@@ -503,6 +509,32 @@ export function UsageQuotaHistory({
                     fill="none"
                   />
                 ) : null}
+                {expiries.map((at) => (
+                  <G key={at}>
+                    {showPace ? (
+                      <Path
+                        d={path(resetPace(line.pool, now, to, at, true), scale)}
+                        stroke={creditColor}
+                        strokeWidth={1.7}
+                        strokeDasharray="2 3"
+                        fill="none"
+                      />
+                    ) : null}
+                    <Line
+                      x1={x(at)}
+                      x2={x(at)}
+                      y1={top}
+                      y2={bottom}
+                      stroke={creditColor}
+                      strokeWidth={1.5}
+                      strokeDasharray="2 2"
+                    />
+                    <G x={Math.min(width - 18, Math.max(0, x(at) - 9))} y={top + 20}>
+                      <Path d="M1 1H17V5A2 2 0 0 0 17 9V13H1V9A2 2 0 0 0 1 5Z" fill={creditColor} />
+                      <Path d="M11 2V12" stroke="black" strokeOpacity={0.6} strokeDasharray="2 1" />
+                    </G>
+                  </G>
+                ))}
                 {resetAt !== null && resetAt <= to ? (
                   <G>
                     {resetAt >= from ? (
@@ -518,7 +550,7 @@ export function UsageQuotaHistory({
                     ) : null}
                     {showPace ? (
                       <Path
-                        d={`M${x(now)} ${nowY} L${x(resetAt)} ${bottom} M${x(resetAt)} ${top} L${x(resetAt + 7 * DAY_MS)} ${bottom}`}
+                        d={path(resetPace(line.pool, now, to, resetAt, false), scale)}
                         stroke={estimateBlue}
                         strokeWidth={1.7}
                         strokeDasharray="4 3"

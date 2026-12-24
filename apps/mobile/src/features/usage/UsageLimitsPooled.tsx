@@ -43,7 +43,13 @@ import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
 import { usageProviderKind, useProviderColors } from "./usageProviders";
 import { Menu } from "../../components/ui/Menu";
-import { codexResetEstimate, resetSource } from "./codexResetEstimate";
+import {
+  codexResetDetails,
+  comparablePools,
+  extraWeeklyReset,
+  requestResetForecast,
+  resetSource,
+} from "@t3tools/client-runtime/state/quotaResets";
 import {
   graphTextShadow,
   estimateBlue,
@@ -440,29 +446,12 @@ function useExtraReset(enabled: boolean, now: number) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read the public forecast only while the comparison is visible.
   useEffect(() => {
     if (!enabled || !focused) return;
-    const request = new AbortController();
-    const timeout = setTimeout(() => request.abort(), 8000);
-    void fetch(resetSource + "api/forecast", {
-      signal: request.signal,
-      credentials: "omit",
-      headers: {
-        Accept: "application/json",
-        "User-Agent": "T3Custom/1.0 (+https://github.com/sakari119/t3code)",
-      },
-    })
-      .then(async (response) => {
-        if (!response.ok) return;
-        const data: unknown = await response.json();
-        if (!request.signal.aborted) setResult({ slot, data });
-      })
-      .catch(() => undefined)
-      .finally(() => clearTimeout(timeout));
-    return () => {
-      clearTimeout(timeout);
-      request.abort();
-    };
+    return requestResetForecast(
+      (data) => setResult({ slot, data }),
+      "T3Custom/1.0 (+https://github.com/sakari119/t3code)",
+    );
   }, [enabled, focused, slot]);
-  return enabled && result?.slot === slot ? codexResetEstimate(result.data, now) : null;
+  return enabled && result?.slot === slot ? codexResetDetails(result.data, now) : null;
 }
 
 function ProviderComparison({
@@ -490,10 +479,10 @@ function ProviderComparison({
   const codex = series.findIndex(
     ({ driver, pool }) => driver === "codex" && pool.kind === "weekly",
   );
-  const candidate = useExtraReset(plot.expanded && codex >= 0, now);
-  const scheduled = series[codex]?.pool.resets.find((reset) => reset.at > now)?.at;
-  const estimate =
-    candidate && candidate.at > now && (!scheduled || candidate.at < scheduled) ? candidate : null;
+  const [showDetails, setShowDetails] = useState(false);
+  const details = useExtraReset(plot.expanded && codex >= 0, now);
+  const weekly = series[codex]?.pool;
+  const estimate = weekly ? extraWeeklyReset(weekly, details?.estimate ?? null, now) : null;
   const captions = series.map(({ driver, pool, label, windows, color }, index) => {
     const next = pool.resets.find((reset) => reset.at > now);
     const reset = next ? resetLabels(next.member.window, now, m) : null;
@@ -534,11 +523,12 @@ function ProviderComparison({
             {label}
           </Text>
         </View>
-        {estimate && index === codex ? (
+        {details && index === codex ? (
           <Pressable
-            accessibilityRole="link"
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showDetails }}
             accessibilityLabel={gt`Estimated reset`}
-            onPress={() => void tryOpenExternalUrl(estimate.url ?? resetSource)}
+            onPress={() => setShowDetails(!showDetails)}
             className="absolute bottom-0 right-1 h-9 max-w-[51%] justify-end"
           >
             <View className="h-5 flex-row items-center gap-0.5">
@@ -557,7 +547,7 @@ function ProviderComparison({
                 className="shrink text-xs font-t3-medium tabular-nums"
                 style={{ ...graphTextShadow, color: estimateBlue }}
               >
-                {formatDuration(estimate.at - now, m)}
+                {estimate ? formatDuration(estimate.at - now, m) : null}
               </Text>
               <SymbolView
                 name="questionmark.circle.fill"
@@ -632,7 +622,8 @@ function ProviderComparison({
           extraReset={estimate ? { index: codex, at: estimate.at } : null}
         />
       ) : null}
-      {plot.expanded && estimate ? (
+      {details && showDetails ? <ResetDetails details={details} at={estimate?.at} /> : null}
+      {plot.expanded && details ? (
         <Text
           accessibilityRole="link"
           onPress={() => void tryOpenExternalUrl(resetSource)}
@@ -640,6 +631,66 @@ function ProviderComparison({
         >
           codex-reset.com
         </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function ResetDetails({
+  details,
+  at,
+}: {
+  readonly details: NonNullable<ReturnType<typeof codexResetDetails>>;
+  readonly at: number | undefined;
+}) {
+  const gt = useGT();
+  const { reference, peak, chance24, chance48 } = details;
+  const local = new Intl.DateTimeFormat(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  });
+  return (
+    <View className="gap-2 border-t border-border py-2">
+      {at ? (
+        <Text className="text-sm font-t3-medium text-foreground">
+          {gt`Estimated reset`} · {local.format(at)}
+        </Text>
+      ) : null}
+      <Text className="text-xs text-foreground-muted">
+        {details.combined
+          ? gt`Chance of a global reset or a new reset credit`
+          : gt`Chance of a global reset`}
+      </Text>
+      <View className="flex-row gap-4">
+        {chance24 !== null ? (
+          <Text className="text-sm font-t3-medium text-foreground">{`24h · ${chance24}%`}</Text>
+        ) : null}
+        {chance48 !== null ? (
+          <Text className="text-sm font-t3-medium text-foreground">{`48h · ${chance48}%`}</Text>
+        ) : null}
+      </View>
+      {peak ? (
+        <Text className="text-xs text-foreground-muted">
+          {gt`Historical peak`} · {local.format(peak.from)} – {local.format(peak.to)}
+        </Text>
+      ) : null}
+      {reference ? (
+        <Pressable
+          accessibilityRole="link"
+          onPress={() => void tryOpenExternalUrl(reference.url)}
+          className="gap-1 rounded-xl border border-border p-3"
+        >
+          <Text className="text-xs font-t3-medium text-foreground">@{reference.author}</Text>
+          {reference.at !== null ? (
+            <Text className="text-xs text-foreground-muted">{local.format(reference.at)}</Text>
+          ) : null}
+          {reference.quote ? (
+            <Text className="text-sm text-foreground">{reference.quote}</Text>
+          ) : null}
+        </Pressable>
       ) : null}
     </View>
   );
@@ -666,12 +717,7 @@ export function UsageLimitsSection({
       ? presentations
       : new Map([...presentations].filter(([id]) => selectedEnvironmentIds.has(id)));
   const pools = collectLimitPools(collectLimitAccounts(selected), now);
-  const comparable = pools
-    .map((pool) => ({
-      ...pool,
-      windows: displayLimitWindows(pool).filter((window) => window.members.length > 0),
-    }))
-    .filter((pool) => pool.windows.length > 0);
+  const comparable = comparablePools(pools);
   const quotaSources = collectHttpQuotaSources(selected);
   const m = useMessages();
   const notices = collectLimitNotices(selected, m);

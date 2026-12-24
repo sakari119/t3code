@@ -1,0 +1,223 @@
+// oxlint-disable effecttsgo/global-timers, effecttsgo/global-fetch -- React owns this request and cancels it when the graph closes.
+import {
+  displayLimitWindows,
+  type LimitAccount,
+  type LimitPool,
+  type LimitPoolWindow,
+} from "@t3tools/shared/usageLimits";
+import { quotaGraphRange, sumQuotaSeries } from "@t3tools/shared/usageLimitHistory";
+import { isObject } from "effect/Predicate";
+
+export const resetSource = "https://codex-reset.com/";
+const DAY = 86_400_000;
+
+export function requestResetForecast(onResult: (data: unknown) => void, userAgent?: string) {
+  const request = new AbortController();
+  const timeout = setTimeout(() => request.abort(), 8000);
+  void fetch(resetSource + "api/forecast", {
+    signal: request.signal,
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+    headers: { Accept: "application/json", ...(userAgent ? { "User-Agent": userAgent } : {}) },
+  })
+    .then(async (response) => {
+      if (!response.ok) return;
+      const data: unknown = await response.json();
+      if (!request.signal.aborted) onResult(data);
+    })
+    .catch(() => undefined)
+    .finally(() => clearTimeout(timeout));
+  return () => {
+    clearTimeout(timeout);
+    request.abort();
+  };
+}
+
+function time(value: unknown) {
+  return typeof value === "string" ? Date.parse(value) : NaN;
+}
+
+function post(value: unknown) {
+  return typeof value === "string" &&
+    /^https:\/\/(?:www\.)?(?:x|twitter)\.com\/[a-zA-Z0-9_]+\/status\/\d+$/.test(value)
+    ? value
+    : null;
+}
+
+function freshForecast(data: unknown, now: number) {
+  if (!isObject(data)) return null;
+  const updated = time(data.updated_at);
+  if (!Number.isFinite(updated) || updated < now - 3600000 || updated > now + 300000) return null;
+  return data;
+}
+
+export function codexResetEstimate(input: unknown, now: number) {
+  const data = freshForecast(input, now);
+  if (!data) return null;
+  const signal = data.official_signal;
+  if (isObject(signal) && isObject(signal.window)) {
+    const at = time(signal.window.end_at);
+    const url = post(signal.url);
+    if (
+      at > now &&
+      time(signal.at) <= now &&
+      typeof signal.window.label === "string" &&
+      signal.window.label.trim() &&
+      !/timing unspecified/i.test(signal.window.label)
+    ) {
+      return { at, url };
+    }
+  }
+  if (!isObject(data.cadence)) return null;
+  const days = data.cadence.recent_median_days;
+  const last = time(data.last_reset_at);
+  if (!(last <= now) || typeof days !== "number" || !(days > 0 && days <= 7)) return null;
+  const at = last + days * DAY;
+  if (at <= now) return null;
+  const alert = data.latest_alert;
+  const url =
+    isObject(alert) &&
+    alert.kind === "reset" &&
+    alert.state === "confirmed" &&
+    (time(alert.observed_at) === last || time(alert.source_at) === last)
+      ? post(alert.url)
+      : null;
+  return { at, url };
+}
+
+export type ResetEstimate = ReturnType<typeof codexResetEstimate>;
+
+function percentage(value: unknown) {
+  return typeof value === "number" && value >= 0 && value <= 100 ? Math.round(value) : null;
+}
+
+function sourcePost(value: unknown) {
+  if (!isObject(value)) return null;
+  const url = post(value.url);
+  if (!url) return null;
+  const quote = typeof value.quote === "string" ? value.quote.trim().slice(0, 600) : "";
+  const at = time(value.at ?? value.source_at);
+  return {
+    url,
+    quote,
+    author: new URL(url).pathname.split("/")[1],
+    at: Number.isFinite(at) ? at : null,
+  };
+}
+
+function historicalPeak(value: unknown, now: number) {
+  if (!isObject(value) || value.timezone !== "UTC") return null;
+  const start = value.start_hour;
+  const end = value.end_hour;
+  if (typeof start !== "number" || !Number.isInteger(start) || start < 0 || start >= 24)
+    return null;
+  if (typeof end !== "number" || !Number.isInteger(end) || end < 0 || end > 24 || start === end)
+    return null;
+  const hour = DAY / 24;
+  const duration = ((end - start + 24) % 24) * hour;
+  if (!duration) return null;
+  const today = Math.floor(now / DAY) * DAY + start * hour;
+  const from =
+    today - DAY + duration > now ? today - DAY : today + duration <= now ? today + DAY : today;
+  return { from, to: from + duration };
+}
+
+export function codexResetDetails(input: unknown, now: number) {
+  const data = freshForecast(input, now);
+  if (!data) return null;
+  const outlook = isObject(data.reset_outlook) ? data.reset_outlook : null;
+  const combined = outlook?.scope === "global_or_new_banked" && isObject(outlook.probabilities);
+  const report = combined ? outlook : data;
+  const probabilities = isObject(report.probabilities) ? report.probabilities : null;
+  const tease = isObject(report.tease_signal) ? report.tease_signal.post : null;
+  const context = isObject(data.context) ? data.context.primary_post : null;
+  const reference = [
+    data.official_signal,
+    report.display_signal,
+    tease,
+    context,
+    data.latest_hint,
+    data.latest_alert,
+  ]
+    .map(sourcePost)
+    .find((item) => item !== null);
+  const last = time(data.last_reset_at);
+  return {
+    combined,
+    updated: time(data.updated_at),
+    last: last <= now ? last : null,
+    chance24: percentage(probabilities?.rounded_24h),
+    chance48: percentage(probabilities?.rounded_48h),
+    peak: historicalPeak(report.time_window, now),
+    reference,
+    estimate: codexResetEstimate(data, now),
+  };
+}
+
+export function comparablePools(pools: readonly LimitPool[]) {
+  return pools
+    .map((pool) => ({
+      ...pool,
+      windows: displayLimitWindows(pool).filter((window) => window.members.length > 0),
+    }))
+    .filter((pool) => pool.windows.length > 0);
+}
+
+export function comparisonRange(now: number, rangeDays: number) {
+  const horizonMs = Math.min(rangeDays, 7) * DAY;
+  return {
+    from: now - rangeDays * DAY,
+    to: now + horizonMs,
+    horizonMs,
+    historyDays: Math.min(90, Math.max(14, rangeDays + 1)),
+  };
+}
+
+export function extraWeeklyReset(pool: LimitPoolWindow, candidate: ResetEstimate, now: number) {
+  if (!candidate || candidate.at <= now || pool.kind !== "weekly") return null;
+  if (pool.members[0]?.account.driver !== "codex") return null;
+  return pool.resets.some(({ at }) => at > now && at <= candidate.at) ? null : candidate;
+}
+
+function accountExpiries(account: LimitAccount, now: number) {
+  const credits = account.limits.resetCredits;
+  if (!credits?.availableCount) return [];
+  const dates = [time(credits.nextExpiresAt)];
+  for (const option of credits.options ?? []) {
+    if (option.availableCount > 0) dates.push(time(option.expiresAt));
+  }
+  return dates.filter((at) => at > now);
+}
+
+/** A credit can expire unused. Keep these events separate from automatic refills. */
+export function resetCreditExpiries(pool: LimitPoolWindow, now: number): number[] {
+  const expiries = new Set(pool.members.flatMap(({ account }) => accountExpiries(account, now)));
+  return [...expiries].sort((a, b) => a - b);
+}
+
+/** Show the pace if the user redeems each expiring credit. Other accounts keep their own schedule. */
+export function resetPace(
+  pool: LimitPoolWindow,
+  now: number,
+  to: number,
+  at: number,
+  credit: boolean,
+) {
+  return sumQuotaSeries(
+    pool.members.map(({ account, window }) => {
+      const duration = quotaGraphRange({ kind: pool.kind, windows: [window], now }).horizonMs;
+      const scheduled = time(window.resetsAt);
+      const reset = !credit || accountExpiries(account, now).includes(at) ? at : null;
+      let next = scheduled > now ? scheduled : reset;
+      const points = [{ atMs: now, usedPercent: window.usedPercent }];
+      if (next === null) return [...points, { atMs: to, usedPercent: window.usedPercent }];
+      for (let step = 0; step < 256; step++) {
+        if (reset !== null && points.at(-1)!.atMs < reset) next = Math.min(next, reset);
+        points.push({ atMs: next, usedPercent: 100 }, { atMs: next, usedPercent: 0 });
+        if (next >= to) break;
+        next += duration;
+      }
+      return points;
+    }),
+  );
+}
