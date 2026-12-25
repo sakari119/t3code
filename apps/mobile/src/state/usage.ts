@@ -19,6 +19,8 @@ import {
 } from "@t3tools/client-runtime/state/usage-access";
 import { mergeUsage, type EnvironmentUsage, type MergedUsage } from "@t3tools/shared/usageMerge";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
+import { savedSummary } from "./offline-usage";
 import { mSource, msg, useMessages } from "gt-react-native";
 import { use, useCallback, useMemo } from "react";
 
@@ -49,6 +51,27 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
     const statuses: EnvironmentUsageStatus[] = [];
     for (const [environmentId, presentation] of presentations) {
       const sessionResult = get(environmentSession.sessionStateAtom(environmentId));
+      if (
+        presentation.connection.phase !== "connected" &&
+        presentation.entry.enabled &&
+        !presentation.connection.awaitingApproval &&
+        !sessionDeniesScope(sessionResult, AuthDiagnosticsReadScope)
+      ) {
+        const cached = get(savedSummary(environmentId, input));
+        const summary = AsyncResult.getOrElse(cached, () => null);
+        const isPending = cached.waiting || cached._tag === "Initial";
+        statuses.push({
+          environmentId,
+          label: presentation.entry.target.label,
+          isConnected: false,
+          canReadDiagnostics: false,
+          isPending,
+          accessRequests: [],
+          summary,
+          error: summary || isPending ? null : msg("This environment is not connected."),
+        });
+        continue;
+      }
       const access = resolveUsageAccess(
         {
           connectionPhase: presentation.connection.phase,
@@ -58,12 +81,18 @@ const usageByWindowAtom = Atom.family((windowKey: string) =>
         // English: the screen resolves it, and this atom outlives a language switch.
         mSource,
       );
-      if (!access.canReadDiagnostics) {
+      if (!access.canReadDiagnostics || presentation.connection.phase !== "connected") {
         statuses.push({
           environmentId,
           label: presentation.entry.target.label,
           isConnected: presentation.connection.phase === "connected",
           ...access,
+          canReadDiagnostics: false,
+          error:
+            access.error ??
+            (presentation.connection.phase !== "connected"
+              ? msg("This environment is not connected.")
+              : null),
           accessRequests: [],
           summary: null,
         });

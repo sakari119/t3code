@@ -4,6 +4,7 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import { useAtomValue } from "@effect/atom-react";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { usageView } from "./usageDetailsView";
+import { SavedUsage } from "./SavedUsage";
 import {
   type QuotaInspection,
   quotaWindowHours,
@@ -137,6 +138,9 @@ export function UsageQuotaAttribution(
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="gap-3 px-5 pt-2 pb-8"
       >
+        {state.saved.map(({ environmentId, label, summary }) => (
+          <SavedUsage key={environmentId} at={summary.readAt} label={label} />
+        ))}
         <View className="flex-row gap-1">
           {quotaWindowHours.map((value) => (
             <Pressable

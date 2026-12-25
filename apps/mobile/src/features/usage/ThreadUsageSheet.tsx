@@ -17,6 +17,7 @@ import { Sheet } from "../../components/ui/Sheet";
 import { useNowMinuteMs } from "../../lib/clock";
 import { activeLimitInput, threadLimitUsage } from "./threadLimitUsage";
 import { UsageDetailsBars } from "./UsageDetailsBars";
+import { SavedUsage } from "./SavedUsage";
 import { usageView, useAllThreadUsage } from "./usageDetailsView";
 import { AccountLimits } from "./UsageLimitsSection";
 import { usageProviderKind } from "./usageProviders";
@@ -70,6 +71,7 @@ function WindowActivity({
       ) : share !== null ? (
         <Text className="text-xs text-foreground-muted">{gt`${{ share: new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 }).format(share) }} of tokens`}</Text>
       ) : null}
+      {state.saved[0] ? <SavedUsage at={state.saved[0].summary.readAt} /> : null}
       {details.total.unpricedTokens > 0 ? (
         <Text className="text-xs text-foreground-muted">{gt`${{ tokens: formatTokens(details.total.unpricedTokens, locale) }} unpriced tokens`}</Text>
       ) : null}
@@ -133,6 +135,7 @@ export function ThreadUsageSheet({
         ) : null}
         <View className="rounded-2xl bg-grouped-card p-4">
           <Text className="text-sm font-t3-medium text-foreground">{gt`All recorded · API estimate`}</Text>
+          {state.saved[0] ? <SavedUsage at={state.saved[0].summary.readAt} /> : null}
           {details.unavailable.length ? (
             <Text className="text-xs text-foreground-muted">
               {state.loading ? gt`Loading usage…` : gt`Recorded usage unavailable.`}

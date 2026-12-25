@@ -8,6 +8,7 @@ import {
 import { buildUsageDetails } from "@t3tools/shared/usageDetails";
 import { createUsageDetailsViewAtomFamily } from "@t3tools/client-runtime/state/usageDetails";
 import { serverEnvironment } from "../../state/server";
+import { savedAttribution } from "../../state/offline-usage";
 import { environmentSession } from "../../state/session";
 import { environmentPresentations } from "../../state/presentation";
 
@@ -15,6 +16,7 @@ export const usageView = createUsageDetailsViewAtomFamily({
   server: serverEnvironment,
   presentations: environmentPresentations,
   sessions: environmentSession,
+  offlineAttribution: savedAttribution,
 });
 
 export function useAllThreadUsage(

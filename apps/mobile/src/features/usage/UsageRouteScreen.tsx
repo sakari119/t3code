@@ -1,5 +1,6 @@
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { ChatGptUsageSummary } from "./ChatGptUsageSummary";
+import { SavedUsage } from "./SavedUsage";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { EnvironmentId, USAGE_CONTRACT_VERSION, type UsageProviderKind } from "@t3tools/contracts";
 import { type RouteProp, useIsFocused, useRoute } from "@react-navigation/native";
@@ -195,9 +196,15 @@ function UsageScreen(props: {
   );
 
   const days = enumerateDays(window.sinceDay, window.untilDay);
+  // A saved hourly scan can start at a different minute from the current scan.
   const chartDays =
     isPast24Hours && window.sinceTime !== undefined && window.untilTime !== undefined
-      ? enumerateHourStarts(window.sinceTime, window.untilTime)
+      ? [
+          ...new Set([
+            ...enumerateHourStarts(window.sinceTime, window.untilTime),
+            ...merged.hourly.map((hour) => hour.hourStart),
+          ]),
+        ].sort()
       : days;
   const chartTotals: readonly DailyTotals[] = isPast24Hours
     ? merged.hourly.map((hour) => ({
@@ -245,7 +252,17 @@ function UsageScreen(props: {
     });
   };
 
+  // Distinct session counts apply only to the complete range the host scanned.
+  const showSessions = !selectedEnvironments.some(
+    ({ isConnected, summary }) =>
+      !isConnected &&
+      summary &&
+      (isPast24Hours ||
+        summary.sinceDay !== window.sinceDay ||
+        summary.untilDay !== window.untilDay),
+  );
   const chart = {
+    showSessions,
     merged,
     days: chartDays,
     daily: chartTotals,
@@ -382,6 +399,15 @@ function UsageScreen(props: {
                   {hiddenProviders.has("codex") ? null : (
                     <ChatGptUsageSummary selectedEnvironmentIds={selectedEnvironmentIds} />
                   )}
+                  {selectedEnvironments.map((environment) =>
+                    !environment.isConnected && environment.summary ? (
+                      <SavedUsage
+                        key={environment.environmentId}
+                        label={environment.label}
+                        at={environment.summary.readAt}
+                      />
+                    ) : null,
+                  )}
                   {merged.duplicateSources.length > 0 ? (
                     <Text className="text-sm text-foreground-muted">
                       <T>
@@ -400,7 +426,8 @@ function UsageScreen(props: {
                         ? gt`Connect an environment to see usage.`
                         : gt`Select an environment to see usage.`}
                     </Text>
-                  ) : !canReadDiagnostics ? (
+                  ) : !canReadDiagnostics &&
+                    !selectedEnvironments.some((entry) => entry.summary) ? (
                     <View className="gap-2 py-16">
                       {selectedEnvironments.map((environment) => (
                         <Text
@@ -430,8 +457,16 @@ function UsageScreen(props: {
                         {wide ? (
                           <View className="flex-row gap-6">
                             <View className="w-72 gap-4 rounded-[24px] border-continuous bg-grouped-card p-4">
-                              <UsageSummary merged={merged} metric={metric} />
-                              <UsageRows entries={merged.providers} metric={metric} />
+                              <UsageSummary
+                                merged={merged}
+                                metric={metric}
+                                showSessions={showSessions}
+                              />
+                              <UsageRows
+                                entries={merged.providers}
+                                metric={metric}
+                                showSessions={showSessions}
+                              />
                             </View>
                             <View className="min-w-0 flex-1">
                               <ChartCard
@@ -541,6 +576,7 @@ function UsageUpdating({
 }
 
 function ChartCard(props: {
+  readonly showSessions: boolean;
   readonly merged: MergedUsage;
   readonly days: readonly string[];
   readonly daily: readonly DailyTotals[];
@@ -577,7 +613,7 @@ function ChartCard(props: {
       {props.title ? (
         <Text className="text-sm font-t3-medium text-foreground">{props.title}</Text>
       ) : (
-        <UsageSummary merged={merged} metric={metric} />
+        <UsageSummary merged={merged} metric={metric} showSessions={props.showSessions} />
       )}
 
       {props.fill ? (
@@ -605,7 +641,9 @@ function ChartCard(props: {
             : usageAxisDayLabel(props.untilDay, locale)}
         </Text>
       </View>
-      {props.title ? null : <UsageRows entries={merged.providers} metric={metric} />}
+      {props.title ? null : (
+        <UsageRows entries={merged.providers} metric={metric} showSessions={props.showSessions} />
+      )}
     </View>
   );
 }
@@ -626,14 +664,16 @@ function tokenLabel(count: number, tokens: string, resolve: MessageResolver) {
 function UsageSummary({
   merged,
   metric,
+  showSessions,
 }: {
+  readonly showSessions: boolean;
   readonly merged: MergedUsage;
   readonly metric: UsageChartMetric;
 }) {
   const m = useMessages();
   const gt = useGT();
   const locale = useFormattingLocale();
-  const sessions = sessionLabel(merged.sessions, locale, m);
+  const sessions = showSessions ? sessionLabel(merged.sessions, locale, m) : gt`Partial usage`;
   return (
     <View
       accessible
@@ -664,8 +704,10 @@ function UsageSummary({
 function UsageRows({
   entries,
   metric,
+  showSessions = true,
   columns = 1,
 }: {
+  readonly showSessions?: boolean;
   readonly entries: MergedUsage["providers"] | MergedUsage["models"];
   readonly metric: UsageChartMetric;
   readonly columns?: 1 | 2;
@@ -697,7 +739,11 @@ function UsageRows({
             ? null
             : formatPercent(cost ? entry.costShare : entry.tokenShare, undefined, locale);
         const name = model ? entry.model : PROVIDER_LABEL[provider];
-        const detail = model ? PROVIDER_LABEL[provider] : sessionLabel(entry.sessions, locale, m);
+        const detail = model
+          ? PROVIDER_LABEL[provider]
+          : showSessions
+            ? sessionLabel(entry.sessions, locale, m)
+            : null;
         const spokenTokens = tokenLabel(
           entry.totalTokens,
           formatCount(entry.totalTokens, locale),

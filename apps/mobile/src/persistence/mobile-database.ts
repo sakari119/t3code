@@ -17,6 +17,7 @@ export const ClientCacheKind = Schema.Literals([
   "vcs-refs",
   "project-favicon",
   "pull-request",
+  "usage",
 ]);
 export type ClientCacheKind = typeof ClientCacheKind.Type;
 
@@ -243,10 +244,11 @@ const makeLazy = Effect.gen(function* () {
       saveCache: Effect.fn("MobileDatabase.saveCache")(
         (environmentId, kind, cacheKey, schemaVersion, payload) =>
           withDatabase("save-cache", async (database) => {
-            // Bound offline PR caches to 32 MiB and 256 responses per environment; reject huge diffs that would evict everything.
+            // Bound each cache separately so a large diff cannot evict usage data.
+            const bounded = kind === "pull-request" || kind === "usage";
             if (
-              kind === "pull-request" &&
-              new TextEncoder().encode(payload).length > 4 * 1024 * 1024
+              bounded &&
+              new TextEncoder().encode(payload).length > (kind === "usage" ? 16 : 4) * 1024 * 1024
             )
               return;
             const save = async (transaction: SQLiteDatabase) => {
@@ -265,9 +267,9 @@ const makeLazy = Effect.gen(function* () {
                 payload,
                 Date.now(),
               );
-              if (kind === "pull-request") {
+              if (bounded) {
                 await transaction.runAsync(
-                  `DELETE FROM client_cache WHERE environment_id = ? AND kind = 'pull-request'
+                  `DELETE FROM client_cache WHERE environment_id = ? AND kind = ?
                  AND cache_key IN (
                    SELECT cache_key FROM (
                      SELECT cache_key, updated_at,
@@ -276,12 +278,15 @@ const makeLazy = Effect.gen(function* () {
                        SUM(octet_length(payload)) OVER (
                          ORDER BY updated_at DESC, cache_key
                        ) AS total_bytes
-                     FROM client_cache WHERE environment_id = ? AND kind = 'pull-request'
-                   ) WHERE position > 256 OR total_bytes > 33554432 OR updated_at < ?
+                     FROM client_cache WHERE environment_id = ? AND kind = ?
+                   ) WHERE position > 256 OR total_bytes > ? OR updated_at < ?
                  )`,
                   environmentId,
+                  kind,
                   environmentId,
-                  Date.now() - 30 * 24 * 60 * 60_000,
+                  kind,
+                  (kind === "usage" ? 64 : 32) * 1024 * 1024,
+                  kind === "usage" ? 0 : Date.now() - 30 * 24 * 60 * 60_000,
                 );
               }
             };

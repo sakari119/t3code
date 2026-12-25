@@ -1,8 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  createUsageAttributionAtomFamily,
-  usageAttributionKey,
-} from "@t3tools/client-runtime/state/usage";
+import { usageView } from "./usageDetailsView";
 import type { UsageProviderKind, UsageSummaryInput } from "@t3tools/contracts";
 import {
   buildUsageAttribution,
@@ -16,12 +13,9 @@ import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { serverEnvironment } from "../../state/server";
 import { buildUsageDetails } from "@t3tools/shared/usageDetails";
 import { UsageDetailsBars } from "./UsageDetailsBars";
 import type { EnvironmentUsageStatus } from "../../state/usage";
-
-const attributionAtom = createUsageAttributionAtomFamily(serverEnvironment);
 
 export function UsageAttributionTree({
   input,
@@ -37,8 +31,14 @@ export function UsageAttributionTree({
   const gt = useGT();
   const locale = useLocale();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const { responses, ready } = useAtomValue(
-    attributionAtom(usageAttributionKey(input, environments)),
+  const {
+    environments: ready,
+    loading,
+    failed,
+  } = useAtomValue(
+    usageView(
+      JSON.stringify({ environmentIds: environments.map((e) => e.environmentId), ...input }),
+    ),
   );
   const view = buildUsageAttribution(ready, hiddenProviders);
   const hasCoverage = ready.length > view.incompatibleEnvironmentIds.length;
@@ -137,10 +137,11 @@ export function UsageAttributionTree({
   return (
     <View className="gap-3 rounded-[24px] border-continuous bg-grouped-card p-4">
       <Text className="text-base font-t3-semibold text-foreground">{gt`Usage distribution`}</Text>
-      {responses
+      {environments
         .filter(
-          ({ environmentId, result }) =>
-            result._tag === "Failure" || view.incompatibleEnvironmentIds.includes(environmentId),
+          ({ environmentId }) =>
+            failed.includes(environmentId) ||
+            view.incompatibleEnvironmentIds.includes(environmentId),
         )
         .map(({ environmentId, label }) => (
           <Text
@@ -148,9 +149,7 @@ export function UsageAttributionTree({
             className="text-xs text-foreground-muted"
           >{gt`${{ environment: label }}: Thread usage unavailable.`}</Text>
         ))}
-      {responses.some(({ result }) => result.waiting) ? (
-        <Text className="text-xs text-foreground-muted">{gt`Partial usage`}</Text>
-      ) : null}
+      {loading ? <Text className="text-xs text-foreground-muted">{gt`Partial usage`}</Text> : null}
       {view.projects.map((project) => {
         return (
           <View key={project.key}>

@@ -5,7 +5,9 @@ import {
   type EnvironmentId,
   type ThreadId,
   type HostPressureLevel,
+  type HostResourcesSnapshot,
 } from "@t3tools/contracts";
+import type { AsyncResult } from "effect/reactivity";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import { useGT, useLocale } from "gt-react-native";
@@ -15,7 +17,9 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { useAppActive } from "../../lib/appState";
 import { useNowMinuteMs } from "../../lib/clock";
 import { serverEnvironment } from "../../state/server";
-import { useEnvironmentScope } from "../../state/session";
+import { useEnvironmentScope, useEnvironmentScopeDenied } from "../../state/session";
+import { savedHost } from "../../state/offline-usage";
+import { SavedUsage } from "../usage/SavedUsage";
 import { environmentPresentations } from "../../state/presentation";
 import { useAllThreadUsage } from "../usage/usageDetailsView";
 
@@ -56,17 +60,26 @@ function Gauge({
   );
 }
 
-function MachineLoad({ environmentId }: { readonly environmentId: EnvironmentId }) {
+function MachineLoad({
+  environmentId,
+  offline,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly offline: boolean;
+}) {
   const gt = useGT();
-  const result = useAtomValue(serverEnvironment.liveHostResources({ environmentId, input: {} }));
-  const pressure = useAtomValue(
-    serverEnvironment.configValueAtom(environmentId),
-    (config) => config?.hostPressure,
+  const result = useAtomValue<AsyncResult.AsyncResult<HostResourcesSnapshot | null, unknown>>(
+    offline
+      ? savedHost(environmentId)
+      : serverEnvironment.liveHostResources({ environmentId, input: {} }),
   );
-  if (result._tag !== "Success")
+  const pressure = useAtomValue(serverEnvironment.configValueAtom(environmentId), (config) =>
+    offline ? undefined : config?.hostPressure,
+  );
+  if (result._tag !== "Success" || !result.value)
     return (
       <Text className="text-xs text-foreground-muted">
-        {result._tag === "Failure" ? gt`Unavailable` : gt`Loading…`}
+        {result._tag === "Initial" ? gt`Loading…` : gt`Unavailable`}
       </Text>
     );
   const snapshot = result.value;
@@ -75,6 +88,7 @@ function MachineLoad({ environmentId }: { readonly environmentId: EnvironmentId 
   const disk = summarizeHostStorage(snapshot)?.primary;
   return (
     <>
+      {offline ? <SavedUsage at={snapshot.sampledAt} /> : null}
       <Gauge
         label={gt`CPU`}
         percent={cpu}
@@ -130,6 +144,7 @@ function ChatTotals({
           ? gt`Partial usage`
           : gt`All recorded · API estimate`}
       </Text>
+      {state.saved[0] ? <SavedUsage at={state.saved[0].summary.readAt} /> : null}
     </View>
   );
 }
@@ -146,10 +161,17 @@ export function ThreadMenuStats({
   const gt = useGT();
   const active = useAppActive();
   const canRead = useEnvironmentScope(environmentId, AuthOrchestrationReadScope);
+  const denied = useEnvironmentScopeDenied(environmentId, AuthOrchestrationReadScope);
   const presentation = useAtomValue(environmentPresentations.presentationsAtom, (entries) =>
     entries.get(environmentId),
   );
   const connected = active && presentation?.connection.phase === "connected";
+  const offline =
+    active &&
+    !connected &&
+    presentation?.entry.enabled === true &&
+    !presentation.connection.awaitingApproval &&
+    !denied;
   return (
     <View className="border-b border-border-subtle px-4 pb-3">
       <Pressable
@@ -159,7 +181,7 @@ export function ThreadMenuStats({
       >
         <View className="min-w-0 flex-1 gap-1">
           <Text className="text-sm font-t3-medium text-foreground">{gt`Chat usage`}</Text>
-          {connected ? (
+          {active ? (
             <ChatTotals environmentId={environmentId} threadId={threadId} />
           ) : (
             <Text className="text-xs text-foreground-muted">{gt`Unavailable`}</Text>
@@ -174,8 +196,8 @@ export function ThreadMenuStats({
             {presentation?.entry.target.label}
           </Text>
         </View>
-        {connected && canRead ? (
-          <MachineLoad environmentId={environmentId} />
+        {(connected && canRead) || offline ? (
+          <MachineLoad environmentId={environmentId} offline={offline} />
         ) : (
           <Text className="text-xs text-foreground-muted">{gt`Unavailable`}</Text>
         )}

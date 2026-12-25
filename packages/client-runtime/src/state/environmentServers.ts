@@ -59,6 +59,7 @@ export interface ServerConfigSubscriptionOptions {
   readonly sparseSettings?: boolean;
   readonly environmentThemes?: boolean | ((target: ConnectionTarget) => boolean);
   readonly usageLimitSources?: boolean;
+  readonly cacheUsageLimitSources?: boolean;
   readonly hostPressure?: boolean;
   readonly usageLimitsCommand?: boolean;
   readonly providerCatalogsOnDemand?: boolean;
@@ -188,12 +189,16 @@ export const makeEnvironmentServerConfigState = Effect.fn("EnvironmentServerConf
       // Pressure is live-only.
       const {
         environmentThemes: _themes,
-        usageLimitSources: _sources,
+        usageLimitSources,
         lastEventLoopStall: _stall,
         hostPressure: _pressure,
         serverTime: _serverTime,
-        ...cacheable
+        ...base
       } = config;
+      const cacheable =
+        subscription.cacheUsageLimitSources && usageLimitSources
+          ? { ...base, usageLimitSources }
+          : base;
       if (lastPersisted !== undefined && sameCacheValue(lastPersisted, cacheable)) {
         return true;
       }

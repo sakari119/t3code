@@ -43,7 +43,10 @@ const serverConfigOptions = {
   modelCapabilityProfiles: true,
 };
 
-const layerClientState = ClientState.layer();
+const layerClientState = ClientState.layer({
+  ...serverConfigOptions,
+  cacheUsageLimitSources: true,
+});
 
 type ConnectionLayerSource =
   | typeof layerClientState

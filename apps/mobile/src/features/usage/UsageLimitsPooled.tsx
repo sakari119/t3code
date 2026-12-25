@@ -1,4 +1,5 @@
 import { usageLimitsShowUsedAtom } from "../../state/preferences";
+import { SavedUsage } from "./SavedUsage";
 import { quotaPoolTotals } from "@t3tools/shared/usageLimitHistory";
 import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
@@ -859,6 +860,14 @@ export function UsageLimitsSection({
   const gt = useGT();
   return (
     <View className="gap-3">
+      {[...selected].map(([id, { connection, entry, serverConfig }]) => {
+        if (connection.phase === "connected" || !serverConfig) return null;
+        const at = Math.max(
+          ...serverConfig.providers.map((p) => Date.parse(p.usageLimits?.checkedAt ?? "") || 0),
+          ...(serverConfig.usageLimitSources ?? []).map((s) => Date.parse(s.checkedAt) || 0),
+        );
+        return at > 0 ? <SavedUsage key={id} at={at} label={entry.target.label} /> : null;
+      })}
       {pools.length === 0 &&
       notices.length === 0 &&
       failedLabels.length === 0 &&
@@ -1041,6 +1050,10 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
           </Text>
         ) : (
           <>
+            {account.redeem &&
+            selected.get(account.redeem.environmentId)?.connection.phase !== "connected" ? (
+              <SavedUsage at={account.limits.checkedAt} />
+            ) : null}
             <View className="gap-2">
               <View className="flex-row items-center gap-2">
                 <ProviderIcon provider={account.driver} size={24} />

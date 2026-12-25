@@ -2,6 +2,14 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { vi } from "vite-plus/test";
+import {
+  UsageDay,
+  USAGE_CONTRACT_VERSION,
+  type UsageSummary,
+  type UsageSummaryInput,
+} from "@t3tools/contracts";
+import { layer as queryStore } from "../connection/pull-request-cache-store";
+import { offlineSummary, offlineAttribution, usagePersistence } from "./usage-cache";
 
 const openDatabaseAsync = vi.hoisted(() => vi.fn());
 
@@ -9,11 +17,11 @@ vi.mock("expo-sqlite", () => ({ openDatabaseAsync }));
 
 import * as MobileDatabase from "./mobile-database";
 
-describe("offline pull request cache", () => {
+describe("offline client cache", () => {
   const environmentId = "cached-environment" as import("@t3tools/contracts").EnvironmentId;
   const otherEnvironment = "other-environment" as import("@t3tools/contracts").EnvironmentId;
 
-  async function sqliteDatabase() {
+  async function sqliteDatabase(reopen = false) {
     const { DatabaseSync } = await import("node:sqlite");
     const sqlite = new DatabaseSync(":memory:");
     sqlite.exec("PRAGMA user_version = 1");
@@ -35,12 +43,123 @@ describe("offline pull request cache", () => {
       },
     };
     openDatabaseAsync.mockResolvedValueOnce(database);
+    if (reopen) openDatabaseAsync.mockResolvedValueOnce(database);
     return sqlite;
   }
 
+  it.effect("restores usage by machine and model filter after a date change", () =>
+    Effect.gen(function* () {
+      yield* Effect.promise(() => sqliteDatabase(true));
+      let database = yield* MobileDatabase.make;
+      const input: UsageSummaryInput = {
+        sinceDay: UsageDay.make("2026-12-01"),
+        untilDay: UsageDay.make("2026-12-30"),
+        resolution: "day",
+        timeZone: "UTC",
+      };
+      const bucket = {
+        day: input.untilDay,
+        provider: "claude",
+        model: "claude-fable-5",
+        totals: {
+          uncachedInputTokens: 23,
+          cachedInputTokens: 0,
+          cacheCreationTokens: 0,
+          outputTokens: 5,
+          reasoningTokens: 0,
+        },
+        costUsd: 0.35,
+        cacheSavingsUsd: 0,
+        costSource: "modelPriced",
+        records: 1,
+        unpricedRecords: 0,
+        sessions: 1,
+      } as const;
+      const summary: UsageSummary = {
+        ...input,
+        contractVersion: USAGE_CONTRACT_VERSION,
+        readAt: "2026-12-30T09:00:00Z",
+        buckets: [{ ...bucket, day: input.sinceDay }, bucket],
+        sources: [],
+        pricing: { status: "fresh", source: "test", fetchedAt: null, knownModels: 1 },
+        scanDurationMs: 1,
+      };
+      const key = JSON.stringify(["summary", input]);
+      const week = {
+        ...input,
+        sinceDay: UsageDay.make("2026-12-25"),
+        untilDay: UsageDay.make("2026-12-31"),
+      };
+      const withStore = <A, E>(effect: Effect.Effect<A, E>) =>
+        effect.pipe(
+          Effect.provide(queryStore),
+          Effect.provideService(MobileDatabase.MobileDatabase, database),
+        );
+      yield* withStore(usagePersistence.summary.save(environmentId, key, summary));
+      yield* withStore(
+        usagePersistence.summary.save(environmentId, key, {
+          ...summary,
+          buckets: [],
+          notModified: true,
+        }),
+      );
+      database = yield* MobileDatabase.make;
+      expect((yield* withStore(offlineSummary(environmentId, week)))?.buckets).toEqual([bucket]);
+      expect(yield* withStore(offlineSummary(otherEnvironment, week))).toBeNull();
+      expect(
+        yield* withStore(
+          offlineSummary(environmentId, {
+            ...week,
+            modelFilter: { include: [{ model: "other" }] },
+          }),
+        ),
+      ).toBeNull();
+      expect(yield* withStore(offlineAttribution(environmentId, input))).toBeNull();
+      yield* withStore(
+        usagePersistence.attribution.save(environmentId, key, {
+          ...summary,
+          buckets: [{ ...bucket, ownership: { kind: "assigned", subjectKey: "thread:chat" } }],
+          subjects: [],
+          projects: [],
+          links: [],
+        }),
+      );
+      expect(
+        (yield* withStore(offlineAttribution(environmentId, week)))?.buckets[0]?.ownership,
+      ).toEqual({ kind: "assigned", subjectKey: "thread:chat" });
+      yield* database.clearCacheKind(environmentId, "pull-request");
+      expect((yield* database.inspectCaches)[0]).toMatchObject({ kind: "usage", recordCount: 2 });
+      const hourly = {
+        ...input,
+        resolution: "hour" as const,
+        sinceDay: UsageDay.make("2026-12-29"),
+        sinceTime: "2026-12-29T09:00:00Z",
+        untilTime: "2026-12-30T09:00:00Z",
+      };
+      yield* withStore(
+        usagePersistence.summary.save(environmentId, JSON.stringify(["summary", hourly]), {
+          ...summary,
+          sinceDay: hourly.sinceDay,
+          buckets: [{ ...bucket, hourStart: "2026-12-30T08:00:00Z" }],
+        }),
+      );
+      expect(
+        (yield* withStore(
+          offlineSummary(environmentId, {
+            ...hourly,
+            sinceTime: "2026-12-29T09:15:00Z",
+            untilTime: "2026-12-30T09:15:00Z",
+          }),
+        ))?.buckets,
+      ).toEqual([{ ...bucket, hourStart: "2026-12-30T08:00:00Z" }]);
+      yield* database.clearEnvironmentCache(environmentId);
+      expect(yield* withStore(offlineSummary(environmentId, week))).toBeNull();
+    }),
+  );
+
   it.effect("restores saved records and clears them with the environment", () =>
     Effect.gen(function* () {
-      yield* Effect.promise(sqliteDatabase);
+      yield* Effect.promise(() => sqliteDatabase());
       const database = yield* MobileDatabase.make;
       yield* database.saveCache(environmentId, "pull-request", "v1:list", 1, '{"entries":[]}');
       yield* database.saveCache(otherEnvironment, "pull-request", "v1:list", 1, "other");
@@ -61,7 +180,7 @@ describe("offline pull request cache", () => {
     "trims pull-request caches by expiry, count, and UTF-8 bytes without touching other scopes",
     () =>
       Effect.gen(function* () {
-        const sqlite = yield* Effect.promise(sqliteDatabase);
+        const sqlite = yield* Effect.promise(() => sqliteDatabase());
         const database = yield* MobileDatabase.make;
         const now = 1_700_000_000_000;
         using _now = vi.spyOn(Date, "now").mockReturnValue(now);

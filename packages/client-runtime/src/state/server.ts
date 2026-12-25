@@ -21,6 +21,9 @@ import {
   resolveProviderInstanceEnabled,
   shouldRecommendDatabaseCompaction,
   USAGE_CONTRACT_VERSION,
+  type UsageAttribution,
+  type UsageLimitHistory,
+  type HostResourcesSnapshot,
   UsageSummary,
   type UsageSummaryInput,
   type WorkflowRunsAboutInput,
@@ -1024,6 +1027,12 @@ export function createServerEnvironmentAtoms<R, E>(
     ) => Atom.Atom<ServerConfig | null>;
     /** Machine refresh replies carry no providers; the config stream already delivers them. */
     readonly omitRefreshedProviders?: boolean;
+    readonly usagePersistence?: {
+      readonly summary: QueryPersistence<UsageSummary>;
+      readonly attribution: QueryPersistence<UsageAttribution>;
+      readonly history: QueryPersistence<UsageLimitHistory>;
+      readonly host: QueryPersistence<HostResourcesSnapshot>;
+    };
   },
 ) {
   const configScheduler = createAtomCommandScheduler();
@@ -1666,6 +1675,7 @@ export function createServerEnvironmentAtoms<R, E>(
     /** The same snapshot, refreshed while a thread's details card shows machine load. */
     liveHostResources: createEnvironmentQueryAtomFamily(runtime, {
       label: "environment-data:server:live-host-resources",
+      ...(options.usagePersistence && { persistence: options.usagePersistence.host }),
       idleTtlMs: 0,
       staleTimeMs: 15_000,
       refreshIntervalMs: 15_000,
@@ -1739,7 +1749,7 @@ export function createServerEnvironmentAtoms<R, E>(
     // allow the server to reuse a recent superset scan; explicit Refresh forces a fresh scan.
     usageSummary: createEnvironmentQueryAtomFamily(runtime, {
       label: "environment-data:server:usage-summary",
-      persistence: usageSummaryPersistence,
+      persistence: options.usagePersistence?.summary ?? usageSummaryPersistence,
       staleTimeMs: USAGE_STALE_TIME_MS,
       idleTtlMs: USAGE_IDLE_TTL_MS,
       refreshTrigger: ({ environmentId }: { readonly environmentId: EnvironmentId }) =>
@@ -1808,12 +1818,14 @@ export function createServerEnvironmentAtoms<R, E>(
     // panels are open.
     usageAttribution: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:usage-attribution",
+      ...(options.usagePersistence && { persistence: options.usagePersistence.attribution }),
       tag: WS_METHODS.serverGetUsageAttribution,
       staleTimeMs: 60_000,
       refreshIntervalMs: 60_000,
     }),
     usageLimitHistory: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:usage-limit-history",
+      ...(options.usagePersistence && { persistence: options.usagePersistence.history }),
       tag: WS_METHODS.serverGetUsageLimitHistory,
       staleTimeMs: 60_000,
       refreshIntervalMs: 5 * 60_000,
