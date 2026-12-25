@@ -92,7 +92,12 @@ export function CollapsibleUserMessageBody(props: {
 
   return (
     <View>
-      <View style={clipped ? { maxHeight: FOLDED_HEIGHT, overflow: "scroll" } : undefined}>
+      {/* Keep this native view when measurement removes the clip. On Android, Fabric can
+          lose the parent if it flattens and recreates the view during send (react-native#60018). */}
+      <View
+        collapsable={false}
+        style={clipped ? { maxHeight: FOLDED_HEIGHT, overflow: "scroll" } : undefined}
+      >
         <View
           ref={contentRef}
           onLayout={(event: LayoutChangeEvent) => {
