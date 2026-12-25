@@ -153,6 +153,9 @@ import {
   type ThreadUnavailableReason,
 } from "./thread-route-hydration";
 import { ThreadHeader } from "./ThreadHeader";
+import { ThreadUsageSheet } from "../usage/ThreadUsageSheet";
+import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
+import { useNowMinuteMs } from "../../lib/clock";
 import { resumeThread } from "@t3tools/client-runtime/state/resume-thread";
 import {
   useAndroidWorkspaceBack,
@@ -1536,17 +1539,22 @@ function ThreadRouteContent(
   const canShowSideChats = canShowActivity && sideChats.length > pendingSideChats.length;
   const [activity, setActivity] = useState<{
     thread: string | null;
-    kind: "side-chats" | "background";
+    kind: "side-chats" | "background" | "usage";
   } | null>(null);
   if (
     activity &&
     (activity.thread !== routeThreadIdentity ||
-      (activity.kind === "side-chats" ? !canShowSideChats : !canShowBackground))
+      (activity.kind === "side-chats"
+        ? !canShowSideChats
+        : activity.kind === "background"
+          ? !canShowBackground
+          : !selectedThread))
   ) {
     setActivity(null);
   }
   const hideActivity = () => setActivity(null);
-  const toggleActivity = (kind: "side-chats" | "background") =>
+  const usageNow = useNowMinuteMs(activity?.kind === "usage");
+  const toggleActivity = (kind: "side-chats" | "background" | "usage") =>
     setActivity((current) =>
       current?.kind === kind ? null : { thread: routeThreadIdentity, kind },
     );
@@ -1554,6 +1562,15 @@ function ThreadRouteContent(
     props.inspectorPresentation ? null : selectedThreadDetailRef,
   );
   const activityItems: AppBarMenuItem[] = [];
+  if (selectedThread) {
+    activityItems.push({
+      id: "thread-usage",
+      title: gt`Chat usage`,
+      icon: "chart.bar.xaxis",
+      selected: activity?.kind === "usage",
+      onPress: () => toggleActivity("usage"),
+    });
+  }
   if (hasSubagents && !props.inspectorPresentation) {
     activityItems.push({
       id: "thread-agents",
@@ -1609,6 +1626,20 @@ function ThreadRouteContent(
   return (
     <>
       {inspectorHeader}
+      {activity?.kind === "usage" ? (
+        <ThreadUsageSheet
+          environmentId={selectedThread.environmentId}
+          threadId={selectedThread.id}
+          report={collectProviderUsageLimits(
+            selectedThread.modelSelection.instanceId,
+            serverConfig?.providers ?? [],
+            serverConfig?.usageLimitSources ?? [],
+            usageNow,
+            selectedThread.modelSelection.model,
+          )}
+          onClose={hideActivity}
+        />
+      ) : null}
       {!props.inspectorPresentation && inspectorContent ? (
         <Inspector
           // A route's own inspector (files) opens once per thread; going back keeps the user's choice.
@@ -1638,6 +1669,8 @@ function ThreadRouteContent(
               originLabel={headerOriginLabel}
               gitControls={threadGitControlProps}
               activityMenu={activityMenu}
+              usageThreadId={selectedThread.id}
+              onShowUsage={() => toggleActivity("usage")}
               hasThreadCwd={selectedThreadCwd !== null}
               cwd={requiresWorktreePath ? selectedThreadWorktreePath : selectedThreadCwd}
               inspectorMode={inspectorMode}

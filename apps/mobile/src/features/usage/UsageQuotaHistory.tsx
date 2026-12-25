@@ -39,7 +39,7 @@ import { Menu } from "../../components/ui/Menu";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { usageLimitsShowUsedAtom } from "../../state/preferences";
 import { serverEnvironment } from "../../state/server";
-import { UsageQuotaAttribution } from "./UsageQuotaAttribution";
+import { GraphChatUsage, UsageQuotaAttribution } from "./UsageQuotaAttribution";
 
 const DAY_MS = 86_400_000;
 const COMPARISON_HEIGHT = 72;
@@ -256,6 +256,24 @@ export function UsageQuotaHistory({
   const clipId = `quota-plot-${useId().replace(/:/g, "")}`;
   const first = lines[0];
   if (!first) return null;
+  const inspection = (line: typeof first, atMs: number) => ({
+    pool: line.pool,
+    history: line,
+    atMs,
+    now,
+    scopeEligible: line.scopeEligible ?? false,
+    environmentIds: [
+      ...new Set(
+        line.pool.members.flatMap(({ account }) =>
+          account.environments.length
+            ? account.environments.map(({ environmentId }) => environmentId)
+            : account.redeem
+              ? [account.redeem.environmentId]
+              : [],
+        ),
+      ),
+    ].sort(),
+  });
   const capacity = 100;
   const height = compact ? COMPARISON_HEIGHT : PROVIDER_HEIGHT;
   const top = 0;
@@ -785,22 +803,17 @@ export function UsageQuotaHistory({
           <Text className="text-2xs text-foreground-muted">{axisTime(to)}</Text>
         </View>
       </View>
+      {!compact ? (
+        <GraphChatUsage
+          inspection={inspectAt === null ? null : inspection(first, inspectAt)}
+          onPress={() => setSummary({ line: first, atMs: inspectAt ?? now })}
+        />
+      ) : null}
       {summary ? (
         <UsageQuotaAttribution
           title={summary.line.label}
           onClose={() => setSummary(null)}
-          pool={summary.line.pool}
-          environmentIds={[
-            ...new Set(
-              summary.line.pool.members.flatMap(({ account }) =>
-                account.environments.map(({ environmentId }) => environmentId),
-              ),
-            ),
-          ].sort()}
-          history={summary.line}
-          atMs={summary.atMs}
-          now={now}
-          scopeEligible={summary.line.scopeEligible ?? false}
+          {...inspection(summary.line, summary.atMs)}
         />
       ) : null}
     </View>

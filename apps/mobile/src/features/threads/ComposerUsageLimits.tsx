@@ -1,5 +1,7 @@
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
-import type { EnvironmentId, UsageLimitsReport } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId, UsageLimitsReport } from "@t3tools/contracts";
+import { useState } from "react";
+import { ThreadUsageSheet } from "../usage/ThreadUsageSheet";
 import { T, useGT } from "gt-react-native";
 import { Pressable, ScrollView, View } from "react-native";
 
@@ -10,15 +12,18 @@ import { AccountLimits, ResetCredits } from "../usage/UsageLimitsSection";
 export function ComposerUsageLimits({
   report,
   environmentId,
+  threadId,
   maxHeight,
   onClose,
 }: {
   readonly report: UsageLimitsReport;
   readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
   readonly maxHeight: number;
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const [showChat, setShowChat] = useState(false);
   const now = Date.parse(report.createdAt);
   const close = (
     <Pressable
@@ -93,7 +98,24 @@ export function ComposerUsageLimits({
             {notice}
           </Text>
         ))}
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setShowChat(true)}
+          className="min-h-11 flex-row items-center gap-2 border-t border-border-subtle px-4"
+        >
+          <SymbolView name="chart.bar.xaxis" size={16} tintColorClassName="accent-icon" />
+          <Text className="flex-1 text-sm font-t3-medium text-foreground">{gt`Chat usage`}</Text>
+          <SymbolView name="chevron.right" size={12} tintColorClassName="accent-chevron" />
+        </Pressable>
       </ScrollView>
+      {showChat ? (
+        <ThreadUsageSheet
+          environmentId={environmentId}
+          threadId={threadId}
+          report={report}
+          onClose={() => setShowChat(false)}
+        />
+      ) : null}
     </View>
   );
 }

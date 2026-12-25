@@ -194,6 +194,7 @@ export function AccountLimits(props: {
   readonly dense?: boolean;
   readonly trailing?: ReactNode;
   readonly footer?: ReactNode;
+  readonly renderWindowUsage?: (window: ServerProviderUsageWindow) => ReactNode;
 }) {
   const { limits, now, dense = false } = props;
   const providerColor = useBarColor(props.driver);
@@ -229,7 +230,10 @@ export function AccountLimits(props: {
       ) : (
         <View className="gap-3">
           {limits.windows.map((window) => (
-            <WindowRow key={window.id} window={window} color={color} now={now} />
+            <View key={window.id} className="gap-2">
+              <WindowRow window={window} color={color} now={now} />
+              {props.renderWindowUsage?.(window)}
+            </View>
           ))}
         </View>
       )}

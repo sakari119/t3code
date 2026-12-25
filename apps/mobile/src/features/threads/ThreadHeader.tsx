@@ -8,7 +8,8 @@ import {
   threadTitleActions,
   threadTitleDeadline,
 } from "@t3tools/client-runtime/state/thread-list";
-import { AuthOrchestrationOperateScope, EnvironmentId } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import { ThreadMenuStats } from "./ThreadMenuStats";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 
@@ -47,6 +48,8 @@ export function ThreadHeader(props: {
   readonly subtitleAccent?: boolean;
   readonly gitControls: ThreadGitControlsProps;
   readonly activityMenu?: AppBarMenu | null;
+  readonly usageThreadId?: ThreadId;
+  readonly onShowUsage?: () => void;
   readonly onReturnToThread?: () => void;
   readonly draft?: boolean;
   readonly hasThreadCwd: boolean;
@@ -163,10 +166,29 @@ export function ThreadHeader(props: {
       : (gitMenu ?? props.activityMenu);
   const menus = [threadMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu != null);
 
+  const { usageThreadId, onShowUsage } = props;
   const bar = (
     <AppBar
       title={props.title}
-      titleMenu={{ items: titleMenu, paneWidth: panes.contentPaneWidth }}
+      titleMenu={{
+        items: titleMenu,
+        paneWidth: panes.contentPaneWidth,
+        ...(usageThreadId && onShowUsage
+          ? {
+              identity: JSON.stringify([environmentId, usageThreadId]),
+              renderHeader: (close: () => void) => (
+                <ThreadMenuStats
+                  environmentId={environmentId}
+                  threadId={usageThreadId}
+                  onPress={() => {
+                    close();
+                    onShowUsage();
+                  }}
+                />
+              ),
+            }
+          : {}),
+      }}
       subtitle={props.subtitle}
       subtitleAccent={props.subtitleAccent}
       onBackToList={goBack}

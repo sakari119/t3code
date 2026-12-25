@@ -5,12 +5,32 @@ import {
   type ServerProviderResetCredits,
 } from "@t3tools/contracts";
 import { dueForReset, resetTargets } from "./resetCreditSchedule";
+import { activeLimitInput } from "./threadLimitUsage";
 import { environmentIdsKey } from "@t3tools/client-runtime/state/usage";
 import * as Cause from "effect/Cause";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 type RefreshResult = AsyncResult.AsyncResult<void, string>;
+
+it("uses the exact active reset window for thread usage, including partial hours", () => {
+  const window = {
+    id: "session",
+    kind: "session",
+    label: "Session",
+    usedPercent: 20,
+    windowDurationMins: 300,
+    resetsAt: "2026-12-25T10:13:00+11:00",
+  } as const;
+  const now = Date.parse("2026-12-24T22:00:00Z");
+  expect(activeLimitInput(window, now)).toMatchObject({
+    sinceTime: "2026-12-24T18:13:00.000Z",
+    untilTime: "2026-12-24T23:13:00.000Z",
+  });
+  expect(activeLimitInput(window, Date.parse(window.resetsAt))).toBeNull();
+  expect(activeLimitInput(window, now - 5 * 3600000)).toBeNull();
+  expect(activeLimitInput({ ...window, windowDurationMins: 0 }, now)).toBeNull();
+});
 
 it("permits a scheduled reset only in the last five minutes of the selected grant", () => {
   const now = Date.parse("2026-12-24T00:00:00Z");

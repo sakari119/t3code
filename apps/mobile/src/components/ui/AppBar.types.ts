@@ -80,6 +80,8 @@ export interface AppBarSearch {
 export interface AppBarProps {
   readonly title: string;
   readonly titleMenu?: {
+    readonly renderHeader?: (close: () => void) => ReactNode;
+    readonly identity?: string;
     readonly items: ReadonlyArray<AppBarMenuItem>;
     readonly paneWidth: number;
   };

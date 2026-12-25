@@ -42,6 +42,7 @@ type OverlayFrame = {
 
 export type AndroidAnchoredMenuProps = {
   readonly actions: readonly MenuAction[];
+  readonly renderHeader?: ((close: () => void) => ReactNode) | undefined;
   readonly title?: string;
   readonly onPressAction?: MenuComponentProps["onPressAction"];
   readonly accessibilityLabel?: AccessibilityProps["accessibilityLabel"];
@@ -187,9 +188,9 @@ export function AndroidAnchoredMenu(props: AndroidAnchoredMenuProps) {
     });
   };
 
-  // Only the in-window (keyboard) presentation needs this; the native popup
-  // handles back itself.
-  useHardwareBack(anchor?.keyboardWasVisible === true, () => {
+  // The native popup handles back itself. Rich headers need the in-window menu.
+  const inline = anchor?.keyboardWasVisible === true || props.renderHeader !== undefined;
+  useHardwareBack(anchor !== null && inline, () => {
     if (path.length > 0) {
       setPath((current) => current.slice(0, -1));
     } else {
@@ -219,7 +220,9 @@ export function AndroidAnchoredMenu(props: AndroidAnchoredMenuProps) {
           anchorX: local.x,
           anchorWidth: local.width,
           overlayWidth: overlay.width,
-          desiredWidth: desiredMenuWidth,
+          desiredWidth: props.renderHeader
+            ? Math.max(desiredMenuWidth, 320 * scale)
+            : desiredMenuWidth,
           margin: SCREEN_MARGIN,
           hinge: windowHinge && { x: windowHinge.x - overlay.x, width: windowHinge.width },
         });
@@ -253,7 +256,7 @@ export function AndroidAnchoredMenu(props: AndroidAnchoredMenuProps) {
   // The native popup is hosted on the trigger, so Compose re-places it whenever the trigger moves,
   // as a composer does when the keyboard rises or hides just after opening.
   const nativePopup =
-    local === null || anchor === null || anchor.keyboardWasVisible ? null : (
+    local === null || anchor === null || inline ? null : (
       <MenuPopup
         // Compose aligns to the trigger's start if it fits; hinge-safe triggers keep menus on their side.
         anchor={{
@@ -325,14 +328,14 @@ export function AndroidAnchoredMenu(props: AndroidAnchoredMenuProps) {
             onLayout={measureOverlay}
           >
             <Pressable accessible={false} className="absolute inset-0" onPress={close} />
-            {local === null || !anchor.keyboardWasVisible ? null : (
+            {local === null || !inline ? null : (
               <View
                 // No entering animation: it freezes this frame before the Compose host reports its size.
                 className="absolute overflow-hidden bg-card-alt shadow-md"
                 style={{
                   left,
                   width: menuWidth,
-                  borderRadius: 4 * scale,
+                  borderRadius: (props.renderHeader ? 18 : 4) * scale,
                   ...verticalPlacement,
                 }}
               >
@@ -345,17 +348,20 @@ export function AndroidAnchoredMenu(props: AndroidAnchoredMenuProps) {
                   keyboardShouldPersistTaps="always"
                   showsVerticalScrollIndicator={false}
                 >
-                  <MenuPopup
-                    inline
-                    anchor={local}
-                    menuWidth={menuWidth}
-                    actions={levelActions}
-                    title={props.title}
-                    parent={parent}
-                    onPress={onPressItem}
-                    onBack={() => setPath((current) => current.slice(0, -1))}
-                    onClose={close}
-                  />
+                  {parent === null ? props.renderHeader?.(close) : null}
+                  {levelActions.length > 0 ? (
+                    <MenuPopup
+                      inline
+                      anchor={local}
+                      menuWidth={menuWidth}
+                      actions={levelActions}
+                      title={props.title}
+                      parent={parent}
+                      onPress={onPressItem}
+                      onBack={() => setPath((current) => current.slice(0, -1))}
+                      onClose={close}
+                    />
+                  ) : null}
                 </ScrollView>
               </View>
             )}
