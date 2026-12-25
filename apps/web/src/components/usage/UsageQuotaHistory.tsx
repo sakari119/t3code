@@ -54,13 +54,15 @@ export function useQuotaControls() {
 
 type Controls = ReturnType<typeof useQuotaControls>;
 
-function ForecastSelect<Value extends number>({
+export function QuotaSelect<Value extends number | string>({
   label,
+  compactValue,
   value,
   onChange,
   items,
 }: {
   readonly label: string;
+  readonly compactValue?: string;
   readonly value: Value;
   readonly onChange: (value: Value) => void;
   readonly items: Array<{ value: Value; label: string }>;
@@ -73,8 +75,14 @@ function ForecastSelect<Value extends number>({
         if (next !== null) onChange(next);
       }}
     >
-      <SelectTrigger size="compact" aria-label={label}>
-        <SelectValue />
+      <SelectTrigger
+        size="compact"
+        variant="plain"
+        className="max-w-full"
+        aria-label={label}
+        title={label}
+      >
+        <SelectValue>{compactValue}</SelectValue>
       </SelectTrigger>
       <SelectPopup>
         {items.map((item) => (
@@ -98,12 +106,11 @@ export function QuotaControls({ controls }: { readonly controls: Controls }) {
     setMultiplier,
     showPace,
     setShowPace,
-    zoom,
     setZoom,
   } = controls;
   return (
-    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      <ForecastSelect
+    <div className="flex items-center justify-between gap-1 text-xs font-medium text-foreground tabular-nums">
+      <QuotaSelect
         label={gt`History`}
         value={rangeDays}
         onChange={(days) => {
@@ -115,15 +122,15 @@ export function QuotaControls({ controls }: { readonly controls: Controls }) {
           label: `${value}d`,
         }))}
       />
-      <span>{gt`Drain`}</span>
-      <ForecastSelect
+      <QuotaSelect
         label={gt`Drain`}
         value={hours}
         onChange={setHours}
         items={([1, 3, 6, 12, 24] as const).map((value) => ({ value, label: `${value}h` }))}
       />
-      <ForecastSelect
+      <QuotaSelect
         label={gt`Future usage`}
+        compactValue={`${multiplier}×`}
         value={multiplier}
         onChange={setMultiplier}
         items={[
@@ -133,22 +140,13 @@ export function QuotaControls({ controls }: { readonly controls: Controls }) {
           { value: 2, label: gt`Double the rate` },
         ]}
       />
-      <label className="ms-auto flex items-center gap-2">
-        {gt`Pace line`}
-        <Switch
-          size="sm"
-          aria-label={gt`Pace line`}
-          checked={showPace}
-          onCheckedChange={setShowPace}
-        />
-      </label>
-      <Button
-        size="xs"
-        variant="ghost"
-        className={zoom ? "" : "invisible"}
-        disabled={!zoom}
-        onClick={() => setZoom(null)}
-      >{gt`Reset zoom`}</Button>
+      <Switch
+        size="sm"
+        aria-label={gt`Pace line`}
+        title={gt`Pace line`}
+        checked={showPace}
+        onCheckedChange={setShowPace}
+      />
     </div>
   );
 }
@@ -705,7 +703,14 @@ export function UsageQuotaHistory({
       {last ? (
         <div className="relative mt-1 flex justify-between text-2xs text-muted-foreground">
           <span>{time(from)}</span>
-          {x(now) > 80 && x(now) < plotWidth - 80 ? (
+          {zoom ? (
+            <Button
+              size="xs"
+              variant="ghost"
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+              onClick={() => setZoom(null)}
+            >{gt`Reset zoom`}</Button>
+          ) : x(now) > 80 && x(now) < plotWidth - 80 ? (
             <span className="absolute -translate-x-1/2" style={{ left: x(now) }}>{gt`Now`}</span>
           ) : null}
           <span>{time(to)}</span>

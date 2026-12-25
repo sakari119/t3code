@@ -54,12 +54,16 @@ import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { providerClients } from "../settings/providerDriverMeta";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
 import { Button } from "../ui/button";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { OpenAI } from "../Icons";
 import { Alert, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { PaceIcon, ResetCreditDialog, barColor, usePaceMark, useResetCredit } from "./UsageLimits";
-import { UsageQuotaHistory, QuotaControls, useQuotaControls } from "./UsageQuotaHistory";
+import {
+  UsageQuotaHistory,
+  QuotaControls,
+  QuotaSelect,
+  useQuotaControls,
+} from "./UsageQuotaHistory";
 import { ResetForecast, ResetForecastContext } from "./ResetForecast";
 import { useUsageInterfaceOption } from "./usageInterface";
 import {
@@ -863,32 +867,18 @@ function ProviderComparison({
                   </span>
                   <GraphTimers pool={selected.window} now={now} />
                 </div>
-                <div className="pointer-events-auto max-w-[42%] self-start truncate">
+                <div className="pointer-events-auto flex h-7 max-w-[42%] items-center self-start">
                   {items.length > 1 ? (
-                    <Select
+                    <QuotaSelect
+                      label={label}
                       items={items}
                       value={selected.value}
-                      onValueChange={(value) => {
-                        if (value !== null)
-                          setSelection((previous) => ({ ...previous, [driver]: value }));
-                      }}
-                    >
-                      <SelectTrigger
-                        size="compact"
-                        aria-label={providerClients.get(driver)?.label ?? String(driver)}
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectPopup>
-                        {items.map((item) => (
-                          <SelectItem key={item.value} value={item.value}>
-                            {item.label}
-                          </SelectItem>
-                        ))}
-                      </SelectPopup>
-                    </Select>
+                      onChange={(value) =>
+                        setSelection((previous) => ({ ...previous, [driver]: value }))
+                      }
+                    />
                   ) : (
-                    <span>{selected.label}</span>
+                    <span className="truncate">{selected.label}</span>
                   )}
                 </div>
               </div>

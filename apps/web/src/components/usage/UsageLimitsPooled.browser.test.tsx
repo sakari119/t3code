@@ -46,21 +46,8 @@ function claude(instanceId: string, usedPercent: number, resetsAt: string): Serv
   };
 }
 
-it.each([
-  ["default account resets first", "2026-01-03T00:00:00.000Z", "2026-01-07T00:00:00.000Z"],
-  ["second account resets first", "2026-01-07T00:00:00.000Z", "2026-01-03T00:00:00.000Z"],
-])("popover badges match the model picker when the %s", async (_, defaultReset, secondReset) => {
-  const providers = [
-    claude("claudeAgent", 88, defaultReset),
-    claude("claudeAgent_2", 0, secondReset),
-  ];
-  const entries = deriveProviderInstanceEntries(providers);
-  const [defaultBadge, secondBadge] = entries.map((entry) =>
-    resolveProviderInstanceInitials(entry, entries),
-  );
-  expect(defaultBadge).not.toBe(secondBadge);
-
-  await using screen = await render(
+function renderProviders(providers: ServerProvider[]) {
+  return render(
     <RegistryContext.Provider value={appAtomRegistry}>
       <UsageLimitsPooled
         now={now}
@@ -75,6 +62,76 @@ it.each([
       />
     </RegistryContext.Provider>,
   );
+}
+
+it("keeps forecast controls on one row and provider windows selectable on the graph", async () => {
+  const provider = claude("claudeAgent", 40, "2026-01-07T00:00:00.000Z");
+  const providers: ServerProvider[] = [
+    {
+      ...provider,
+      usageLimits: {
+        ...provider.usageLimits!,
+        windows: [
+          ...provider.usageLimits!.windows,
+          {
+            id: "five_hour",
+            kind: "session",
+            label: "Session",
+            usedPercent: 20,
+            resetsAt: "2026-01-01T05:00:00.000Z",
+            windowDurationMins: 300,
+          },
+        ],
+      },
+    },
+    {
+      ...provider,
+      driver: ProviderDriverKind.make("antigravity"),
+      instanceId: ProviderInstanceId.make("antigravity"),
+      displayName: "Antigravity",
+    },
+  ];
+  await using screen = await renderProviders(providers);
+  const history = screen.getByRole("combobox", { name: "History" }).first();
+  const drain = screen.getByRole("combobox", { name: "Drain" }).first();
+  const rate = screen.getByRole("combobox", { name: "Future usage" }).first();
+  const pace = screen.getByRole("switch", { name: "Pace line" }).first();
+  const windowPicker = screen.getByRole("combobox", { name: "Claude" });
+  await expect.element(rate).toHaveTextContent("1×");
+  await expect.element(windowPicker).toHaveTextContent("Weekly");
+  for (const width of [320, 960]) {
+    screen.container.style.width = `${width}px`;
+    const centers = [history, drain, rate, pace].map((control) => {
+      const rect = control.element().getBoundingClientRect();
+      return rect.y + rect.height / 2;
+    });
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(1);
+  }
+  expect(getComputedStyle(windowPicker.element()).borderWidth).toBe("0px");
+  expect(getComputedStyle(windowPicker.element()).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+  await rate.click();
+  await page.getByRole("option", { name: "Half the rate" }).click();
+  await expect.element(rate).toHaveTextContent("0.5×");
+  await windowPicker.click();
+  await page.getByRole("option", { name: "Session" }).click();
+  await expect.element(windowPicker).toHaveTextContent("Session");
+});
+
+it.each([
+  ["default account resets first", "2026-01-03T00:00:00.000Z", "2026-01-07T00:00:00.000Z"],
+  ["second account resets first", "2026-01-07T00:00:00.000Z", "2026-01-03T00:00:00.000Z"],
+])("popover badges match the model picker when the %s", async (_, defaultReset, secondReset) => {
+  const providers = [
+    claude("claudeAgent", 88, defaultReset),
+    claude("claudeAgent_2", 0, secondReset),
+  ];
+  const entries = deriveProviderInstanceEntries(providers);
+  const [defaultBadge, secondBadge] = entries.map((entry) =>
+    resolveProviderInstanceInitials(entry, entries),
+  );
+  expect(defaultBadge).not.toBe(secondBadge);
+
+  await using screen = await renderProviders(providers);
 
   const popoverBadge = async (segment: RegExp, left: string) => {
     // The first popover can cover the center of the next account bar.
