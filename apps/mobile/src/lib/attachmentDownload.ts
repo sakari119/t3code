@@ -4,6 +4,7 @@ import type { SharingOptions } from "expo-sharing";
 import { type M, getMessages, msg } from "gt-react-native";
 
 import { beginForegroundHandoff } from "./foreground-handoff";
+import { waitForTransferActivity, withFileTransfer } from "./fileTransfer";
 import { uuidv4 } from "./uuid";
 
 const ATTACHMENT_DOWNLOAD_DIRECTORY = "t3-attachment-downloads";
@@ -145,7 +146,7 @@ async function createCachedAttachmentFile(attachment: AttachmentFileMetadata) {
       sharing = true;
       try {
         const Sharing = await availableSharing(signal);
-        if (Sharing === null || disposed) return;
+        if (Sharing === null || !(await waitForTransferActivity(signal)) || disposed) return;
         const endHandoff = beginForegroundHandoff();
         try {
           const options: SharingOptions = {
@@ -205,9 +206,11 @@ export async function openAttachmentInViewer(input: {
     if (/^(file|content):/.test(input.uri)) {
       await new File(input.uri).copy(cached.file);
     } else {
-      await File.downloadFileAsync(input.uri, cached.file, { signal: input.signal });
+      await withFileTransfer(() =>
+        File.downloadFileAsync(input.uri, cached.file, { signal: input.signal }),
+      );
     }
-    if (input.signal.aborted) return;
+    if (!(await waitForTransferActivity(input.signal))) return;
     const endHandoff = beginForegroundHandoff();
     try {
       await requireNativeModule<{ openFile(uri: string, mimeType: string): Promise<void> }>(
@@ -258,7 +261,9 @@ export async function downloadAttachmentForPreview(input: {
         await cached.file.write(Uint8Array.from(bytes));
       }
     } else {
-      await File.downloadFileAsync(input.url, cached.file, { signal: input.signal });
+      await withFileTransfer(() =>
+        File.downloadFileAsync(input.url, cached.file, { signal: input.signal }),
+      );
     }
     if (input.signal.aborted) {
       cached.preview.dispose();
@@ -287,6 +292,7 @@ export async function saveFileToDirectory(input: {
 }): Promise<boolean> {
   if (input.signal.aborted) return false;
   const { Directory, File } = await import("expo-file-system");
+  if (!(await waitForTransferActivity(input.signal))) return false;
   const endHandoff = beginForegroundHandoff();
   let directory: Directory;
   try {

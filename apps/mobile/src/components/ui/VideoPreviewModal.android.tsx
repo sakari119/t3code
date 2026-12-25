@@ -1,6 +1,7 @@
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { videoMimeType } from "@t3tools/shared/video";
 import { T, useGT, useMessages } from "gt-react-native";
+import { useState } from "react";
 import { Modal, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -116,6 +117,9 @@ function OpenVideoPreviewModal(props: {
 }) {
   const gt = useGT();
   const { playback } = props;
+  // Keep the player and its position while a returning connection renews the signed URL.
+  const [opened, setOpened] = useState(false);
+  if (!opened && playback.uri !== null) setOpened(true);
   const insets = useSafeAreaInsets();
   const mediaActions = useMediaActions(playback.actionsSource, props.onRequestClose, {
     onAttachFile: props.onAttachFile,
@@ -141,7 +145,7 @@ function OpenVideoPreviewModal(props: {
           closeAccessibilityLabel={gt`Close video`}
           onClose={props.onRequestClose}
         />
-        {playback.uri === null && !playback.unavailable ? (
+        {!opened && playback.uri === null && !playback.unavailable ? (
           <View className="flex-1 items-center justify-center gap-3 px-6">
             <AppActivityIndicator color="#ffffff" />
             <AppText className="text-sm text-white/80">

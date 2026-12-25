@@ -23,11 +23,33 @@ import kotlinx.coroutines.withContext
 
 class T3NativeControlsModule : Module() {
   private var filePreviewPromise: Promise? = null
+  private val transfers = mutableSetOf<String>()
 
   @Suppress("TooGenericExceptionCaught") // Clear the pending promise before rethrowing.
   override fun definition() = ModuleDefinition {
     Name("T3NativeControls")
     Events("onApkProgress")
+
+    Function("beginFileTransfer") {
+      val id = java.util.UUID.randomUUID().toString()
+      synchronized(transfers) {
+        transfers.add(id)
+        TransferService.begin(requireNotNull(appContext.reactContext), id)
+      }
+      id
+    }
+    Function("endFileTransfer") { id: String ->
+      synchronized(transfers) {
+        if (transfers.remove(id)) TransferService.end(id)
+      }
+      Unit
+    }
+    OnDestroy {
+      synchronized(transfers) {
+        transfers.forEach(TransferService::end)
+        transfers.clear()
+      }
+    }
 
     Function("resetAlarmAccess") { ResetCreditAlarm.allowed(requireNotNull(appContext.reactContext)) }
     Function("requestResetAlarmAccess") { ResetCreditAlarm.request(requireNotNull(appContext.reactContext)) }

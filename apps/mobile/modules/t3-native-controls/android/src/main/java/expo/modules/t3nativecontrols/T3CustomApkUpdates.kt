@@ -8,6 +8,8 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.net.URL
 import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
@@ -56,6 +58,7 @@ internal object T3CustomApkUpdates {
     require(trusted.isNotEmpty() && signatures(candidate) == trusted) { "The APK signing certificate does not match this app." }
   }
 
+  @Synchronized
   fun prepare(context: Context, url: String, sha256: String, code: Long, size: Long, onProgress: (Int) -> Unit): String {
     require(context.packageName == "com.sakari119.t3custom") { "APK updates require the production app." }
     require(Regex("[a-f0-9]{64}").matches(sha256) && code > 0 && size in 1..MAX_BYTES) { "The update metadata is not valid." }
@@ -70,16 +73,55 @@ internal object T3CustomApkUpdates {
       return file.path
     }
     val temporary = File(directory, "$sha256.part")
+    directory.listFiles()?.filter { it != temporary && it.extension == "part" }?.forEach { it.delete() }
+    if (temporary.length() > size) temporary.delete()
+    var retries = 0
+    while (temporary.length() != size) {
+      try {
+        download(parsed, temporary, size, onProgress)
+      } catch (error: IOException) {
+        // Keep partial bytes for the next request. Validate the entire file before installation.
+        if (retries >= 2) throw error
+        retries += 1
+        Thread.sleep(1000L * retries)
+      }
+    }
+    try {
+      validate(context, temporary, sha256, code)
+      check(temporary.renameTo(file)) { "Could not store the verified APK." }
+      directory.listFiles()?.filter { it != file && it.extension == "apk" }?.forEach { it.delete() }
+      return file.path
+    } finally {
+      temporary.delete()
+    }
+  }
+
+  private fun download(parsed: URL, temporary: File, size: Long, onProgress: (Int) -> Unit) {
+    val offset = temporary.length()
     val connection = parsed.openConnection() as HttpsURLConnection
     connection.connectTimeout = 30000
     connection.readTimeout = 60000
+    connection.setRequestProperty("Accept-Encoding", "identity")
+    if (offset > 0) connection.setRequestProperty("Range", "bytes=$offset-")
     try {
-      require(connection.responseCode == 200) { "The APK download failed." }
+      val status = connection.responseCode
       require(connection.url.protocol == "https") { "The APK download requires HTTPS." }
+      if (status == 416 && offset > 0) {
+        check(temporary.delete()) { "Could not reset the partial update." }
+        throw IOException("The server rejected the requested range.")
+      }
+      if (status in 500..599 || status == 408) throw IOException("The update server did not respond.")
+      val append = status == 206
+      require(status == 200 || append) { "The APK download failed." }
+      if (append && connection.getHeaderField("Content-Range") != "bytes $offset-${size - 1}/$size") {
+        temporary.delete()
+        throw IOException("The server returned an unexpected byte range.")
+      }
       connection.inputStream.buffered().use { input ->
-        temporary.outputStream().buffered().use { output ->
+        // A server that ignores Range sends a full response. Replace the partial file.
+        FileOutputStream(temporary, append).buffered().use { output ->
           val buffer = ByteArray(65536)
-          var total = 0L
+          var total = if (append) offset else 0L
           var lastPercent = 0
           while (true) {
             val count = input.read(buffer)
@@ -93,16 +135,11 @@ internal object T3CustomApkUpdates {
               onProgress(percent)
             }
           }
-          require(total == size) { "The APK download is incomplete." }
+          if (total != size) throw IOException("The APK download is incomplete.")
         }
       }
-      validate(context, temporary, sha256, code)
-      check(temporary.renameTo(file)) { "Could not store the verified APK." }
-      directory.listFiles()?.filter { it != file && it.extension == "apk" }?.forEach { it.delete() }
-      return file.path
     } finally {
       connection.disconnect()
-      temporary.delete()
     }
   }
 

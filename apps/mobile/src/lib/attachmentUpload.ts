@@ -20,6 +20,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import { withFileTransfer } from "./fileTransfer";
 
 import { appAtomRegistry } from "../state/atom-registry";
 import { assetEnvironment } from "../state/assets";
@@ -251,18 +252,20 @@ async function uploadFileBytes(
     armStallCheck();
     let result: Awaited<ReturnType<typeof file.upload>>;
     try {
-      result = await file.upload(url, {
-        httpMethod: "POST",
-        uploadType: UploadType.BINARY_CONTENT,
-        headers: { "Content-Type": composerAttachmentWireMimeType(attachment) },
-        signal,
-        // Native events carry Int64 counts, which expo-modules-jsi delivers as BigInt despite the `number` type.
-        onProgress: ({ bytesSent, totalBytes }) => {
-          armStallCheck();
-          const total = Number(totalBytes);
-          if (total > 0) onProgress?.(Number(bytesSent) / total);
-        },
-      });
+      result = await withFileTransfer(() =>
+        file.upload(url, {
+          httpMethod: "POST",
+          uploadType: UploadType.BINARY_CONTENT,
+          headers: { "Content-Type": composerAttachmentWireMimeType(attachment) },
+          signal,
+          // Native events carry Int64 counts, which expo-modules-jsi delivers as BigInt despite the `number` type.
+          onProgress: ({ bytesSent, totalBytes }) => {
+            armStallCheck();
+            const total = Number(totalBytes);
+            if (total > 0) onProgress?.(Number(bytesSent) / total);
+          },
+        }),
+      );
     } catch (cause) {
       if (signal.aborted || !file.exists) throw cause;
       // A file that exists but cannot be read fails the same way on every attempt.

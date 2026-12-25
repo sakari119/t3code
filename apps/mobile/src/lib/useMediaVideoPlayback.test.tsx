@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@react-navigation/native", () => ({ useIsFocused: () => mocks.focused }));
 vi.mock("react-native", () => ({
-  Platform: { OS: "ios" },
+  Platform: { OS: process.env.T3_MOBILE_TEST_PLATFORM === "android" ? "android" : "ios" },
   StyleSheet: { absoluteFill: {} },
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   Pressable: ({
@@ -124,6 +124,7 @@ import { MediaVideoPlayer } from "../components/MediaVideoPlayer";
 
 function createPlayer() {
   let playing = false;
+  const statusListeners = new Set<(event: { status: string }) => void>();
   const listeners = new Set<() => void>();
   const playingListeners = new Set<(event: { isPlaying: boolean }) => void>();
   const setPlaying = (next: boolean) => {
@@ -133,6 +134,9 @@ function createPlayer() {
   };
   return {
     currentTime: 0,
+    seekBy(seconds: number) {
+      this.currentTime += seconds;
+    },
     status: "readyToPlay",
     get playing() {
       return playing;
@@ -140,7 +144,17 @@ function createPlayer() {
     play: vi.fn(() => setPlaying(true)),
     pause: vi.fn(() => setPlaying(false)),
     replaceAsync: vi.fn(() => mocks.replace()),
-    addListener(event: string, listener: (event: { isPlaying: boolean }) => void) {
+    fail() {
+      this.status = "error";
+      for (const listener of statusListeners) listener({ status: "error" });
+    },
+    addListener(event: string, listener: (event: { isPlaying: boolean; status?: string }) => void) {
+      if (event === "statusChange") {
+        const receive = ({ status }: { status: string }) =>
+          listener({ status, isPlaying: playing });
+        statusListeners.add(receive);
+        return { remove: () => statusListeners.delete(receive) };
+      }
       if (event === "playingChange") playingListeners.add(listener);
       return { remove: () => playingListeners.delete(listener) };
     },
@@ -276,4 +290,26 @@ it("pauses on screen blur and app inactivity without resuming on return", async 
     expect(player.currentTime).toBe(37);
   }
   expect(player.replaceAsync).toHaveBeenCalledTimes(1);
+});
+
+it("renews an interrupted stream only on Android and keeps the paused position", async () => {
+  const requests = process.env.T3_MOBILE_TEST_PLATFORM === "android" ? 2 : 1;
+  using screen = setup("files");
+  screen.render();
+  const player = await screen.open();
+  player.currentTime = 37;
+  screen.appState("background");
+  act(() => player.fail());
+  expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  mocks.replace.mockImplementation(async () => {
+    player.currentTime = 0;
+    player.status = "readyToPlay";
+  });
+  screen.appState("active");
+  await act(async () => {});
+  expect(mocks.refresh).toHaveBeenCalledTimes(requests);
+  expect(player.currentTime).toBe(37);
+  expect(player.playing).toBe(false);
+  act(() => player.fail());
+  expect(mocks.refresh).toHaveBeenCalledTimes(requests);
 });

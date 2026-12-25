@@ -3,7 +3,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import { useIsFocused } from "@react-navigation/native";
 import { T, useGT } from "gt-react-native";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { Platform, Pressable, View } from "react-native";
+import { AppState, Platform, Pressable, View } from "react-native";
 
 import { AppActivityIndicator } from "./ui/AppActivityIndicator";
 import { AppText } from "./ui/AppText";
@@ -16,6 +16,7 @@ import { type MediaActionsSource } from "../lib/mediaActionsSource";
 import { useMediaVideoPlayback } from "../lib/useMediaVideoPlayback";
 import { MediaActionsMenu } from "./MediaActionsMenu";
 import { createAudioPlaybackSession } from "../lib/audioSession";
+import { beginFileTransfer } from "../lib/fileTransfer";
 
 function LoadedMediaVideo(props: {
   readonly uri: string;
@@ -38,6 +39,30 @@ function LoadedMediaVideo(props: {
   const { active, fullscreen, createPlayRequest, onFullscreenEnter, onFullscreenExit } =
     useMediaVideoPlayback(player, props, playback);
   const previousPlaybackRequested = useRef(false);
+  const backgroundPosition = useRef<number | null>(null);
+  const recoveryPosition = useRef<number | null>(null);
+  const protectNetworkLoad = Platform.OS === "android" && /^https?:/i.test(props.uri);
+  const recover = useEffectEvent(() => {
+    if (backgroundPosition.current === null || AppState.currentState !== "active") return;
+    // Renew once per interruption. The user controls playback after a return.
+    recoveryPosition.current = player.currentTime || backgroundPosition.current;
+    backgroundPosition.current = null;
+    setAttempt((value) => value + 1);
+  });
+  const returned = useEffectEvent(() => {
+    if (loadState === "error" || player.status === "error") recover();
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Save the position before Android suspends a network stream.
+  useEffect(() => {
+    if (!protectNetworkLoad) return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background" && !fullscreen.current && player.status !== "error") {
+        backgroundPosition.current = player.currentTime;
+      }
+      if (state === "active") returned();
+    });
+    return () => subscription.remove();
+  }, [player, protectNetworkLoad, fullscreen]);
   const onPlaybackStart = useEffectEvent(() => props.onPlaybackStart?.());
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to native video player events to keep the shared audio session in step
   useEffect(() => {
@@ -58,7 +83,10 @@ function LoadedMediaVideo(props: {
     });
     const ended = player.addListener("playToEnd", () => playback.pause());
     const failed = player.addListener("statusChange", ({ status }) => {
-      if (status === "error") playback.pause();
+      if (status === "error") {
+        playback.pause();
+        recover();
+      }
     });
     return () => {
       subscription.remove();
@@ -78,12 +106,28 @@ function LoadedMediaVideo(props: {
     playback.pause();
     previousPlaybackRequested.current = false;
     await player.replaceAsync({ uri, contentType: "progressive" });
-    if (!signal.aborted && props.playRequested) await playIfUninterrupted();
+    if (signal.aborted) return;
+    if (recoveryPosition.current !== null) {
+      player.seekBy(recoveryPosition.current - player.currentTime);
+      recoveryPosition.current = null;
+    } else if (props.playRequested) await playIfUninterrupted();
   });
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads the video source into the native player and aborts the load on cleanup
   useEffect(() => {
     const controller = new AbortController();
+    // Android resolves replaceAsync when it starts preparation, before the first buffer is ready.
+    const release = protectNetworkLoad ? beginFileTransfer() : undefined;
+    const timeout = release ? setTimeout(release, 90_000) : undefined;
+    const finish = () => {
+      clearTimeout(timeout);
+      release?.();
+    };
+    const preparing = release
+      ? player.addListener("statusChange", ({ status }) => {
+          if (status === "readyToPlay" || status === "error") finish();
+        })
+      : null;
     // oxlint-disable-next-line react/set-state-in-effect -- Starting a native media load publishes pending before its async result.
     setLoadState("pending");
     // A renewed signature is used on Retry, not as a reason to reset the native player.
@@ -92,12 +136,20 @@ function LoadedMediaVideo(props: {
         if (!controller.signal.aborted) setLoadState("complete");
       },
       () => {
-        if (!controller.signal.aborted) setLoadState("error");
+        finish();
+        if (!controller.signal.aborted) {
+          setLoadState("error");
+          recover();
+        }
       },
     );
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      preparing?.remove();
+      finish();
+    };
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- A play request or Retry (attempt) reloads the source into the same player.
-  }, [player, props.playRequested, attempt]);
+  }, [player, props.playRequested, attempt, protectNetworkLoad]);
 
   return (
     <View collapsable={false} style={{ flex: 1 }}>

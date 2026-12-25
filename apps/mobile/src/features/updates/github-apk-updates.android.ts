@@ -6,6 +6,7 @@ import { applyApkUpdate, type ApkInstaller } from "./apkInstaller";
 import { DISTRIBUTION } from "@t3tools/shared/distribution";
 
 import * as Dialog from "../../components/ui/Dialog";
+import { waitForTransferActivity, withFileTransfer } from "../../lib/fileTransfer";
 import type { GithubApkUpdateOptions } from "./github-apk-updates.types";
 
 type ProgressModule = ApkInstaller & {
@@ -80,9 +81,16 @@ async function performCheck(options: GithubApkUpdateOptions): Promise<void> {
     await response.json(),
     Number(Application.nativeBuildVersion),
     options,
-    native,
-    () =>
-      new Promise<boolean>((resolve) =>
+    {
+      prepareApkUpdate: (...args) => withFileTransfer(() => native.prepareApkUpdate(...args)),
+      installApkUpdate: async (...args) => {
+        await waitForTransferActivity();
+        return native.installApkUpdate(...args);
+      },
+    },
+    async () => {
+      await waitForTransferActivity();
+      return new Promise<boolean>((resolve) =>
         Dialog.alert(
           m(msg("Update available")),
           m(msg("Download the new APK? Android will ask you to confirm installation.")),
@@ -92,7 +100,8 @@ async function performCheck(options: GithubApkUpdateOptions): Promise<void> {
           ],
           { cancelable: true, onDismiss: () => resolve(false) },
         ),
-      ),
+      );
+    },
   );
   if (started === "metadata") throw new Error(m(msg("The update metadata is not valid.")));
   if (started === "url") throw new Error(m(msg("The update URL is not valid.")));
