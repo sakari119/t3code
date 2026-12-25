@@ -1,13 +1,6 @@
-import {
-  EnvironmentId,
-  NodeId,
-  ProjectId,
-  ThreadId,
-  USAGE_CONTRACT_VERSION,
-  type UsageAttribution,
-  type UsageAttributedBucket,
-  type UsageDay,
-} from "@t3tools/contracts";
+import { EnvironmentId, NodeId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import { USAGE_CONTRACT_VERSION, type UsageDay } from "@t3tools/contracts/usage";
+import type { UsageAttribution, UsageAttributedBucket } from "@t3tools/contracts/usageAttribution";
 import { describe, expect, it } from "vite-plus/test";
 import { buildUsageAttribution } from "./usageAttribution.ts";
 import { buildUsageDetails } from "./usageDetails.ts";

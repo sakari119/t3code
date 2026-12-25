@@ -13,7 +13,7 @@ import {
   type FleetRect,
   type FleetRouteState,
 } from "@t3tools/client-runtime/environments-map";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";

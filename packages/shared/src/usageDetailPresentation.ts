@@ -1,8 +1,6 @@
-import type {
-  ServerProvider,
-  UsageLimitSourceSnapshots,
-  UsageProviderKind,
-} from "@t3tools/contracts";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { UsageLimitSourceSnapshots } from "@t3tools/contracts/providerUsageLimits";
+import type { UsageProviderKind } from "@t3tools/contracts/usage";
 import type { buildUsageDetails } from "./usageDetails.ts";
 import * as DateTime from "effect/DateTime";
 import { mSource, msg, type M } from "gt-i18n";

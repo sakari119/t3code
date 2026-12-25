@@ -1,5 +1,5 @@
 import { editedIcon, iconDraft } from "@t3tools/client-runtime/thread-group-editor";
-import type { ProjectIconOverride } from "@t3tools/contracts";
+import type { ProjectIconOverride } from "@t3tools/contracts/project";
 import { IconFields } from "../threads/ThreadGroupEditSheet";
 import { useComposerPathSearch } from "../../state/queries";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -9,7 +9,7 @@ import { AppText as Text, AppTextInput } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
 import * as Dialog from "../../components/ui/Dialog";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import { planProjectRemoval } from "@t3tools/client-runtime/state/projects";
 import {
   isAtomCommandInterrupted,

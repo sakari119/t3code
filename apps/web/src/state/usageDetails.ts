@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import { UsageDay, type UsageSummaryInput, type EnvironmentId } from "@t3tools/contracts";
+import { UsageDay, type UsageSummaryInput } from "@t3tools/contracts/usage";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { createUsageDetailsViewAtomFamily } from "@t3tools/client-runtime/state/usageDetails";
 import { buildUsageDetails, type UsageDetailsSelection } from "@t3tools/shared/usageDetails";
 import { useNowMinute } from "../hooks/useNowMinute";

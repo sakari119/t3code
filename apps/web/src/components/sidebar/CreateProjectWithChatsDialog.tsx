@@ -3,7 +3,7 @@ import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { getNewProjectPathPreview } from "@t3tools/client-runtime/operations/projects";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { ProjectCreateNewResult } from "@t3tools/contracts";
+import type { ProjectCreateNewResult } from "@t3tools/contracts/project";
 import { T, useGT, useMessages } from "gt-react";
 import { useRef, useState } from "react";
 import { canTurnThreadIntoProject } from "../../hooks/useThreadActions";

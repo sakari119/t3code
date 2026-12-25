@@ -3,7 +3,7 @@ import {
   createUsageAttributionAtomFamily,
   usageAttributionKey,
 } from "@t3tools/client-runtime/state/usage";
-import type { UsageProviderKind, UsageSummaryInput } from "@t3tools/contracts";
+import type { UsageProviderKind, UsageSummaryInput } from "@t3tools/contracts/usage";
 import {
   buildUsageAttribution,
   usageProjectRoots,

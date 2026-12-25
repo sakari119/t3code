@@ -1,13 +1,11 @@
-import {
-  AuthDiagnosticsReadScope,
-  EnvironmentId,
-  UsageSummaryInput,
-  type UsageAttribution,
-  sessionGrantsScope,
-} from "@t3tools/contracts";
+import { AuthDiagnosticsReadScope, sessionGrantsScope } from "@t3tools/contracts/auth";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { UsageSummaryInput } from "@t3tools/contracts/usage";
+import type { UsageAttribution } from "@t3tools/contracts/usageAttribution";
 import { buildUsageAttribution } from "@t3tools/shared/usageAttribution";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import type { createEnvironmentPresentationAtoms } from "./presentation.ts";
 import type { createServerEnvironmentAtoms } from "./server.ts";
 import type { createEnvironmentSessionAtoms } from "./session.ts";

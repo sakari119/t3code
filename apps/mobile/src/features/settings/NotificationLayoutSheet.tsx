@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { SidebarRowLine } from "@t3tools/client-runtime/thread-row-layout";
-import { AsyncResult } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { Modal, View } from "react-native";

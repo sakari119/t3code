@@ -1,8 +1,7 @@
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-  type ServerProvider,
-  type ServerProviderUsageWindow,
   USAGE_LIMIT_HISTORY_BUCKET_MINUTES,
   USAGE_LIMIT_HISTORY_MAX_DAYS,
   type UsageLimitHistory as UsageLimitHistoryResult,
@@ -10,7 +9,7 @@ import {
   type UsageLimitHistoryPoint,
   UsageLimitHistoryReadError,
   type UsageLimitHistorySeries,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/usageLimitHistory";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";

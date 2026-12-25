@@ -1,4 +1,4 @@
-import { AuthProvidersManageScope } from "@t3tools/contracts";
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { collectLimitAccounts } from "@t3tools/shared/usageLimits";
 import { requireOptionalNativeModule } from "expo";

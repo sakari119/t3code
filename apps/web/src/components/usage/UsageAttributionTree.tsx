@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { UsageSummaryInput } from "@t3tools/contracts";
-import type { UsageProviderKind } from "@t3tools/contracts";
+import type { UsageSummaryInput } from "@t3tools/contracts/usage";
+import type { UsageProviderKind } from "@t3tools/contracts/usage";
 import {
   createUsageAttributionAtomFamily,
   usageAttributionKey,

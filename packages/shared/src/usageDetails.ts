@@ -1,13 +1,11 @@
 import { usageTokenCount } from "./usageMerge.ts";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { UsageAttributedBucket } from "@t3tools/contracts/usageAttribution";
 import type {
-  EnvironmentId,
-  ProjectId,
-  ThreadId,
-  UsageAttributedBucket,
   UsageCategoryCost,
   UsageProviderKind,
   UsageTokenTotals,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/usage";
 import type { UsageAttributionView, UsageSubjectTotals } from "./usageAttribution.ts";
 
 export type UsageDetailsSelection =

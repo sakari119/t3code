@@ -9,7 +9,8 @@ import {
 } from "./notificationLayout";
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Atom from "effect/reactivity/Atom";
 import { getMessages, msg } from "gt-react-native";
 import { appAtomRegistry as registry } from "../../state/atom-registry";
 import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";

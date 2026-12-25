@@ -1,13 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
-import {
-  type EnvironmentId,
-  type ServerProviderUsageWindow,
-  type ThreadId,
-  type UsageLimitsReport,
-  type UsageProviderKind,
-  type UsageSummaryInput,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  ServerProviderUsageWindow,
+  UsageLimitsReport,
+} from "@t3tools/contracts/providerUsageLimits";
+import type { UsageProviderKind, UsageSummaryInput } from "@t3tools/contracts/usage";
 import { formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import { useGT, useLocale } from "gt-react-native";
 import { View } from "react-native";

@@ -1,9 +1,7 @@
-import {
-  AuthFilesystemReadScope,
-  FILESYSTEM_METADATA_PATH_MAX_LENGTH,
-  type EnvironmentId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { AuthFilesystemReadScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { FILESYSTEM_METADATA_PATH_MAX_LENGTH } from "@t3tools/contracts/filesystem";
 import {
   joinPath,
   parseFileUrlHref,
@@ -22,7 +20,7 @@ import { useContext } from "react";
 import { useEnvironmentScope } from "../state/session";
 import { projectEnvironment } from "../state/projects";
 import { useEnvironmentQueryData, useEnvironmentQuerySelector } from "../state/query";
-import type { AsyncResult } from "effect/reactivity";
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import { FileMetadataThreadContext } from "./FileMetadataThreadProvider";
 
 export function getFileMetadataQueryAtom(

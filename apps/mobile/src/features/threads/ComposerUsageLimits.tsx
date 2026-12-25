@@ -1,5 +1,6 @@
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
-import type { EnvironmentId, ThreadId, UsageLimitsReport } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { UsageLimitsReport } from "@t3tools/contracts/providerUsageLimits";
 import { useState } from "react";
 import { ThreadUsageSheet } from "../usage/ThreadUsageSheet";
 import { T, useGT } from "gt-react-native";

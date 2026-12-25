@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest";
+import { describe, expect, it, vi } from "@effect/vitest";
 
 import {
   makeUsageDayFormatter,
@@ -6,13 +6,9 @@ import {
   resolveModelAliases,
   UsageAggregator,
 } from "./usageAggregation.ts";
-import {
-  NodeId,
-  ProjectId,
-  ThreadId,
-  type UsageBucket,
-  type UsageSubject,
-} from "@t3tools/contracts";
+import { NodeId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { UsageBucket } from "@t3tools/contracts/usage";
+import type { UsageSubject } from "@t3tools/contracts/usageAttribution";
 import { makeUsageOwnership } from "./usageOwnership.ts";
 import type { RateTable } from "./usagePricing.ts";
 import type { UsageRecord } from "@t3tools/provider-core/server/usage";
@@ -127,8 +123,8 @@ describe("session usage ownership", () => {
       },
     ];
     for (const { item, path } of inputs) {
-      global.add(item, "/sessions", path);
-      grouped.add(item, "/sessions", path);
+      global.add(item, "/sessions", item.sessionId, path);
+      grouped.add(item, "/sessions", item.sessionId, path);
     }
     const expected = global.finish();
     const actual = grouped.finish();
@@ -165,10 +161,24 @@ describe("session usage ownership", () => {
     ]);
   });
 
+  it("uses the file owner when a cached record comes from another session", () => {
+    const grouped = new UsageAggregator({ ...options, groupBySession: true });
+    grouped.add(record(), "/sessions", "cached-owner", "/sessions/copied.jsonl");
+    expect(grouped.finish().buckets[0]?.session).toEqual({
+      id: "cached-owner",
+      transcriptPath: "/sessions/copied.jsonl",
+    });
+  });
+
   it("leaves ambiguous sessions and unknown native agents unassigned", () => {
     const grouped = new UsageAggregator({ ...options, groupBySession: true });
-    grouped.add(record(), "/sessions", "C:\\sessions\\parent\\subagents\\agent-unknown.jsonl");
-    grouped.add(record(), "/sessions", "/sessions/parent.jsonl");
+    grouped.add(
+      record(),
+      "/sessions",
+      undefined,
+      "C:\\sessions\\parent\\subagents\\agent-unknown.jsonl",
+    );
+    grouped.add(record(), "/sessions", undefined, "/sessions/parent.jsonl");
     const ownership = makeUsageOwnership([
       { provider: "claude", nativeId: "session-a", subject: parent },
       { provider: "claude", nativeId: "session-a", subject: child },
@@ -381,27 +391,15 @@ describe("UsageAggregator", () => {
 });
 
 describe("makeUsageDayFormatter", () => {
-  it("labels a whole non-UTC day with as few Intl calls as a UTC day", () => {
+  it("reuses Intl results across a non-UTC day", () => {
     const dayStart = Date.UTC(2026, 9, 14);
     const timestamps = Array.from({ length: 96 }, (_, i) => dayStart + i * 15 * 60 * 1000 + 1000);
     const toDay = makeUsageDayFormatter("America/New_York");
-    const proto = Intl.DateTimeFormat.prototype;
-    const format = Object.getOwnPropertyDescriptor(proto, "format");
-    let calls = 0;
-    Object.defineProperty(proto, "format", {
-      configurable: true,
-      get(this: Intl.DateTimeFormat) {
-        calls++;
-        return format?.get?.call(this);
-      },
-    });
-    try {
-      const labels = timestamps.map(toDay);
-      expect(new Set(labels)).toEqual(new Set(["2026-10-13", "2026-10-14"]));
-      expect(calls).toBeLessThanOrEqual(8);
-    } finally {
-      if (format) Object.defineProperty(proto, "format", format);
-    }
+    using format = vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts");
+    const labels = timestamps.map(toDay);
+    expect(new Set(labels)).toEqual(new Set(["2026-10-13", "2026-10-14"]));
+    expect(format.mock.calls.length).toBeGreaterThan(0);
+    expect(format.mock.calls.length).toBeLessThanOrEqual(8);
   });
 
   it("keeps exact labels when a clock rollback crosses back over midnight", () => {

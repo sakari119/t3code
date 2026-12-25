@@ -1,10 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  UsageDay,
-  type EnvironmentId,
-  type UsageSummaryInput,
-  type UsageProviderKind,
-} from "@t3tools/contracts";
+import { UsageDay, type UsageSummaryInput, type UsageProviderKind } from "@t3tools/contracts/usage";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { buildUsageAttribution } from "@t3tools/shared/usageAttribution";
 import { buildUsageDetails, type UsageDetailsSelection } from "@t3tools/shared/usageDetails";
 import { usageResetWindows, type UsageResetWindow } from "@t3tools/shared/usageDetailPresentation";

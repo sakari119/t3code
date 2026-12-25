@@ -1,12 +1,7 @@
 import * as DateTime from "effect/DateTime";
-import {
-  USAGE_CONTRACT_VERSION,
-  UsageDay,
-  type EnvironmentId,
-  type UsageAttributedBucket,
-  type UsageProviderKind,
-  usageSubjectKey,
-} from "@t3tools/contracts";
+import { USAGE_CONTRACT_VERSION, UsageDay, type UsageProviderKind } from "@t3tools/contracts/usage";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { type UsageAttributedBucket, usageSubjectKey } from "@t3tools/contracts/usageAttribution";
 import type { LimitPoolWindow } from "./usageLimits.ts";
 import type { EnvironmentUsageAttribution } from "./usageAttribution.ts";
 import {

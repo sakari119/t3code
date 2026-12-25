@@ -32,6 +32,11 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
           test -n "$BASE_SHA"
+          # For an upstream nightly merge, check all changes that the fork adds to that nightly.
+          if [[ "$GITHUB_EVENT_NAME" == push && "$(git show -s --format=%s HEAD)" == "codex | merge official nightly v"* ]] &&
+             [[ "$(git rev-parse HEAD^1)" == "$BASE_SHA" ]] && git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+            BASE_SHA=$(git rev-parse HEAD^2)
+          fi
           vp run check:changed "$BASE_SHA"
       - name: Prove SSH and WSL isolation
         run: vp test run packages/ssh/src/tunnel.test.ts apps/desktop/src/wsl/DesktopWslEnvironment.test.ts

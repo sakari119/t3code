@@ -7,7 +7,7 @@ import {
   USAGE_CONTRACT_VERSION,
   type UsageSummary,
   type UsageSummaryInput,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/usage";
 import { layer as queryStore } from "../connection/pull-request-cache-store";
 import { offlineSummary, offlineAttribution, usagePersistence } from "./usage-cache";
 
@@ -18,8 +18,10 @@ vi.mock("expo-sqlite", () => ({ openDatabaseAsync }));
 import * as MobileDatabase from "./mobile-database";
 
 describe("offline client cache", () => {
-  const environmentId = "cached-environment" as import("@t3tools/contracts").EnvironmentId;
-  const otherEnvironment = "other-environment" as import("@t3tools/contracts").EnvironmentId;
+  const environmentId =
+    "cached-environment" as import("@t3tools/contracts/baseSchemas").EnvironmentId;
+  const otherEnvironment =
+    "other-environment" as import("@t3tools/contracts/baseSchemas").EnvironmentId;
 
   async function sqliteDatabase(reopen = false) {
     const { DatabaseSync } = await import("node:sqlite");

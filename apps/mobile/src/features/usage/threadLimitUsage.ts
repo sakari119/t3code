@@ -1,11 +1,6 @@
-import {
-  UsageDay,
-  type EnvironmentId,
-  type ServerProviderUsageWindow,
-  type ThreadId,
-  type UsageProviderKind,
-  type UsageSummaryInput,
-} from "@t3tools/contracts";
+import { UsageDay, type UsageProviderKind, type UsageSummaryInput } from "@t3tools/contracts/usage";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import {
   buildUsageAttribution,
   type EnvironmentUsageAttribution,

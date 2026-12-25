@@ -3,7 +3,7 @@ import { SavedUsage } from "./SavedUsage";
 import { quotaPoolTotals } from "@t3tools/shared/usageLimitHistory";
 import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
@@ -106,13 +106,15 @@ function AccountChip({ email }: { readonly email: string }) {
   );
 }
 
-// Same gap-and-tick as the Limits rows: two clipped copies of the segment leave a see-through gap.
+// Same gap-and-tick as the Limits rows; labeled pooled bars use edge notches to stay off text.
 function PaceGap({
   timeLeft,
   children,
+  notched = false,
 }: {
   readonly timeLeft: number | null;
   readonly children: ReactNode;
+  readonly notched?: boolean;
 }) {
   const [width, setWidth] = useState(0);
   const tickX =
@@ -125,7 +127,7 @@ function PaceGap({
       className="absolute inset-0"
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     >
-      {tickX === null
+      {tickX === null || notched
         ? children
         : (
             [
@@ -143,7 +145,21 @@ function PaceGap({
               </View>
             </View>
           ))}
-      {tickX !== null ? (
+      {tickX !== null && notched ? (
+        (["top", "bottom"] as const).map((edge) => (
+          <View
+            key={edge}
+            className={
+              edge === "top"
+                ? "absolute top-0 h-1.5 w-1.5 items-center rounded-b-[2px] bg-grouped-card py-px"
+                : "absolute bottom-0 h-1.5 w-1.5 items-center rounded-t-[2px] bg-grouped-card py-px"
+            }
+            style={{ left: tickX - 3 }}
+          >
+            <View className="w-0.5 flex-1 rounded-full bg-foreground" />
+          </View>
+        ))
+      ) : tickX !== null ? (
         <View
           className="absolute top-0.5 bottom-0.5 w-0.5 rounded-full bg-foreground"
           style={{ left: tickX - 1 }}
@@ -429,7 +445,7 @@ function PoolWindowCard({
             onPress={() => openAccount(account)}
             className={`${wide ? "h-9" : "h-7"} min-w-0 rounded-md ${stacked ? "" : "flex-1"}`}
           >
-            <PaceGap timeLeft={timeLeft === null ? null : 100 - timeLeft}>
+            <PaceGap timeLeft={timeLeft === null ? null : 100 - timeLeft} notched>
               <View className="absolute inset-0 rounded-md bg-subtle" />
               <View className="absolute inset-0 overflow-hidden rounded-md">
                 <AccountSegment

@@ -7,13 +7,13 @@ import type {
   UsageModelSelector,
   UsageResolution,
   UsageTokenTotals,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/usage";
 
 import { usageTokenCount } from "@t3tools/shared/usageMerge";
 import { EMPTY_TOTALS, type UsageRecord } from "@t3tools/provider-core/server/usage";
+import { formatUsageDay } from "@t3tools/shared/usageFormat";
 import { lookupRate, priceUsageWithCacheSavings, type RateTable } from "./usagePricing.ts";
 
-// en-CA gives ISO-ordered parts in the requested zone; Date getters are host-local.
 function makeDayFormatter(timeZone: string): (timestampMs: number) => string | null {
   let format: Intl.DateTimeFormat;
   try {
@@ -72,7 +72,7 @@ function makeDayFormatter(timeZone: string): (timestampMs: number) => string | n
       unverifiedDay = { start, end };
       return undefined;
     }
-    const label = format.format(new Date(start));
+    const label = formatUsageDay(format, start);
     for (let s = Math.ceil(start / slotMs); (s + 1) * slotMs <= end; s++) days.set(s, label);
     return label;
   };
@@ -86,12 +86,12 @@ function makeDayFormatter(timeZone: string): (timestampMs: number) => string | n
       day = fillLocalDay(slot);
     }
     if (day === undefined) {
-      const first = format.format(new Date(Math.max(-MAX_DATE_MS, slot * slotMs)));
-      const last = format.format(new Date(Math.min(MAX_DATE_MS, (slot + 1) * slotMs - 1)));
+      const first = formatUsageDay(format, Math.max(-MAX_DATE_MS, slot * slotMs));
+      const last = formatUsageDay(format, Math.min(MAX_DATE_MS, (slot + 1) * slotMs - 1));
       day = first === last ? first : null;
       days.set(slot, day);
     }
-    return day ?? format.format(new Date(timestampMs));
+    return day ?? formatUsageDay(format, timestampMs);
   };
 }
 
@@ -272,6 +272,7 @@ export function preAggregateFileRecords(
   records: readonly UsageRecord[],
   options: PreAggregateOptions,
   toDay: (timestampMs: number) => string | null = makeDayFormatter(options.timeZone),
+  fileSessionId?: string,
 ): PreAggregatedFileRollup {
   const buckets = new Map<
     string,
@@ -328,7 +329,8 @@ export function preAggregateFileRecords(
       previous = entry;
     }
     accumulateRecord(entry.bucket, record, options.rates, options.priceOverrides);
-    if (record.sessionId.length > 0) entry.bucket.sessions.add(record.sessionId);
+    const sessionId = fileSessionId ?? record.sessionId;
+    if (sessionId.length > 0) entry.bucket.sessions.add(sessionId);
   }
   const result: PreAggregatedDayBucket[] = [];
   for (const { day, provider, model, reasoningEffort, bucket } of buckets.values()) {
@@ -522,7 +524,12 @@ export class UsageAggregator {
     }
   }
 
-  add(input: UsageRecord, sourcePath?: string, transcriptPath = ""): boolean {
+  add(
+    input: UsageRecord,
+    sourcePath?: string,
+    sessionId = input.sessionId,
+    transcriptPath = "",
+  ): boolean {
     if (!keepsUsageRecord(this.#options.modelFilter, input)) return false;
     const record = this.#mapModel(input);
     if (record.dedupeKey !== null) {
@@ -538,12 +545,12 @@ export class UsageAggregator {
       }
     }
 
-    const bucket = this.#placeInWindow(record, sourcePath ?? "", transcriptPath);
+    const bucket = this.#placeInWindow(record, sourcePath ?? "", sessionId, transcriptPath);
     if (record.dedupeKey !== null) this.#seen.set(record.dedupeKey, { record, bucket });
     if (bucket === null) return false;
     // Keyed usage is counted in finish(), once all its copies are merged.
     if (record.dedupeKey === null) this.#accumulate(bucket, record);
-    if (record.sessionId.length > 0) bucket.sessions.add(record.sessionId);
+    if (sessionId.length > 0) bucket.sessions.add(sessionId);
     return true;
   }
 
@@ -603,6 +610,7 @@ export class UsageAggregator {
   #placeInWindow(
     record: UsageRecord,
     source: string,
+    sessionId: string,
     transcriptPath: string,
   ): MutableBucket | null {
     if (
@@ -633,7 +641,7 @@ export class UsageAggregator {
       record.provider,
       record.model,
       source,
-      this.#options.groupBySession ? { id: record.sessionId, transcriptPath } : undefined,
+      this.#options.groupBySession ? { id: sessionId, transcriptPath } : undefined,
       record.reasoningEffort,
     );
   }

@@ -1,8 +1,8 @@
 import { useAtomMount } from "@effect/atom-react";
 import { usageSummaryInput } from "@t3tools/client-runtime/state/usage";
-import { AuthDiagnosticsReadScope } from "@t3tools/contracts";
+import { AuthDiagnosticsReadScope } from "@t3tools/contracts/auth";
 import { makeWindow } from "@t3tools/shared/usageFormat";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useAppActive } from "../../lib/appState";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";

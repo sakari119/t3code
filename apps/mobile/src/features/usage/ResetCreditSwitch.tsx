@@ -1,4 +1,4 @@
-import { AuthProvidersManageScope } from "@t3tools/contracts";
+import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
 import { useGT } from "gt-react-native";
 import { useState, useSyncExternalStore } from "react";
 import { View } from "react-native";

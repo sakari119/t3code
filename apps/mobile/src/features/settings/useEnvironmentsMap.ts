@@ -12,10 +12,10 @@ import {
 } from "@t3tools/client-runtime/environments-map";
 import { linkableMachines, offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { Discovery, managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
-import { AuthAccessReadScope, AuthAccessWriteScope } from "@t3tools/contracts";
+import { AuthAccessReadScope, AuthAccessWriteScope } from "@t3tools/contracts/auth";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import * as Atom from "effect/reactivity/Atom";
 import { useGT, useMessages } from "gt-react-native";
 import { useCallback, useContext } from "react";
 import { AppState } from "react-native";

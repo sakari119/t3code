@@ -1,4 +1,4 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useGT, useLocale } from "gt-react";
 import { useWorkspaceInterface } from "../../hooks/useWorkspaceInterface";
 import { useUsageDetails } from "../../state/usageDetails";

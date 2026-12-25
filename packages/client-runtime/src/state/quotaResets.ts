@@ -6,7 +6,7 @@ import {
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
 import { quotaGraphRange, sumQuotaSeries } from "@t3tools/shared/usageLimitHistory";
-import { isObject } from "effect/Predicate";
+import * as Predicate from "effect/Predicate";
 
 export const resetSource = "https://codex-reset.com/";
 const DAY = 86_400_000;
@@ -45,7 +45,7 @@ function post(value: unknown) {
 }
 
 function freshForecast(data: unknown, now: number) {
-  if (!isObject(data)) return null;
+  if (!Predicate.isObject(data)) return null;
   const updated = time(data.updated_at);
   if (!Number.isFinite(updated) || updated < now - 3600000 || updated > now + 300000) return null;
   return data;
@@ -58,10 +58,10 @@ function codexResetEstimate(
   chance7d: number | null,
 ) {
   const signal = data.official_signal;
-  if (isObject(signal) && time(signal.at) <= now) {
+  if (Predicate.isObject(signal) && time(signal.at) <= now) {
     const at = time(signal.reset_at);
     if (at > now) return { at, url: post(signal.url) };
-    if (isObject(signal.window)) {
+    if (Predicate.isObject(signal.window)) {
       const end = time(signal.window.end_at);
       const label = signal.window.label;
       if (
@@ -76,7 +76,7 @@ function codexResetEstimate(
   }
   // Only a provider time can bypass the probability thresholds. A 48-hour forecast is not a week.
   if (chance24 === null || chance24 <= 90 || chance7d === null || chance7d <= 80) return null;
-  if (!isObject(data.cadence)) return null;
+  if (!Predicate.isObject(data.cadence)) return null;
   const days = data.cadence.recent_median_days;
   const last = time(data.last_reset_at);
   if (!(last <= now) || typeof days !== "number" || !(days > 0 && days <= 7)) return null;
@@ -84,7 +84,7 @@ function codexResetEstimate(
   if (at <= now) return null;
   const alert = data.latest_alert;
   const url =
-    isObject(alert) &&
+    Predicate.isObject(alert) &&
     alert.kind === "reset" &&
     alert.state === "confirmed" &&
     (time(alert.observed_at) === last || time(alert.source_at) === last)
@@ -100,7 +100,7 @@ function percentage(value: unknown) {
 }
 
 function sourcePost(value: unknown) {
-  if (!isObject(value)) return null;
+  if (!Predicate.isObject(value)) return null;
   const url = post(value.url);
   if (!url) return null;
   const quote = typeof value.quote === "string" ? value.quote.trim().slice(0, 600) : "";
@@ -114,7 +114,7 @@ function sourcePost(value: unknown) {
 }
 
 function historicalPeak(value: unknown, now: number) {
-  if (!isObject(value) || value.timezone !== "UTC") return null;
+  if (!Predicate.isObject(value) || value.timezone !== "UTC") return null;
   const start = value.start_hour;
   const end = value.end_hour;
   if (typeof start !== "number" || !Number.isInteger(start) || start < 0 || start >= 24)
@@ -133,16 +133,17 @@ function historicalPeak(value: unknown, now: number) {
 export function codexResetDetails(input: unknown, now: number) {
   const data = freshForecast(input, now);
   if (!data) return null;
-  const outlook = isObject(data.reset_outlook) ? data.reset_outlook : null;
-  const combined = outlook?.scope === "global_or_new_banked" && isObject(outlook.probabilities);
+  const outlook = Predicate.isObject(data.reset_outlook) ? data.reset_outlook : null;
+  const combined =
+    outlook?.scope === "global_or_new_banked" && Predicate.isObject(outlook.probabilities);
   const report = combined ? outlook : data;
-  const probabilities = isObject(report.probabilities) ? report.probabilities : null;
+  const probabilities = Predicate.isObject(report.probabilities) ? report.probabilities : null;
   const chance24 = percentage(probabilities?.rounded_24h ?? probabilities?.rounded_1d);
   const chance7d = percentage(probabilities?.rounded_7d ?? probabilities?.rounded_168h);
   const estimate = codexResetEstimate(data, now, chance24, chance7d);
   if (!estimate) return null;
-  const tease = isObject(report.tease_signal) ? report.tease_signal.post : null;
-  const context = isObject(data.context) ? data.context.primary_post : null;
+  const tease = Predicate.isObject(report.tease_signal) ? report.tease_signal.post : null;
+  const context = Predicate.isObject(data.context) ? data.context.primary_post : null;
   const reference = [
     data.official_signal,
     report.display_signal,

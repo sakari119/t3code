@@ -1,13 +1,12 @@
 import { useAtomValue } from "@effect/atom-react";
 import { percentOf, summarizeHostStorage } from "@t3tools/client-runtime/host-storage";
-import {
-  AuthOrchestrationReadScope,
-  type EnvironmentId,
-  type ThreadId,
-  type HostPressureLevel,
-  type HostResourcesSnapshot,
-} from "@t3tools/contracts";
-import type { AsyncResult } from "effect/reactivity";
+import { AuthOrchestrationReadScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type {
+  HostPressureLevel,
+  HostResourcesSnapshot,
+} from "@t3tools/contracts/resourceTelemetry";
+import type * as AsyncResult from "effect/reactivity/AsyncResult";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { formatTokens, formatUsd } from "@t3tools/shared/usageFormat";
 import { useGT, useLocale } from "gt-react-native";

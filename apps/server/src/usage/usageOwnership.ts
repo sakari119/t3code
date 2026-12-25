@@ -1,11 +1,10 @@
 import {
   type UsageAttributionLink,
-  type UsageBucket,
   type UsageOwnership,
-  type UsageProviderKind,
   type UsageSubject,
   usageSubjectKey,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/usageAttribution";
+import type { UsageBucket, UsageProviderKind } from "@t3tools/contracts/usage";
 
 export interface UsageSessionOwner {
   readonly provider: UsageProviderKind;

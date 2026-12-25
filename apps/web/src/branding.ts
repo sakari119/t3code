@@ -1,5 +1,5 @@
 import { DISTRIBUTION } from "@t3tools/shared/distribution";
-import type { DesktopAppBranding } from "@t3tools/contracts";
+import type { DesktopAppBranding } from "@t3tools/contracts/ipc";
 import {
   formatAppDisplayName,
   resolveHostedAppChannelLabel,

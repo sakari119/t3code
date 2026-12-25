@@ -1,11 +1,11 @@
 // oxlint-disable effecttsgo/global-date -- Usage panels group by calendar day and hour in the viewer's zone.
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { ServerProvider } from "@t3tools/contracts/server";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import type {
-  EnvironmentId,
-  ServerProvider,
-  ServerProviderUsageWindow,
   UsageLimitHistory,
   UsageLimitHistorySeries,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/usageLimitHistory";
 import type { LimitPoolWindow } from "./usageLimits.ts";
 /**
  * Pure math for usage-limit history panels (web and mobile).

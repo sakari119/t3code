@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { DISTRIBUTION } from "@t3tools/shared/distribution";
 import type { GithubApkUpdateOptions } from "./github-apk-updates.types";
 

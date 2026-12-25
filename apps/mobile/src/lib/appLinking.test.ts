@@ -5,8 +5,8 @@ import type { NavigationState } from "@react-navigation/native";
 import {
   finishThreadMessageJump,
   pendingThreadMessageJump,
-  requestJumpFromReportLink,
-} from "../features/threads/threadMessageJump";
+} from "@t3tools/client-runtime/thread-message-jump";
+import { requestJumpFromReportLink } from "../features/threads/threadMessageJump";
 import {
   consumeInitialAppURL,
   FILE_PATH_LINK_PARAM,
