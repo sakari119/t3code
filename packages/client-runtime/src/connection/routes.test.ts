@@ -1,6 +1,16 @@
 import { EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
 import * as Option from "effect/Option";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as TestClock from "effect/testing/TestClock";
+import { ConnectionDriver, type RoutePreflight } from "./driver.ts";
+import { Connectivity } from "./connectivity.ts";
+import { ConnectionWakeups } from "./wakeups.ts";
+import { make as makeSupervisor } from "./supervisor.ts";
+import type { RpcSession } from "../rpc/session.ts";
 import { mSource } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -10,7 +20,11 @@ import {
   type ConnectionRoute,
 } from "./catalog.ts";
 import { pullRequestRoutingConnectionKey } from "./pullRequestRoutingPermissions.ts";
-import { BearerConnectionTarget, RelayConnectionTarget } from "./model.ts";
+import {
+  BearerConnectionTarget,
+  ConnectionTransientError,
+  RelayConnectionTarget,
+} from "./model.ts";
 import {
   connectionRouteId,
   connectionRouteKind,
@@ -128,6 +142,165 @@ describe("connection routes", () => {
     const pasted = direct("lan-2", "http://192.168.1.11:3773/");
     expect(upsertRoute([LAN, TAILNET], pasted)).toEqual([pasted, LAN, TAILNET]);
   });
+});
+
+describe("file transfer routes", () => {
+  const setup = Effect.fnUntraced(function* (
+    check: (route: ConnectionRoute) => Effect.Effect<RoutePreflight>,
+    routes: readonly ConnectionRoute[] = [LAN, RELAY],
+    local = true,
+    failLocalDial = false,
+  ) {
+    const entry = entryWithRoutes({ ...RELAY, enabled: true }, routes);
+    const supervisor = yield* makeSupervisor(entry, { initiallyDesired: true }).pipe(
+      Effect.provideService(Connectivity, {
+        status: Effect.succeed("online" as const),
+        changes: Stream.never,
+        localNetwork: Effect.succeed(local),
+      }),
+      Effect.provideService(ConnectionWakeups, { changes: Stream.never }),
+      Effect.provideService(ConnectionDriver, {
+        preflight: (_entry, route) => check(route),
+        checkHost: () => Effect.succeed("answered"),
+        connect: (_entry, _progress, options) =>
+          Effect.gen(function* () {
+            if (options?.onlyRouteId && failLocalDial) {
+              return yield* new ConnectionTransientError({
+                reason: "transport",
+                detail: "Local connection closed.",
+              });
+            }
+            const route =
+              routes.find(
+                (candidate) => connectionRouteId(candidate.target) === options?.onlyRouteId,
+              ) ?? RELAY;
+            const url = route === RELAY ? "https://relay.example/" : "http://192.168.1.10:3773/";
+            return {
+              prepared: {
+                environmentId: ENVIRONMENT_ID,
+                label: "Desk",
+                httpBaseUrl: url,
+                socketUrl: url,
+                httpAuthorization: null,
+                target: route.target,
+              },
+              session: {
+                closed: Effect.never,
+                awaitRequest: Effect.never,
+              } as unknown as RpcSession,
+              refusedRouteIds: [],
+            };
+          }),
+      }),
+    );
+    yield* SubscriptionRef.changes(supervisor.state).pipe(
+      Stream.filter((s) => s.phase === "connected"),
+      Stream.runHead,
+    );
+    return {
+      prepare: supervisor.prepareFileTransfer!,
+      waitForLan: SubscriptionRef.changes(supervisor.prepared).pipe(
+        Stream.filter(
+          (value) => Option.isSome(value) && connectionRouteId(value.value.target) === "lan",
+        ),
+        Stream.runHead,
+      ),
+      active: SubscriptionRef.get(supervisor.prepared).pipe(
+        Effect.map((value) => Option.getOrThrow(value).target),
+      ),
+    };
+  });
+
+  it.effect(
+    "waits for one local handoff across concurrent transfers despite another silent adapter",
+    () =>
+      Effect.gen(function* () {
+        let checked = 0;
+        const other = direct("other", "http://10.0.0.5:3773/");
+        const { prepare, active } = yield* setup(
+          (route) => {
+            if (connectionRouteId(route.target) === "other") return Effect.never;
+            checked++;
+            return Effect.succeed("ready");
+          },
+          [other, LAN, RELAY],
+        );
+        expect(yield* active).toEqual(RELAY.target);
+        const seen = yield* Effect.forEach([1, 2, 3], () => prepare.pipe(Effect.andThen(active)), {
+          concurrency: "unbounded",
+        });
+        expect(seen).toEqual([LAN.target, LAN.target, LAN.target]);
+        expect(checked).toBe(1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps the relay when Wi-Fi is unavailable, the host refuses access or the user puts the relay first",
+    () =>
+      Effect.gen(function* () {
+        let checked = 0;
+        const check = () => {
+          checked++;
+          return Effect.succeed("refused" as const);
+        };
+        const cellular = yield* setup(check, [LAN, RELAY], false);
+        const manual = yield* setup(check, [RELAY, LAN]);
+        yield* cellular.prepare;
+        yield* manual.prepare;
+        expect(checked).toBe(0);
+        const refused = yield* setup(check);
+        yield* refused.prepare;
+        expect(yield* refused.active).toEqual(RELAY.target);
+        expect(checked).toBe(1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "promotes a preferred local address without waiting for a silent lower priority route",
+    () =>
+      Effect.gen(function* () {
+        const { waitForLan, active } = yield* setup(
+          (route) =>
+            connectionRouteKind(route) === "lan" ? Effect.succeed("ready") : Effect.never,
+          [LAN, TAILNET, RELAY],
+        );
+        yield* TestClock.adjust("61 seconds");
+        yield* waitForLan;
+        expect(yield* active).toEqual(LAN.target);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the original relay when a verified LAN address fails during connection", () =>
+    Effect.gen(function* () {
+      const { prepare, active } = yield* setup(
+        () => Effect.succeed("ready"),
+        [LAN, RELAY],
+        true,
+        true,
+      );
+      yield* prepare;
+      expect(yield* active).toEqual(RELAY.target);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("bounds a silent Wi-Fi check and does not repeat it for the next attachment", () =>
+    Effect.gen(function* () {
+      let checks = 0;
+      const { prepare, active } = yield* setup(() => {
+        checks++;
+        return Effect.never;
+      });
+      const transfer = yield* prepare.pipe(
+        Effect.uninterruptible,
+        Effect.forkChild({ startImmediately: true }),
+      );
+      yield* TestClock.adjust("1600 millis");
+      yield* Fiber.join(transfer);
+      yield* prepare;
+      expect(checks).toBe(1);
+      expect(yield* active).toEqual(RELAY.target);
+    }).pipe(Effect.scoped),
+  );
 });
 
 describe("learned routes", () => {

@@ -142,18 +142,19 @@ export function useRefreshAssetUrlSuccess(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
 ) {
-  const connection = usePreparedConnection(environmentId);
-  const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
+  const connected = usePreparedConnection(environmentId)._tag === "Some";
   const createUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
     refresh: true,
     reportFailure: false,
   });
   return async () => {
-    if (environmentId === null || resource === null || httpBaseUrl === null) return null;
-    const state = assetUrlStateFromResult(
-      await createUrl({ environmentId, input: { resource } }),
-      httpBaseUrl,
-    );
+    if (environmentId === null || resource === null || !connected) return null;
+    const prepared = environmentSession.preparedConnectionValueAtom(environmentId);
+    const result = await createUrl({ environmentId, input: { resource } });
+    // The file request can promote a local connection while it mints the URL.
+    const connection = appAtomRegistry.get(prepared);
+    if (connection._tag === "None") return null;
+    const state = assetUrlStateFromResult(result, connection.value.httpBaseUrl);
     return state._tag === "Success" ? state : null;
   };
 }

@@ -9,6 +9,8 @@ export class Connectivity extends Context.Service<
   Connectivity,
   {
     readonly status: Effect.Effect<NetworkStatus>;
+    /** Mobile clients can skip local file route checks on a cellular connection. */
+    readonly localNetwork?: Effect.Effect<boolean>;
     readonly changes: Stream.Stream<NetworkStatus>;
   }
 >()("@t3tools/client-runtime/connection/connectivity") {}

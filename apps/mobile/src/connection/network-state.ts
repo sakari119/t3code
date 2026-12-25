@@ -233,6 +233,17 @@ export function createMobileNetworkState(adapter: MobileNetworkAdapter) {
   };
 
   const layerConnectivity = Connectivity.layer({
+    localNetwork: Effect.tryPromise({
+      try: readNetworkState,
+      catch: () => undefined,
+    }).pipe(
+      Effect.match({
+        onFailure: () => false,
+        onSuccess: (state) =>
+          state.isConnected === true &&
+          (String(state.type) === "WIFI" || String(state.type) === "ETHERNET"),
+      }),
+    ),
     status: Effect.tryPromise({
       try: readNetworkState,
       catch: () => undefined,

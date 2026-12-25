@@ -143,6 +143,27 @@ function collectStream<A>(stream: Stream.Stream<A>) {
 }
 
 describe("createMobileNetworkState", () => {
+  it.effect(
+    "checks local file routes on Wi-Fi and skips them on cellular or a failed network read",
+    () =>
+      Effect.gen(function* () {
+        const fake = makeFakeNetworkAdapter();
+        const network = createMobileNetworkState(fake.adapter);
+        const connectivity = yield* Connectivity.Connectivity.pipe(
+          Effect.provide(network.layerConnectivity),
+        );
+        const local = connectivity.localNetwork!;
+        const first = yield* local.pipe(Effect.forkChild({ startImmediately: true }));
+        fake.reads[0]!.resolve({ isConnected: true, type: WIFI });
+        expect(yield* Fiber.join(first)).toBe(true);
+        const second = yield* local.pipe(Effect.forkChild({ startImmediately: true }));
+        fake.reads[1]!.resolve({ isConnected: true, type: CELLULAR });
+        expect(yield* Fiber.join(second)).toBe(false);
+        fake.throwSynchronouslyOnNextRead(new Error("unavailable"));
+        expect(yield* local).toBe(false);
+      }),
+  );
+
   it.effect("coalesces simultaneous status reads and fetches fresh state after settle", () =>
     Effect.gen(function* () {
       const fake = makeFakeNetworkAdapter();

@@ -269,6 +269,16 @@ export function createAssetEnvironmentAtoms<R, E>(
   const execute = Effect.fn("assets.createUrl")(function* (input: AssetCreateUrlInput) {
     const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
     const minter = yield* AssetUrlMinter.AssetUrlMinter;
+    const kind = input.resource._tag;
+    if (
+      supervisor.prepareFileTransfer &&
+      (kind === "attachment" ||
+        kind === "workspace-file" ||
+        kind === "draft-workspace-file" ||
+        kind === "media-file")
+    ) {
+      yield* supervisor.prepareFileTransfer;
+    }
     const result = yield* minter.mint(input).pipe(Effect.result);
     if (Result.isSuccess(result)) return result.success;
     const error = result.failure;

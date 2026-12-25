@@ -355,6 +355,8 @@ export class EnvironmentSupervisor extends Context.Service<
     readonly retryNow: Effect.Effect<void>;
     /** Verifies the live session's HTTP origin and switches to a ready alternate route if it stopped answering. */
     readonly checkHttpOrigin?: Effect.Effect<void>;
+    /** Give an authenticated local route a short head start before a file transfer. */
+    readonly prepareFileTransfer?: Effect.Effect<void>;
     readonly updateEntry?: (entry: ConnectionCatalogEntry) => Effect.Effect<void>;
   }
 >()("@t3tools/client-runtime/connection/supervisor/EnvironmentSupervisor") {}
@@ -659,7 +661,9 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     );
   });
 
+  const routeCheckLock = yield* Semaphore.make(1);
   const checkBetterRoutes = Effect.fnUntraced(function* (lease: ConnectedLease) {
+    if (!(yield* isLiveLease(lease)) || upgradeConnected()) return;
     const latest = yield* Ref.get(currentEntry);
     const current = yield* routeIndex(lease);
     if (current <= 0) return;
@@ -672,15 +676,27 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         const id = connectionRouteId(route.target);
         return (cooldowns.get(id) ?? 0n) <= now && (silent.routes.get(id)?.until ?? 0n) <= now;
       });
-    const results = yield* Effect.forEach(
-      better,
-      (route: ConnectionRoute) => driver.preflight(latest, route),
-      { concurrency: "unbounded" },
+    // A transfer may be waiting for this check. Run checks together, but stop once the
+    // preferred route answers. A slower, lower-priority adapter cannot change the choice.
+    const results = yield* Effect.scoped(
+      Effect.gen(function* () {
+        const probes = yield* Effect.forEach(better, (route) =>
+          Effect.forkScoped(driver.preflight(latest, route)),
+        );
+        const answers: ConnectionDriver.RoutePreflight[] = [];
+        for (const probe of probes) {
+          const result = yield* Fiber.join(probe);
+          answers.push(result);
+          if (result === "ready") break;
+        }
+        return answers;
+      }),
     );
     yield* Ref.update(silentRoutes, (previous) => {
       if (previous.generation !== silent.generation) return previous;
       const routes = new Map(previous.routes);
       for (const [position, route] of better.entries()) {
+        if (position >= results.length) break;
         const id = connectionRouteId(route.target);
         if (results[position] === "ready") routes.delete(id);
         else routes.set(id, backOffSilentRoute(previous.routes.get(id), now));
@@ -691,8 +707,79 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     yield* recordRefusedRoutes(lease, better, results);
     const index = results.indexOf("ready");
     if (index === -1) return;
+    if (
+      latest !== (yield* Ref.get(currentEntry)) ||
+      silent.generation !== (yield* Ref.get(silentRoutes)).generation
+    )
+      return;
     yield* upgradeTo(lease, connectionRouteId(better[index]!.target));
   });
+
+  // A transfer can arrive before a periodic check or after the phone changes Wi-Fi networks.
+  // Keep one check per batch. Only use routes ahead of the relay in the user's saved order.
+  let lastTransferCheck: { leaseGeneration: number; generation: number; at: bigint } | undefined;
+  const prepareFileTransfer = Effect.gen(function* () {
+    const current = yield* Ref.get(activeLease);
+    if (Option.isNone(current) || !isRelayLease(current.value)) return;
+    const lease = current.value;
+    const attempt = Effect.gen(function* () {
+      if (!(yield* isLiveLease(lease))) return;
+      if (!upgradeConnected()) {
+        const latest = yield* Ref.get(currentEntry);
+        const routes = usableRoutes(latest);
+        const index = routes.findIndex((route) => route.target._tag === "RelayConnectionTarget");
+        if (index <= 0) return;
+        const now = yield* Clock.monotonicTimeNanos;
+        const { generation } = yield* Ref.get(silentRoutes);
+        if (
+          lastTransferCheck?.leaseGeneration === lease.generation &&
+          lastTransferCheck.generation === generation &&
+          now - lastTransferCheck.at < 30_000_000_000n
+        )
+          return;
+        const cooldowns = yield* Ref.get(routeCooldowns);
+        const refused = yield* Ref.get(refusedRoutes);
+        const candidates = routes.slice(0, index).filter((route) => {
+          const id = connectionRouteId(route.target);
+          return (
+            connectionRouteKind(route) === "lan" &&
+            !refused.includes(id) &&
+            (cooldowns.get(id) ?? 0n) <= now
+          );
+        });
+        if (
+          !candidates.length ||
+          (connectivity.localNetwork && !(yield* connectivity.localNetwork))
+        )
+          return;
+        lastTransferCheck = { leaseGeneration: lease.generation, generation, at: now };
+        // Do not wait for a silent adapter if another address already passed the host and access checks.
+        const ready = yield* Effect.raceAll(
+          candidates.map((route) =>
+            driver.preflight(latest, route).pipe(
+              Effect.filterOrFail((result) => result === "ready"),
+              Effect.as(connectionRouteId(route.target)),
+            ),
+          ),
+        ).pipe(Effect.option);
+        if (Option.isNone(ready) || !(yield* isLiveLease(lease))) return;
+        if (
+          latest !== (yield* Ref.get(currentEntry)) ||
+          generation !== (yield* Ref.get(silentRoutes)).generation
+        )
+          return;
+        if (!(yield* upgradeTo(lease, ready.value))) return;
+      }
+      // The upgrade signal precedes publication of the new session. Mint only after the handoff.
+      yield* SubscriptionRef.changes(session).pipe(
+        Stream.filter((live) => Option.isSome(live) && live.value !== lease.session),
+        Stream.runHead,
+      );
+    });
+    yield* routeCheckLock
+      .withPermit(attempt)
+      .pipe(Effect.interruptible, Effect.timeoutOption("1500 millis"));
+  }).pipe(Effect.withSpan("EnvironmentSupervisor.prepareFileTransfer"));
 
   const checkHttpOriginForLease = Effect.fnUntraced(function* (lease: ConnectedLease) {
     if (lease.prepared.target._tag === "PrimaryConnectionTarget") return;
@@ -1097,10 +1184,12 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
         // A resume already replacing this session keeps its own replacement.
         if (live && connected && replacement === undefined) {
           replacement = dial;
-          return yield* signal({ _tag: "BetterRouteAvailable", routeId });
+          yield* signal({ _tag: "BetterRouteAvailable", routeId });
+          return true;
         }
         yield* closeReplacement(dial);
         if (live && !connected) yield* coolDownRoute(routeId);
+        return false;
       }),
     );
   const upgradeConnected = () => {
@@ -2006,7 +2095,10 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
   );
   yield* keepRunning(
     "better-route-checker",
-    Queue.take(betterRouteChecks).pipe(Effect.flatMap(checkBetterRoutes), Effect.forever),
+    Queue.take(betterRouteChecks).pipe(
+      Effect.flatMap((lease) => routeCheckLock.withPermit(checkBetterRoutes(lease))),
+      Effect.forever,
+    ),
   );
   yield* keepRunning(
     "http-origin-checker",
@@ -2087,6 +2179,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function* (
     disconnect,
     retryNow,
     checkHttpOrigin,
+    prepareFileTransfer,
     updateEntry,
   });
 });

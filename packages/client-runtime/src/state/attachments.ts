@@ -19,7 +19,8 @@ import { ConnectionTransientError } from "../connection/model.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import type { IndirectUploadRoute } from "../connection/routes.ts";
 import { translatableDetail } from "../errors/translatable.ts";
-import { isLostTransportCause } from "../rpc/client.ts";
+import { isLostTransportCause, requestGuarded } from "../rpc/client.ts";
+import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import { createCheckHttpOriginCommand } from "./connections.ts";
 import {
   createEnvironmentRpcCommand,
@@ -35,6 +36,11 @@ export function createAttachmentEnvironmentAtoms<R, E>(
     createUploadUrl: createEnvironmentRpcCommand(runtime, {
       label: "environment-command:attachments:create-upload-url",
       tag: WS_METHODS.attachmentsCreateUploadUrl,
+      execute: (input) =>
+        EnvironmentSupervisor.pipe(
+          Effect.flatMap((supervisor) => supervisor.prepareFileTransfer ?? Effect.void),
+          Effect.andThen(requestGuarded(WS_METHODS.attachmentsCreateUploadUrl, input)),
+        ),
     }),
     remove: createEnvironmentRpcCommand(runtime, {
       label: "environment-command:attachments:delete",
