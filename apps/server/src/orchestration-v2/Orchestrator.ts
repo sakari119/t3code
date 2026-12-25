@@ -8965,18 +8965,25 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
 
     if (command.restartContinuationOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.restartContinuationOfRunId);
+      // The command projection omits the failure and secret requests for the source run.
+      const { turnItems } = yield* projectionStore
+        .getThreadRecords(command.threadId, ["turnItems"], {
+          turnItemTypes: ["secret_request", "error"],
+          turnItemRunId: command.restartContinuationOfRunId,
+        })
+        .pipe(mapDispatchError(command));
+      const memoryKilled =
+        source?.status === "failed" &&
+        turnItems.some(
+          (item) =>
+            item.type === "error" && item.runId === source.id && item.failure.code === "oom_kill",
+        );
       const now = yield* DateTime.now;
       if (
         !source ||
         !(
           isRestartContinuationSource(source, projection.providerTurns) ||
-          (source.status === "failed" &&
-            projection.turnItems.some(
-              (item) =>
-                item.type === "error" &&
-                item.runId === source.id &&
-                item.failure.code === "oom_kill",
-            )) ||
+          memoryKilled ||
           continuationFailedBeforePrompt(source, projection.providerTurns)
         ) ||
         projection.thread.providerInstanceId !== source.providerInstanceId ||
@@ -8988,19 +8995,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             runRanAfter(run, source),
         ) ||
         restartContinuationBlockReason(
-          {
-            ...projection,
-            // readCommandProjection omits secret_request items, so read this source run's directly.
-            turnItems: (yield* projectionStore
-              .getThreadRecords(command.threadId, ["turnItems"], {
-                turnItemTypes: ["secret_request"],
-                turnItemRunId: source.id,
-              })
-              .pipe(mapDispatchError(command))).turnItems,
-          },
+          { ...projection, turnItems },
           source,
           now,
-          isRestartNoteSource(source, projection.providerTurns),
+          memoryKilled || isRestartNoteSource(source, projection.providerTurns),
         ) !== undefined ||
         (yield* stopReachedRun(command, command.threadId, source.id)) ||
         (yield* stopReachedRun(

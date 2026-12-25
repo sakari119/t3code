@@ -273,7 +273,7 @@ export function useTimelineRewind(input: TimelineRewindInput) {
     useComposerDraftStore.setState((store) => ({
       rewindingThreadKeys: new Set(store.rewindingThreadKeys).add(routeThreadKey),
     }));
-    try {
+    const editMessage = async () => {
       await copyMessageToDraft({
         message,
         environmentId,
@@ -304,18 +304,21 @@ export function useTimelineRewind(input: TimelineRewindInput) {
         to: "/$environmentId/$threadId",
         params: buildThreadRouteParams(targetThreadRef),
       });
-    } catch (error) {
-      setThreadError(
-        activeThread.id,
-        thrownErrorMessage(error, m) ?? m(msg("Failed to edit this message.")),
-      );
-    } finally {
-      useComposerDraftStore.setState((store) => {
-        const remaining = new Set(store.rewindingThreadKeys);
-        remaining.delete(routeThreadKey);
-        return { rewindingThreadKeys: remaining };
+    };
+    await editMessage()
+      .catch((error: unknown) => {
+        setThreadError(
+          activeThread.id,
+          thrownErrorMessage(error, m) ?? m(msg("Failed to edit this message.")),
+        );
+      })
+      .finally(() => {
+        useComposerDraftStore.setState((store) => {
+          const remaining = new Set(store.rewindingThreadKeys);
+          remaining.delete(routeThreadKey);
+          return { rewindingThreadKeys: remaining };
+        });
       });
-    }
   };
   const onRevertTimelineTurnStable = useStableCallback(onRevertTimelineTurn);
   return {
