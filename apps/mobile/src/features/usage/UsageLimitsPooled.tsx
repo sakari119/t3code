@@ -24,7 +24,7 @@ import {
   cursorUsageWindowDetails,
 } from "@t3tools/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react-native";
-import { type ReactNode, use, useId, useState, useEffect } from "react";
+import { createContext, type ReactNode, use, useId, useState, useEffect } from "react";
 import { Pressable, View } from "react-native";
 import { useNowMinuteMs } from "../../lib/clock";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
@@ -517,11 +517,13 @@ function PoolWindowCard({
   );
 }
 
+const ForecastContext = createContext<ReturnType<typeof codexResetDetails> | undefined>(undefined);
+
 function useExtraReset(enabled: boolean, now: number) {
   const focused = useIsFocused();
   const [result, setResult] = useState<{ slot: number; data: unknown } | null>(null);
-  const slot = Math.floor(now / 900000);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Read the public forecast only while the comparison is visible.
+  const slot = Math.floor(now / 300000);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Refresh the public forecast while Usage is visible.
   useEffect(() => {
     if (!enabled || !focused) return;
     return requestResetForecast(
@@ -529,7 +531,7 @@ function useExtraReset(enabled: boolean, now: number) {
       "T3Custom/1.0 (+https://github.com/sakari119/t3code)",
     );
   }, [enabled, focused, slot]);
-  return enabled && result?.slot === slot ? codexResetDetails(result.data, now) : null;
+  return enabled && result && slot - result.slot <= 2 ? codexResetDetails(result.data, now) : null;
 }
 
 const metricLine = { lineHeight: 16, includeFontPadding: false };
@@ -599,7 +601,9 @@ function ProviderPlot({
     ({ driver, pool }) => driver === "codex" && pool.kind === "weekly",
   );
   const [openForecast, setOpenForecast] = useState<ResetForecast | null>(null);
-  const details = useExtraReset(plot.expanded && codex >= 0, now);
+  const shared = use(ForecastContext);
+  const standalone = useExtraReset(shared === undefined && plot.expanded && codex >= 0, now);
+  const details = shared ?? standalone;
   const weekly = series[codex]?.pool;
   const estimate = weekly ? extraWeeklyReset(weekly, details?.estimate ?? null, now) : null;
   const captions = series.map(({ driver, pool, label, color }, index) => {
@@ -771,7 +775,7 @@ type ResetForecast = {
 
 function ResetDetails({ details, at }: ResetForecast) {
   const gt = useGT();
-  const { reference, peak, chance24, chance48, chance7d } = details;
+  const { reference, peak, chance24, chance48, chance7d, watch } = details;
   const local = new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "numeric",
@@ -781,7 +785,15 @@ function ResetDetails({ details, at }: ResetForecast) {
   });
   return (
     <>
-      <Text className="text-base font-t3-medium text-foreground">{local.format(at)}</Text>
+      {watch ? (
+        <Text className="text-base font-t3-medium text-foreground">
+          {watch.expired ? gt`Expired alert` : gt`Reset alert`} · {watch.score}% ·{" "}
+          {local.format(watch.at)}
+        </Text>
+      ) : null}
+      {watch?.at !== at ? (
+        <Text className="text-base font-t3-medium text-foreground">{local.format(at)}</Text>
+      ) : null}
       {chance24 !== null || chance48 !== null || chance7d !== null ? (
         <View className="gap-2">
           <Text className="text-sm text-foreground-muted">
@@ -845,6 +857,46 @@ function ResetDetails({ details, at }: ResetForecast) {
   );
 }
 
+function ResetAlert({ details }: { readonly details: ResetForecast["details"] }) {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  const watch = details.watch;
+  if (!watch) return null;
+  const local = new Intl.DateTimeFormat(undefined, {
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return (
+    <>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => setOpen(true)}
+        className="min-h-12 flex-row items-center gap-2 rounded-2xl bg-grouped-card px-4 py-2"
+      >
+        <ProviderIcon provider="codex" size={16} />
+        <Text className="flex-1 text-sm font-t3-medium text-foreground">
+          {gt`Codex reset alert`} · {watch.score}%
+        </Text>
+        <Text className="text-xs text-foreground-muted">
+          {watch.expired ? gt`Expired` : gt`By`} {local.format(watch.at)}
+        </Text>
+        <SymbolView name="questionmark.circle.fill" size={15} tintColorClassName="accent-icon" />
+      </Pressable>
+      {open ? (
+        <Sheet title={gt`Codex reset alert`} onClose={() => setOpen(false)}>
+          <ScrollView
+            contentInsetAdjustmentBehavior="automatic"
+            contentContainerClassName="gap-4 px-5 pt-2 pb-8"
+          >
+            <ResetDetails details={details} at={watch.at} />
+          </ScrollView>
+        </Sheet>
+      ) : null}
+    </>
+  );
+}
+
 export function UsageLimitsSection({
   now,
   failedLabels,
@@ -868,6 +920,10 @@ export function UsageLimitsSection({
   const accounts = collectLimitAccounts(selected);
   const pools = collectLimitPools(accounts, now);
   const comparable = comparablePools(pools);
+  const forecast = useExtraReset(
+    pools.some((pool) => pool.driver === "codex"),
+    now,
+  );
   const quotaSources = collectHttpQuotaSources(selected);
   const m = useMessages();
   const notices = collectLimitNotices(selected, m);
@@ -919,43 +975,53 @@ export function UsageLimitsSection({
           ))}
         </View>
       ))}
-      {comparable.length > 1 ? <ProviderComparison pools={comparable} now={now} /> : null}
-      {pools.length > 0 ? (
-        <View className="gap-2">
-          {pools.flatMap((pool) =>
-            displayLimitWindows(pool).map((window) => {
-              const details =
-                pool.driver === "cursor" ? cursorUsageWindowDetails(window.id, pool, m) : undefined;
-              return (
-                <PoolWindowCard
-                  key={`${pool.driver}:${window.kind}:${window.id}`}
-                  driver={pool.driver}
-                  pool={window}
-                  color={colors[usageProviderKind(pool.driver) ?? "codex"]}
-                  now={now}
-                  environmentIds={
-                    selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]
-                  }
-                  label={details?.label}
-                  description={details?.description}
-                  wide={wide}
-                  scopeEligible={
-                    window.members.length === pool.accounts.length &&
-                    window.members.every(
-                      ({ window }) => !window.modelIds?.length && !window.providerIds?.length,
-                    )
-                  }
-                />
-              );
-            }),
-          )}
-        </View>
-      ) : null}
-      {accounts.flatMap((account) =>
-        resetTargets(account, now).map((target) => (
-          <ResetCreditSwitch key={target.id} target={target} name={accountName(account, m)} card />
-        )),
-      )}
+      <ForecastContext value={forecast}>
+        {forecast?.watch ? <ResetAlert details={forecast} /> : null}
+        {comparable.length > 1 ? <ProviderComparison pools={comparable} now={now} /> : null}
+        {pools.length > 0 ? (
+          <View className="gap-2">
+            {pools.flatMap((pool) =>
+              displayLimitWindows(pool).map((window) => {
+                const details =
+                  pool.driver === "cursor"
+                    ? cursorUsageWindowDetails(window.id, pool, m)
+                    : undefined;
+                return (
+                  <PoolWindowCard
+                    key={`${pool.driver}:${window.kind}:${window.id}`}
+                    driver={pool.driver}
+                    pool={window}
+                    color={colors[usageProviderKind(pool.driver) ?? "codex"]}
+                    now={now}
+                    environmentIds={
+                      selectedEnvironmentIds === null ? null : [...selectedEnvironmentIds]
+                    }
+                    label={details?.label}
+                    description={details?.description}
+                    wide={wide}
+                    scopeEligible={
+                      window.members.length === pool.accounts.length &&
+                      window.members.every(
+                        ({ window }) => !window.modelIds?.length && !window.providerIds?.length,
+                      )
+                    }
+                  />
+                );
+              }),
+            )}
+          </View>
+        ) : null}
+        {accounts.flatMap((account) =>
+          resetTargets(account, now).map((target) => (
+            <ResetCreditSwitch
+              key={target.id}
+              target={target}
+              name={accountName(account, m)}
+              card
+            />
+          )),
+        )}
+      </ForecastContext>
       {externalLinks.map((link) => (
         <View key={link.url} className="gap-3 rounded-xl border border-border-subtle p-4">
           <Text className="text-base font-t3-medium text-foreground">{link.label}</Text>

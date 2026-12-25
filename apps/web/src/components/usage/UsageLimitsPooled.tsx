@@ -60,7 +60,7 @@ import { Alert, AlertTitle } from "../ui/alert";
 import { Popover, PopoverCreateHandle, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { PaceIcon, ResetCreditDialog, barColor, usePaceMark, useResetCredit } from "./UsageLimits";
 import { UsageQuotaHistory, QuotaControls, useQuotaControls } from "./UsageQuotaHistory";
-import { ResetForecastContext } from "./ResetForecast";
+import { ResetForecast, ResetForecastContext } from "./ResetForecast";
 import { useUsageInterfaceOption } from "./usageInterface";
 import {
   collectExternalUsageLinks,
@@ -970,14 +970,16 @@ export function UsageLimitsPooled({
       (pool) => pool.driver === "codex" && pool.windows.some((window) => window.kind === "weekly"),
     );
   const [forecast, setForecast] = useState<{ slot: number; data: unknown } | null>(null);
-  const slot = Math.floor(now / 900000);
+  const slot = Math.floor(now / 300000);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- One public forecast request serves all visible Codex charts.
   useEffect(() => {
     if (!canEstimate) return;
     return requestResetForecast((data) => setForecast({ slot, data }));
   }, [canEstimate, slot]);
   const estimate =
-    canEstimate && forecast?.slot === slot ? codexResetDetails(forecast.data, now) : null;
+    canEstimate && forecast && slot - forecast.slot <= 2
+      ? codexResetDetails(forecast.data, now)
+      : null;
   const quotaSources = collectHttpQuotaSources(presentations);
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);
@@ -992,6 +994,11 @@ export function UsageLimitsPooled({
         </p>
       ) : null}
       <ResetForecastContext value={estimate}>
+        {estimate?.watch ? (
+          <div>
+            <ResetForecast forecast={estimate} at={estimate.watch.at} now={now} alert />
+          </div>
+        ) : null}
         {showForecasts && comparable.length > 1 ? (
           <ProviderComparison pools={comparable} now={now} />
         ) : null}

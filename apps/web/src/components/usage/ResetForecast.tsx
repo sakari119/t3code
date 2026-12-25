@@ -12,16 +12,18 @@ export const ResetForecastContext = createContext<Forecast | null>(null);
 
 export function ResetForecast({
   forecast,
+  alert = false,
   at,
   now,
 }: {
   readonly forecast: Forecast;
+  readonly alert?: boolean;
   readonly at: number | undefined;
   readonly now: number;
 }) {
   const gt = useGT();
   const m = useMessages();
-  const { reference, peak, chance24, chance48, last, updated } = forecast;
+  const { reference, peak, chance24, chance48, last, updated, watch } = forecast;
   const local = new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "numeric",
@@ -29,23 +31,40 @@ export function ResetForecast({
     minute: "2-digit",
     timeZoneName: "short",
   });
+  const title = alert ? gt`Codex reset alert` : gt`Estimated reset`;
   return (
     <Popover>
       <PopoverTrigger
         openOnHover
-        aria-label={gt`Estimated reset`}
+        aria-label={title}
         render={<Button size="xs" variant="ghost-muted" />}
       >
         <span className="inline-flex items-center gap-1 text-info-foreground tabular-nums">
           <RotateCwIcon className="size-3.5" />
-          {at ? formatDuration(at - now, m) : gt`Estimated reset`}
+          {alert && watch ? (
+            <>
+              {title} · {watch.score}% · {watch.expired ? gt`Expired` : gt`By`}{" "}
+              {local.format(watch.at)}
+            </>
+          ) : at ? (
+            formatDuration(at - now, m)
+          ) : (
+            title
+          )}
           <CircleHelpIcon className="size-3.5" />
         </span>
       </PopoverTrigger>
       <PopoverPopup width="md" side="top" align="end">
         <div className="space-y-3 px-4 text-xs text-muted-foreground">
-          <h3 className="text-sm font-semibold text-foreground">{gt`Estimated reset`}</h3>
-          {at ? <p className="font-medium text-info-foreground">{local.format(at)}</p> : null}
+          <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+          {watch ? (
+            <p className="font-medium text-foreground">
+              {watch.score}% · {watch.expired ? gt`Expired` : gt`By`} {local.format(watch.at)}
+            </p>
+          ) : null}
+          {at && at !== watch?.at ? (
+            <p className="font-medium text-info-foreground">{local.format(at)}</p>
+          ) : null}
           <p>
             {forecast.combined
               ? gt`Chance of a global reset or a new reset credit`

@@ -687,7 +687,7 @@ export function UsageQuotaHistory({
           ) : null}
         </svg>
         {caption}
-        {weeklyCodex && details ? (
+        {weeklyCodex && details && estimate ? (
           <div className="absolute bottom-0.5 right-1">
             <ResetForecast forecast={details} at={estimate?.at} now={now} />
           </div>
