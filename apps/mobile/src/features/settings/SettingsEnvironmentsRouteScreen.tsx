@@ -4,15 +4,19 @@ import { useNavigation } from "@react-navigation/native";
 import { useAtomValue } from "@effect/atom-react";
 import { managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { View } from "react-native";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { SegmentedControl } from "../../components/ui/SegmentedControl";
 
+import { EnvironmentsMap } from "./EnvironmentsMap";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { CloudEnvironmentRows } from "../connection/CloudEnvironmentRows";
+import { LinkedEnvironmentsSection } from "../connection/LinkedEnvironmentsSection";
+import { LinkSeveralEnvironmentsAction } from "../connection/LinkSeveralEnvironments";
 import { LocalEnvironmentList } from "../connection/LocalEnvironmentList";
 import { PullRequestRoutingSettings } from "../connection/PullRequestRoutingSettings";
 import { splitEnvironmentSections } from "../connection/environmentSections";
@@ -31,6 +35,7 @@ const SHOWCASE_ENABLED = process.env.EXPO_PUBLIC_SHOWCASE === "1";
 
 export function SettingsEnvironmentsRouteScreen() {
   const gt = useGT();
+  const [view, setView] = useState<"map" | "list">(SHOWCASE_ENABLED ? "list" : "map");
   const {
     connectedEnvironments,
     onReconnectEnvironment,
@@ -61,7 +66,7 @@ export function SettingsEnvironmentsRouteScreen() {
   const unpinnedCloudEnvironments = connectedCloudEnvironments.filter(
     (environment) => !environment.isPinned,
   );
-  const headerIconColor = useUniwindTheme()["--color-icon"];
+  const theme = useUniwindTheme();
   const relaySession = useAtomValue(managedRelaySessionAtom);
   const refreshRelayEnvironments = useAtomCommand(
     relayEnvironmentDiscovery.refresh,
@@ -121,7 +126,7 @@ export function SettingsEnvironmentsRouteScreen() {
         {
           accessibilityLabel: gt`Add environment`,
           icon: "plus",
-          tintColor: headerIconColor,
+          tintColor: theme["--color-icon"],
           onPress: () => navigation.navigate("SettingsEnvironmentNew"),
         },
       ]}
@@ -144,66 +149,106 @@ export function SettingsEnvironmentsRouteScreen() {
           ) : undefined
         }
       >
-        {pinnedEnvironments.length > 0 ? (
-          <View collapsable={false} className="mb-5 gap-3">
-            <View className="px-1">
-              <Text className="text-sm font-t3-bold uppercase text-foreground-muted">
-                <T context="section heading for pinned environments">Pinned</T>
-              </Text>
-            </View>
-            <LocalEnvironmentList
-              environments={pinnedEnvironments}
-              expandedId={null}
-              onToggle={openEnvironment}
-              opensDetails
-              onReconnect={onReconnectEnvironment}
-              onRemove={onRemoveEnvironmentPress}
-              onSetEnabled={onSetEnvironmentEnabled}
-              onSetPinned={onSetEnvironmentPinned}
-              onUpdate={handleUpdateEnvironment}
-            />
-          </View>
-        ) : null}
-
-        {/* Its empty state would claim nothing is connected while saved T3 Connect rows are listed below. */}
-        {unpinnedLocalEnvironments.length > 0 ||
-        (pinnedEnvironments.length === 0 && connectedCloudEnvironments.length === 0) ? (
-          <View collapsable={false} className={pinnedEnvironments.length > 0 ? "gap-3" : undefined}>
+        <SegmentedControl<"map" | "list">
+          className="mb-4"
+          role="tab"
+          options={[
+            {
+              value: "map",
+              label: gt({ context: "view switch: show machines as a diagram" })`Map`,
+            },
+            { value: "list", label: gt({ context: "view switch: show items as a list" })`List` },
+          ]}
+          selected={view}
+          onSelect={setView}
+        />
+        {view === "map" ? (
+          <EnvironmentsMap
+            theme={theme}
+            onOpen={openEnvironment}
+            onAdd={() => navigation.navigate("SettingsEnvironmentNew")}
+          />
+        ) : (
+          <>
             {pinnedEnvironments.length > 0 ? (
-              <View className="px-1">
-                <Text className="text-sm font-t3-bold uppercase text-foreground-muted">
-                  <T context="section heading for unpinned environments">Other environments</T>
-                </Text>
+              <View collapsable={false} className="mb-5 gap-3">
+                <View className="px-1">
+                  <Text className="text-sm font-t3-bold uppercase text-foreground-muted">
+                    <T context="section heading for pinned environments">Pinned</T>
+                  </Text>
+                </View>
+                <LocalEnvironmentList
+                  environments={pinnedEnvironments}
+                  expandedId={null}
+                  onToggle={openEnvironment}
+                  opensDetails
+                  onReconnect={onReconnectEnvironment}
+                  onRemove={onRemoveEnvironmentPress}
+                  onSetEnabled={onSetEnvironmentEnabled}
+                  onSetPinned={onSetEnvironmentPinned}
+                  onUpdate={handleUpdateEnvironment}
+                />
               </View>
             ) : null}
-            <LocalEnvironmentList
-              environments={unpinnedLocalEnvironments}
-              expandedId={null}
-              onToggle={openEnvironment}
-              opensDetails
-              onReconnect={onReconnectEnvironment}
-              onRemove={onRemoveEnvironmentPress}
-              onSetEnabled={onSetEnvironmentEnabled}
-              onSetPinned={onSetEnvironmentPinned}
-              onUpdate={handleUpdateEnvironment}
-            />
-          </View>
-        ) : null}
 
-        {/* Keep connected relays visible and removable without cloud config or sign-in; this component gates discovery. */}
-        <CloudEnvironmentRows
-          connectedCloudEnvironments={unpinnedCloudEnvironments}
-          onOpenEnvironment={openEnvironment}
-          onSetEnvironmentEnabled={onSetEnvironmentEnabled}
-          onSetEnvironmentPinned={onSetEnvironmentPinned}
-          onRemoveEnvironment={onRemoveEnvironmentPress}
-          {...(SHOWCASE_ENABLED
-            ? {
-                showcaseAvailableEnvironments: SHOWCASE_AVAILABLE_CLOUD_ENVIRONMENTS,
-                showcaseSignedIn: true,
-              }
-            : {})}
-        />
+            {/* Its empty state would claim nothing is connected while saved T3 Connect rows are listed below. */}
+            {unpinnedLocalEnvironments.length > 0 ||
+            (pinnedEnvironments.length === 0 && connectedCloudEnvironments.length === 0) ? (
+              <View
+                collapsable={false}
+                className={pinnedEnvironments.length > 0 ? "gap-3" : undefined}
+              >
+                {pinnedEnvironments.length > 0 ? (
+                  <View className="px-1">
+                    <Text className="text-sm font-t3-bold uppercase text-foreground-muted">
+                      <T context="section heading for unpinned environments">Other environments</T>
+                    </Text>
+                  </View>
+                ) : null}
+                <LocalEnvironmentList
+                  environments={unpinnedLocalEnvironments}
+                  expandedId={null}
+                  onToggle={openEnvironment}
+                  opensDetails
+                  onReconnect={onReconnectEnvironment}
+                  onRemove={onRemoveEnvironmentPress}
+                  onSetEnabled={onSetEnvironmentEnabled}
+                  onSetPinned={onSetEnvironmentPinned}
+                  onUpdate={handleUpdateEnvironment}
+                />
+              </View>
+            ) : null}
+
+            {/* Keep connected relays visible and removable without cloud config or sign-in; this component gates discovery. */}
+            <CloudEnvironmentRows
+              connectedCloudEnvironments={unpinnedCloudEnvironments}
+              onOpenEnvironment={openEnvironment}
+              onSetEnvironmentEnabled={onSetEnvironmentEnabled}
+              onSetEnvironmentPinned={onSetEnvironmentPinned}
+              onRemoveEnvironment={onRemoveEnvironmentPress}
+              {...(SHOWCASE_ENABLED
+                ? {
+                    showcaseAvailableEnvironments: SHOWCASE_AVAILABLE_CLOUD_ENVIRONMENTS,
+                    showcaseSignedIn: true,
+                  }
+                : {})}
+            />
+            {connectedEnvironments
+              .filter((environment) => environment.connectionState === "connected")
+              .map((environment) => (
+                <Fragment key={environment.environmentId}>
+                  <LinkedEnvironmentsSection
+                    environmentId={environment.environmentId}
+                    environmentLabel={environment.environmentLabel}
+                  />
+                  <LinkSeveralEnvironmentsAction
+                    environmentId={environment.environmentId}
+                    environmentLabel={environment.environmentLabel}
+                  />
+                </Fragment>
+              ))}
+          </>
+        )}
         <PullRequestRoutingSettings />
       </ScrollView>
     </SettingsScreen>

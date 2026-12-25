@@ -1,7 +1,7 @@
 import { useGT, plural, part } from "gt-react-native";
 import { RegistryContext } from "@effect/atom-react";
 import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
-import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
+import { peerLinkHealth, type PeerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
 import { useFocusEffect } from "@react-navigation/native";
 import { AuthAccessReadScope, type EnvironmentId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -14,6 +14,24 @@ import { peerLinkEnvironment } from "../../state/peerLinks";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { SettingsSection } from "../settings/components/SettingsSection";
+
+export function peerLinkStatus(health: PeerLinkHealth, gt: ReturnType<typeof useGT>) {
+  return health.kind === "expired"
+    ? gt`Expired. Link it again with a new pairing code.`
+    : health.kind === "unreachable"
+      ? (health.detail ?? gt`Not answering right now.`)
+      : health.kind === "failing"
+        ? health.detail
+        : health.expiresInDays !== null
+          ? gt`${plural(
+              { count: health.expiresInDays },
+              {
+                one: part`Expires in ${{ count: health.expiresInDays }} day`,
+                other: part`Expires in ${{ count: health.expiresInDays }} days`,
+              },
+            )}`
+          : gt`Reachable`;
+}
 
 export function LinkedEnvironmentsSection(props: {
   readonly environmentId: EnvironmentId;
@@ -67,22 +85,7 @@ export function LinkedEnvironmentsSection(props: {
       <SettingsSection title={gt`Linked from ${{ environment: props.environmentLabel }}`}>
         {links.data.links.map((link) => {
           const health = peerLinkHealth(link, now);
-          const status =
-            health.kind === "expired"
-              ? gt`Expired. Link it again with a new pairing code.`
-              : health.kind === "unreachable"
-                ? (health.detail ?? gt`Not answering right now.`)
-                : health.kind === "failing"
-                  ? health.detail
-                  : health.expiresInDays !== null
-                    ? gt`${plural(
-                        { count: health.expiresInDays },
-                        {
-                          one: part`Expires in ${{ count: health.expiresInDays }} day`,
-                          other: part`Expires in ${{ count: health.expiresInDays }} days`,
-                        },
-                      )}`
-                    : gt`Reachable`;
+          const status = peerLinkStatus(health, gt);
           return (
             <View key={link.environmentId} className="gap-0.5 p-4">
               <Text className="text-base font-t3-bold text-foreground">{link.label}</Text>

@@ -239,7 +239,7 @@ function ConnectedCloudEnvironmentRow(props: {
   );
 }
 
-function CloudEnvironmentRow(props: {
+export function CloudEnvironmentRow(props: {
   readonly environment: RelayEnvironmentView;
   readonly errorExpanded: boolean;
   readonly onConnect: () => void;
