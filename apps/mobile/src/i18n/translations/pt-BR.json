@@ -8319,5 +8319,9 @@
   "bb1270b2126e33f3": ["Em ", ["count"], " ambientes"],
   "7411bdeb7cecff5d": ["Desconectar todos os outros clientes em ", ["environment"], "?"],
   "a3ba97233cdeb61c": ["Desconectar todos os outros clientes em ", ["count"], " ambientes?"],
-  "5effc6199cade99e": ["Os vínculos de outras máquinas param de funcionar: ", ["machines"], "."]
+  "5effc6199cade99e": ["Os vínculos de outras máquinas param de funcionar: ", ["machines"], "."],
+  "93ae57c35fb09794": "Alerta de redefinição do Codex",
+  "808241ca9555b5ef": "Até",
+  "f008dc276b805d3f": "Alerta expirado",
+  "8cedebc76382b038": "Alerta de redefinição"
 }
