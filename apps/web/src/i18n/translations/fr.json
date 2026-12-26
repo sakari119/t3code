@@ -5577,6 +5577,8 @@
   "ca5397d714dca11e": [["name"], ", image zoomable"],
   "a94e7cc3467cdfec": "Cliquez pour zoomer ou revenir à l’ajustement. Pincez ou utilisez Ctrl+molette pour zoomer, faites défiler ou glissez pour vous déplacer. Utilisez Enter pour basculer le zoom, plus ou moins pour zoomer, et 0 pour ajuster.",
   "9cdd66bcf2496b9b": ["Zoom ", ["percent"], " %"],
+  "1ce1e5fabbd73d53": "Impossible de se connecter. Réessayez.",
+  "b2f3913faeb2cd11": "Terminez la connexion dans votre navigateur. Revenez ensuite à T3 Custom.",
   "79f4f5308329d5ec": "La demande précédente a peut-être démarré. Ouvrez son fil pour vérifier avant de renvoyer.",
   "4cc80e7eebc431d7": ["Impossible de démarrer ", ["model"]],
   "0c2408352fbf45df": "Échec de l’envoi du message.",

@@ -6055,6 +6055,8 @@
   "ca5397d714dca11e": [["name"], ", obraz z możliwością powiększenia"],
   "a94e7cc3467cdfec": "Kliknij, aby powiększyć lub wrócić do dopasowania. Uszczypnij lub Ctrl+przewijaj, aby powiększać; przewijaj lub przeciągaj, aby przesuwać. Użyj Enter, aby przełączyć powiększenie, plus lub minus, aby powiększyć, i 0, aby dopasować.",
   "9cdd66bcf2496b9b": ["powiększenie ", ["percent"], "%"],
+  "1ce1e5fabbd73d53": "Nie udało się zalogować. Spróbuj ponownie.",
+  "b2f3913faeb2cd11": "Dokończ logowanie w przeglądarce. Następnie wróć do T3 Custom.",
   "79f4f5308329d5ec": "Poprzednie żądanie mogło się rozpocząć. Otwórz jego wątek i sprawdź przed ponownym wysłaniem.",
   "4cc80e7eebc431d7": ["Nie udało się uruchomić ", ["model"]],
   "0c2408352fbf45df": "Nie udało się wysłać wiadomości.",

@@ -2,7 +2,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { isElectron } from "./env";
 import { startDesktopUpdateLaunchNotice } from "./components/sidebar/updateEverythingRun";
 import { useMessages } from "gt-react";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 
 import { startBackgroundThreadAnnouncements } from "./components/BackgroundThreadAnnouncer";
 import { startHostFreezeToasts } from "./components/HostFreezeToastCoordinator";
@@ -19,6 +19,12 @@ import { QuitHoldOverlay } from "./components/QuitHoldOverlay";
 import { I18nProvider } from "./i18n/I18nProvider";
 import { AppAtomRegistryProvider } from "./rpc/atomRegistry";
 import type { AppRouter } from "./router";
+
+const BrowserAuthDialog = lazy(() =>
+  import("./components/clerk/BrowserAuthDialog").then((module) => ({
+    default: module.BrowserAuthDialog,
+  })),
+);
 
 function AppNotifications({ router }: { readonly router: AppRouter }) {
   const m = useStableCallback(useMessages());
@@ -47,6 +53,11 @@ export function AppRoot({ router }: { readonly router: AppRouter }) {
     <I18nProvider>
       <AppAtomRegistryProvider>
         <AppNotifications router={router} />
+        {isElectron && window.desktopBridge?.connectBrowserAuth && (
+          <Suspense fallback={null}>
+            <BrowserAuthDialog />
+          </Suspense>
+        )}
         <RouterProvider router={router} />
         <ElectronBrowserHost />
         <QuitHoldOverlay />

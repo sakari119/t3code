@@ -1,7 +1,9 @@
+import { useBrowserAccount } from "../../cloud/browserAuth";
 import { useClerk } from "@clerk/react";
 
 export function useClerkLoadFailed() {
-  return useClerk().status === "error";
+  const browser = useBrowserAccount();
+  return useClerk().status === "error" && !browser;
 }
 
 export function retryClerkLoad() {

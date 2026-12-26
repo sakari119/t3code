@@ -5304,6 +5304,8 @@
   "ca5397d714dca11e": [["name"], ", zoombar bild"],
   "a94e7cc3467cdfec": "Klicka för att zooma in eller återgå till anpassad storlek. Nyp eller Ctrl+rulla för att zooma, rulla eller dra för att panorera. Använd Enter för att växla zoom, plus eller minus för att zooma och 0 för att anpassa.",
   "9cdd66bcf2496b9b": [["percent"], " % zoom"],
+  "1ce1e5fabbd73d53": "Det gick inte att logga in. Försök igen.",
+  "b2f3913faeb2cd11": "Slutför inloggningen i webbläsaren. Gå sedan tillbaka till T3 Custom.",
   "79f4f5308329d5ec": "Den tidigare begäran kan ha startat. Öppna dess tråd och kontrollera innan du skickar igen.",
   "4cc80e7eebc431d7": ["Kunde inte starta ", ["model"]],
   "0c2408352fbf45df": "Det gick inte att skicka meddelandet.",

@@ -5726,6 +5726,8 @@
   "ca5397d714dca11e": [["name"], ", zoombares Bild"],
   "a94e7cc3467cdfec": "Klicke zum Vergrößern oder zum Einpassen. Zum Zoomen zusammenziehen oder Ctrl+Scrollen, zum Verschieben scrollen oder ziehen. Enter schaltet den Zoom um, Plus oder Minus zoomt, 0 passt ein.",
   "9cdd66bcf2496b9b": [["percent"], " % Zoom"],
+  "1ce1e5fabbd73d53": "Anmeldung fehlgeschlagen. Versuche es erneut.",
+  "b2f3913faeb2cd11": "Schließe die Anmeldung im Browser ab. Kehre dann zu T3 Custom zurück.",
   "79f4f5308329d5ec": "Die vorherige Anfrage wurde möglicherweise gestartet. Öffne ihren Thread und prüfe das, bevor du erneut sendest.",
   "4cc80e7eebc431d7": [["model"], " konnte nicht gestartet werden"],
   "0c2408352fbf45df": "Nachricht konnte nicht gesendet werden.",

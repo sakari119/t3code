@@ -5052,6 +5052,8 @@
   "ca5397d714dca11e": [["name"], ", zoomable image"],
   "a94e7cc3467cdfec": "Click to zoom in or return to fit. Pinch or Ctrl+scroll to zoom, scroll or drag to pan. Use Enter to toggle zoom, plus or minus to zoom, and 0 to fit.",
   "9cdd66bcf2496b9b": [["percent"], "% zoom"],
+  "1ce1e5fabbd73d53": "Could not sign in. Try again.",
+  "b2f3913faeb2cd11": "Finish sign-in in your browser. Then return to T3 Custom.",
   "79f4f5308329d5ec": "The previous request may have started. Open its thread to check before sending again.",
   "4cc80e7eebc431d7": ["Could not start ", ["model"]],
   "0c2408352fbf45df": "Failed to send message.",

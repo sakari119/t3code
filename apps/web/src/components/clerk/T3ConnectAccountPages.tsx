@@ -1,6 +1,16 @@
-import { useAuth, useClerk } from "@clerk/react";
+import { useClerk } from "@clerk/react";
+import { useConnectAuth, useBrowserAccount } from "../../cloud/browserAuth";
 import { MessageSquareIcon, ServerIcon, SmartphoneIcon } from "lucide-react";
-import { msg, useMessages } from "gt-react";
+import { Button } from "../ui/button";
+import {
+  Dialog,
+  DialogPopup,
+  DialogTitle,
+  DialogHeader,
+  DialogPanel,
+  DialogFooter,
+} from "../ui/dialog";
+import { T, msg, useMessages } from "gt-react";
 import { type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -39,11 +49,17 @@ export function useT3ConnectAccountPage(): {
   readonly portals: ReactNode;
 } {
   const clerk = useClerk();
-  const { isSignedIn } = useAuth();
+  const { isSignedIn } = useConnectAuth();
   const m = useMessages();
+  const browser = useBrowserAccount();
+  const [pageUrl, setPageUrl] = useState<T3ConnectAccountPageUrl | null>(null);
   const [targets, setTargets] = useState<PortalTargets>({});
 
   const open = (page: T3ConnectAccountPageUrl = "t3-connect") => {
+    if (browser) {
+      setPageUrl(page);
+      return;
+    }
     const setTarget = (key: string, element: HTMLDivElement | undefined) =>
       setTargets((current) => ({ ...current, [key]: element }));
     clerk.openUserProfile({
@@ -68,5 +84,53 @@ export function useT3ConnectAccountPage(): {
     ];
   });
 
+  if (browser) {
+    const selected = T3_CONNECT_ACCOUNT_PAGES.find((page) => page.url === pageUrl);
+    return {
+      open: isSignedIn ? open : null,
+      portals:
+        selected && isSignedIn ? (
+          <Dialog
+            open
+            onOpenChange={(value) => {
+              if (!value) setPageUrl(null);
+            }}
+          >
+            <DialogPopup className="max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>T3 Connect</DialogTitle>
+              </DialogHeader>
+              <DialogPanel>
+                <div className="mb-4 flex gap-1">
+                  {T3_CONNECT_ACCOUNT_PAGES.map((page) => (
+                    <Button
+                      key={page.url}
+                      variant={selected === page ? "secondary" : "ghost"}
+                      size="sm"
+                      onClick={() => setPageUrl(page.url)}
+                    >
+                      {page.icon}
+                      {m(page.label)}
+                    </Button>
+                  ))}
+                </div>
+                {selected.content}
+              </DialogPanel>
+              <DialogFooter>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setPageUrl(null);
+                    void browser.run("logout");
+                  }}
+                >
+                  <T>Sign out</T>
+                </Button>
+              </DialogFooter>
+            </DialogPopup>
+          </Dialog>
+        ) : null,
+    };
+  }
   return { open: isSignedIn ? open : null, portals };
 }

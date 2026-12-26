@@ -1153,6 +1153,9 @@ export interface DesktopBridge {
   isCustomFrontend?: () => boolean;
   restoreBundledFrontend?: () => Promise<void>;
   chooseCustomFrontend?: () => Promise<void>;
+  readonly connectBrowserAuth?: (
+    action: "login" | "restore" | "token" | "logout" | "cancel",
+  ) => Promise<{ readonly accountId: string; readonly accessToken?: string } | null>;
   readonly connectConfig?: {
     readonly clerkPublishableKey: string;
     readonly clerkJwtTemplate: string;

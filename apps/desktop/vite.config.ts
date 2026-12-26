@@ -31,6 +31,15 @@ const connectConfig: DesktopBridge["connectConfig"] =
     ? { clerkPublishableKey, clerkJwtTemplate, relayUrl }
     : null;
 const publicConfigDefine = {
+  __T3_CONNECT_BROWSER_AUTH__: JSON.stringify(
+    connectConfig && repoEnv.T3CODE_CLERK_CLI_OAUTH_CLIENT_ID?.trim()
+      ? {
+          clientId: repoEnv.T3CODE_CLERK_CLI_OAUTH_CLIENT_ID.trim(),
+          publishableKey: connectConfig.clerkPublishableKey,
+          hostedAppUrl: repoEnv.T3CODE_HOSTED_APP_URL?.trim() || undefined,
+        }
+      : null,
+  ),
   __T3CODE_BUILD_CLERK_PUBLISHABLE_KEY__: JSON.stringify(clerkPublishableKey ?? ""),
   __T3CODE_BUILD_CONNECT_CONFIG__: JSON.stringify(connectConfig),
 };

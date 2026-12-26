@@ -1,3 +1,4 @@
+import { normalizeSecureRelayUrl } from "@t3tools/shared/relayUrl";
 import { useClerk } from "@clerk/react";
 import {
   createCloudAccountService,
@@ -11,12 +12,13 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import * as Effect from "effect/Effect";
-import { useEffect, type ReactNode } from "react";
+import { BrowserAccountContext, createBrowserAccount, type BrowserAccount } from "./browserAuth";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { environmentCatalog } from "../connection/catalog";
 import { runtime } from "../lib/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { resolveRelayClerkTokenOptions } from "./publicConfig";
+import { resolveCloudPublicConfig, resolveRelayClerkTokenOptions } from "./publicConfig";
 
 export function deactivateManagedRelayAuthentication(): void {
   setManagedRelaySession(appAtomRegistry, null);
@@ -56,19 +58,41 @@ async function cleanUpManagedRelayAccount(): Promise<void> {
   if (removal._tag !== "Success") throw squashAtomCommandFailure(removal);
 }
 
-const managedRelayAccountService = createCloudAccountService<ClerkInstance>({
+const managedRelayAccountService = createCloudAccountService<ClerkInstance | BrowserAccount>({
   deactivate: deactivateManagedRelayAuthentication,
   detach: deactivateManagedRelayAuthentication,
   cleanUp: cleanUpManagedRelayAccount,
   activate: ({ source, accountId }) =>
-    activateManagedRelayAuthentication(accountId, clerkTokenReader(source)),
+    activateManagedRelayAuthentication(
+      accountId,
+      "readToken" in source ? source.readToken : clerkTokenReader(source),
+    ),
 });
 
 export function ManagedRelayAuthProvider({ children }: { readonly children: ReactNode }) {
-  // ClerkProvider creates the Clerk instance and owns its lifetime, so the
-  // account service observes it for as long as this provider is mounted.
   const clerk = useClerk();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- attaches the Clerk instance to the managed relay account service for the provider's lifetime
-  useEffect(() => managedRelayAccountService.attach(clerk), [clerk]);
-  return children;
+  const [browser] = useState(() => {
+    const bridge = window.desktopBridge;
+    const bundled = bridge?.connectConfig;
+    if (!bridge?.connectBrowserAuth || !bundled) return null;
+    const active = resolveCloudPublicConfig();
+    if (
+      bundled.clerkPublishableKey !== active.clerkPublishableKey ||
+      bundled.clerkJwtTemplate !== active.clerkJwtTemplate ||
+      !active.relayUrl ||
+      normalizeSecureRelayUrl(bundled.relayUrl) !== active.relayUrl
+    )
+      return null;
+    return createBrowserAccount(bridge.connectBrowserAuth);
+  });
+  const fallback = clerk.status === "error" ? browser : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Attach one account source for the active sign-in method.
+  useEffect(() => {
+    const detach = managedRelayAccountService.attach(fallback ?? clerk);
+    if (fallback) void fallback.run("restore");
+    return detach;
+  }, [clerk, fallback]);
+  return (
+    <BrowserAccountContext.Provider value={fallback}>{children}</BrowserAccountContext.Provider>
+  );
 }

@@ -1,14 +1,20 @@
-import { UserButton, useAuth } from "@clerk/react";
+import { UserButton } from "@clerk/react";
+import { useConnectAuth, useBrowserAccount } from "../../cloud/browserAuth";
 import { T, useMessages } from "gt-react";
-import { LogInIcon, RotateCwIcon } from "lucide-react";
+import { CircleUserIcon, LogInIcon, RotateCwIcon } from "lucide-react";
 
 import { hasCloudPublicConfig } from "../../cloud/publicConfig";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
 import { retryClerkLoad, useClerkLoadFailed } from "./clerkLoadFailure";
-import { T3_CONNECT_ACCOUNT_PAGES } from "./T3ConnectAccountPages";
+import { T3_CONNECT_ACCOUNT_PAGES, useT3ConnectAccountPage } from "./T3ConnectAccountPages";
 import { useT3ConnectAuthPrompt } from "./useT3ConnectAuthPrompt";
 
 export function T3ConnectSidebarSignIn() {
+  const account = useBrowserAccount();
+  if (account)
+    return account.accountId === null ? (
+      <SignInButton openAuthPrompt={() => void account.run("login")} />
+    ) : null;
   if (!hasCloudPublicConfig()) return null;
 
   return <ConfiguredT3ConnectSidebarSignIn />;
@@ -21,11 +27,13 @@ export function T3ConnectSidebarAvatar() {
 }
 
 function ConfiguredT3ConnectSidebarAvatar() {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn } = useConnectAuth();
   const m = useMessages();
+  const browser = useBrowserAccount();
 
   if (!isLoaded || !isSignedIn) return null;
 
+  if (browser) return <BrowserAccountButton />;
   return (
     <UserButton
       appearance={{
@@ -51,7 +59,7 @@ function ConfiguredT3ConnectSidebarAvatar() {
 }
 
 function ConfiguredT3ConnectSidebarSignIn() {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn } = useConnectAuth();
   const loadFailed = useClerkLoadFailed();
   const { openAuthPrompt } = useT3ConnectAuthPrompt();
 
@@ -70,7 +78,9 @@ function ConfiguredT3ConnectSidebarSignIn() {
     );
   }
   if (!isLoaded || isSignedIn) return null;
-
+  return <SignInButton openAuthPrompt={openAuthPrompt} />;
+}
+function SignInButton({ openAuthPrompt }: { readonly openAuthPrompt: () => void }) {
   return (
     <SidebarMenu>
       <SidebarMenuItem>
@@ -82,5 +92,22 @@ function ConfiguredT3ConnectSidebarSignIn() {
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
+  );
+}
+
+function BrowserAccountButton() {
+  const { open, portals } = useT3ConnectAccountPage();
+  return (
+    <>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton onClick={() => open?.()}>
+            <CircleUserIcon />
+            <span>T3 Connect</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+      {portals}
+    </>
   );
 }

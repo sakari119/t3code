@@ -5546,6 +5546,8 @@
   "ca5397d714dca11e": [["name"], ", imagen ampliable"],
   "a94e7cc3467cdfec": "Haz clic para acercar o volver a ajustar. Pellizca o usa Ctrl+desplazamiento para hacer zoom; desplázate o arrastra para moverte. Usa Enter para alternar el zoom, más o menos para hacer zoom y 0 para ajustar.",
   "9cdd66bcf2496b9b": ["Zoom al ", ["percent"], " %"],
+  "1ce1e5fabbd73d53": "No se pudo iniciar sesión. Inténtalo de nuevo.",
+  "b2f3913faeb2cd11": "Completa el inicio de sesión en el navegador. Luego vuelve a T3 Custom.",
   "79f4f5308329d5ec": "Puede que la solicitud anterior ya haya empezado. Abre su hilo para comprobarlo antes de volver a enviar.",
   "4cc80e7eebc431d7": ["No se pudo iniciar ", ["model"]],
   "0c2408352fbf45df": "No se pudo enviar el mensaje.",

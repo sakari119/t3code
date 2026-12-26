@@ -14,6 +14,7 @@ import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
 import * as IpcChannels from "./ipc/channels.ts";
 import { mergeLegacyLocalStorage } from "./legacyLocalStorageMerge.ts";
 
+declare const __T3_CONNECT_BROWSER_AUTH__: object | null;
 declare const __T3CODE_BUILD_CONNECT_CONFIG__: NonNullable<DesktopBridge["connectConfig"]> | null;
 
 const SNAP_SHOT_EVENT_TYPES = new Set([
@@ -110,6 +111,13 @@ let cachedLocalEnvironmentEnabled: boolean | undefined;
 
 contextBridge.exposeInMainWorld("desktopBridge", {
   connectConfig: __T3CODE_BUILD_CONNECT_CONFIG__,
+  ...(typeof __T3_CONNECT_BROWSER_AUTH__ !== "undefined" && __T3_CONNECT_BROWSER_AUTH__
+    ? {
+        connectBrowserAuth: (
+          action: Parameters<NonNullable<DesktopBridge["connectBrowserAuth"]>>[0],
+        ) => ipcRenderer.invoke(IpcChannels.CONNECT_BROWSER_AUTH_CHANNEL, action),
+      }
+    : {}),
   isCustomFrontend: () => ipcRenderer.sendSync(IpcChannels.IS_CUSTOM_FRONTEND_CHANNEL) === true,
   restoreBundledFrontend: () => ipcRenderer.invoke(IpcChannels.RESTORE_BUNDLED_FRONTEND_CHANNEL),
   chooseCustomFrontend: () => ipcRenderer.invoke(IpcChannels.CHOOSE_CUSTOM_FRONTEND_CHANNEL),

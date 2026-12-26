@@ -1,10 +1,11 @@
 import type { Clerk } from "@clerk/clerk-js";
 import { passkeys } from "@clerk/electron/passkeys";
-import { useAuth, useClerk } from "@clerk/react";
+import { useClerk } from "@clerk/react";
+import { useConnectAuth, useBrowserAccount } from "../../cloud/browserAuth";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import * as Schema from "effect/Schema";
 import { T, useGT } from "gt-react";
-import { FingerprintPatternIcon, MailIcon } from "lucide-react";
+import { ExternalLinkIcon, FingerprintPatternIcon, MailIcon } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 
 import { hasCloudPublicConfig } from "../../cloud/publicConfig";
@@ -125,9 +126,11 @@ function SignedOutGate({
 }) {
   const clerk = useClerk();
   // Pending sessions count as signed in, as in Connect setup, so they never see this again.
-  const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
-  // A failed Clerk load leaves nothing to sign in with; local setup goes on.
-  if (clerk.status === "error" || (isLoaded && isSignedIn)) return children;
+  const { isLoaded, isSignedIn } = useConnectAuth({ treatPendingAsSignedOut: false });
+  const browser = useBrowserAccount();
+  if (isLoaded && isSignedIn) return children;
+  if (browser) return <SignInPage methods={[]} onSkip={onSkip} />;
+  if (clerk.status === "error") return children;
   // Undefined while Clerk loads, so no method is clickable before it is known to work.
   const methods = isLoaded ? availableMethods(clerk) : undefined;
   if (methods?.length === 0) return children;
@@ -143,6 +146,7 @@ function SignInPage({
 }) {
   const clerk = useClerk();
   const gt = useGT();
+  const browser = useBrowserAccount();
   // Skip and each new attempt retire older attempts, so those show no error or fallback modal.
   // This cannot cancel an OAuth grant that the browser already finished.
   const attemptRef = useRef(0);
@@ -278,6 +282,17 @@ function SignInPage({
               className="mt-6 grid gap-2 [@media(max-height:30rem)]:mt-3 [@media(max-height:30rem)]:gap-1.5"
               aria-busy={methods === undefined || busy}
             >
+              {browser && (
+                <Button
+                  variant="outline"
+                  size="lg"
+                  disabled={browser.pending || browser.accountId === undefined}
+                  onClick={() => void browser.run("login")}
+                >
+                  <ExternalLinkIcon />
+                  <T>Sign in to T3 Connect</T>
+                </Button>
+              )}
               {(methods ?? likelyMethods()).map((method) => {
                 const { label, icon: Icon } = buttons[method];
                 return (

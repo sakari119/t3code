@@ -5510,6 +5510,8 @@
   "ca5397d714dca11e": [["name"], ", imagem com zoom"],
   "a94e7cc3467cdfec": "Clique para aumentar o zoom ou voltar ao ajuste. Faça pinça ou Ctrl+rolagem para dar zoom e role ou arraste para mover. Use Enter para alternar o zoom, mais ou menos para dar zoom e 0 para ajustar.",
   "9cdd66bcf2496b9b": ["Zoom de ", ["percent"], "%"],
+  "1ce1e5fabbd73d53": "Não foi possível fazer login. Tente novamente.",
+  "b2f3913faeb2cd11": "Conclua o login no navegador. Depois, volte ao T3 Custom.",
   "79f4f5308329d5ec": "A solicitação anterior pode ter começado. Abra a thread dela para verificar antes de enviar de novo.",
   "4cc80e7eebc431d7": ["Não foi possível iniciar ", ["model"]],
   "0c2408352fbf45df": "Falha ao enviar a mensagem.",
