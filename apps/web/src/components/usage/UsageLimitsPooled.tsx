@@ -853,7 +853,7 @@ function ProviderComparison({
               items[0];
             if (!selected) return null;
             const caption = (
-              <div className="pointer-events-none absolute inset-x-2 inset-y-1 flex flex-col justify-between text-xs font-medium text-muted-foreground text-shadow-sm">
+              <div className="pointer-events-none absolute inset-x-2 top-1 bottom-0 flex flex-col justify-between text-xs font-medium text-muted-foreground text-shadow-sm">
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-1" style={{ color }}>
                     <ProviderInstanceIcon
