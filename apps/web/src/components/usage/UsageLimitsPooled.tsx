@@ -759,7 +759,7 @@ function PoolWindowCard({
       </div>
       <PoolBar pool={pool} color={color} now={now} />
       {showForecasts && expanded ? (
-        <div className="min-w-0 space-y-2 border-t border-border/60 pt-2 md:col-span-2">
+        <div className="@container min-w-0 space-y-2 border-t border-border/60 pt-2 md:col-span-2">
           <QuotaControls controls={controls} />
           <UsageQuotaHistory
             key={controls.rangeDays}
@@ -801,7 +801,7 @@ function GraphTimers({ pool, now }: { readonly pool: LimitPoolWindow; readonly n
         </span>
       ) : null}
       {expiry && expiry - now <= 30 * 86400000 ? (
-        <span className="flex items-center gap-1 text-warning">
+        <span className="flex items-center gap-1 text-reset-credit">
           <TicketIcon className="size-3.5" />
           {formatDuration(expiry - now, m)}
         </span>
@@ -833,7 +833,7 @@ function ProviderComparison({
         />
       </div>
       {expanded ? (
-        <div className="space-y-2 border-t border-border/60 pt-2">
+        <div className="@container space-y-2 border-t border-border/60 pt-2">
           <QuotaControls controls={controls} />
           {pools.map((pool, index) => {
             const { driver, windows } = pool;

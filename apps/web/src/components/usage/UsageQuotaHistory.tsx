@@ -109,7 +109,7 @@ export function QuotaControls({ controls }: { readonly controls: Controls }) {
     setZoom,
   } = controls;
   return (
-    <div className="flex items-center justify-between gap-1 text-xs font-medium text-foreground tabular-nums">
+    <div className="flex items-center justify-between gap-1 text-xs font-medium text-foreground tabular-nums @lg:justify-end @lg:gap-4">
       <QuotaSelect
         label={gt`History`}
         value={rangeDays}
@@ -234,12 +234,16 @@ export function UsageQuotaHistory({
   // Given emptyAt, the line skips stretches that stay empty; the hatch shows those instead.
   const path = (
     points: readonly { readonly atMs: number; readonly usedPercent: number }[],
-    emptyAt = Infinity,
+    { emptyAt = Infinity, splitResets = false }: { emptyAt?: number; splitResets?: boolean } = {},
   ) =>
     points
       .map((point, index) => {
         const previous = points[index - 1];
-        const move = !previous || (previous.usedPercent >= emptyAt && point.usedPercent >= emptyAt);
+        // The reset marker draws the vertical line between the two slopes.
+        const move =
+          !previous ||
+          (splitResets && previous.atMs === point.atMs) ||
+          (previous.usedPercent >= emptyAt && point.usedPercent >= emptyAt);
         return `${move ? "M" : "L"}${x(point.atMs).toFixed(1)},${y(point.usedPercent).toFixed(1)}`;
       })
       .join(" ");
@@ -509,8 +513,8 @@ export function UsageQuotaHistory({
               clipPath={`url(#${clipId})`}
               fill="none"
               stroke="var(--foreground)"
-              strokeOpacity={0.22}
-              strokeWidth={1}
+              strokeOpacity={0.5}
+              strokeWidth={1.25}
               pointerEvents="none"
               aria-hidden="true"
             >
@@ -566,7 +570,7 @@ export function UsageQuotaHistory({
                   ),
                 )}
                 {forecast ? (
-                  <path d={path(forecast.points, capacity)} strokeDasharray="5 4" />
+                  <path d={path(forecast.points, { emptyAt: capacity })} strokeDasharray="5 4" />
                 ) : null}
               </g>
               {now >= from && now <= to ? (
@@ -575,16 +579,19 @@ export function UsageQuotaHistory({
             </g>
           ))}
           {showPace ? (
-            <g clipPath={`url(#${clipId})`} fill="none" strokeWidth={1.6} pointerEvents="none">
+            <g clipPath={`url(#${clipId})`} fill="none" strokeWidth={2} pointerEvents="none">
               {events
                 .filter(({ kind }) => kind === "estimate" || kind === "expiry")
                 .map(({ at, kind }) => {
                   return (
                     <path
                       key={`${kind}:${at}`}
-                      stroke={kind === "expiry" ? "var(--warning)" : "var(--info)"}
+                      className={kind === "expiry" ? "text-reset-credit" : "text-info-foreground"}
+                      stroke="currentColor"
                       strokeDasharray={kind === "expiry" ? "2 3" : "5 4"}
-                      d={path(resetPace(pool, now, to, at, kind === "expiry"))}
+                      d={path(resetPace(pool, now, to, at, kind === "expiry"), {
+                        splitResets: true,
+                      })}
                     />
                   );
                 })}
@@ -595,7 +602,11 @@ export function UsageQuotaHistory({
               key={`${kind}:${at}`}
               transform={`translate(${x(at)},0)`}
               className={
-                kind === "estimate" ? "text-info" : kind === "expiry" ? "text-warning" : undefined
+                kind === "estimate"
+                  ? "text-info-foreground"
+                  : kind === "expiry"
+                    ? "text-reset-credit"
+                    : undefined
               }
               color={kind === "estimate" || kind === "expiry" ? undefined : color}
               fill="currentColor"
@@ -608,7 +619,7 @@ export function UsageQuotaHistory({
                   y1={kind === "expiry" ? (x(at) > right - 92 ? 60 : 20) : top}
                   y2={bottom}
                   stroke="currentColor"
-                  strokeWidth={1.5}
+                  strokeWidth={kind === "scheduled" ? 1.5 : 2}
                   strokeDasharray={
                     kind === "estimate" ? "5 4" : kind === "expiry" ? "2 2" : undefined
                   }
@@ -686,7 +697,7 @@ export function UsageQuotaHistory({
         </svg>
         {caption}
         {weeklyCodex && details && estimate ? (
-          <div className="absolute bottom-0.5 right-1">
+          <div className="absolute bottom-0.5 right-1 drop-shadow-sm drop-shadow-background text-shadow-sm text-shadow-background">
             <ResetForecast forecast={details} at={estimate?.at} now={now} />
           </div>
         ) : null}

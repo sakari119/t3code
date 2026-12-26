@@ -101,11 +101,18 @@ it("keeps forecast controls on one row and provider windows selectable on the gr
   await expect.element(windowPicker).toHaveTextContent("Weekly");
   for (const width of [320, 960]) {
     screen.container.style.width = `${width}px`;
-    const centers = [history, drain, rate, pace].map((control) => {
-      const rect = control.element().getBoundingClientRect();
-      return rect.y + rect.height / 2;
-    });
+    const rects = [history, drain, rate, pace].map((control) =>
+      control.element().getBoundingClientRect(),
+    );
+    const centers = rects.map((rect) => rect.y + rect.height / 2);
     expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(1);
+    const bounds = screen.container.getBoundingClientRect();
+    expect(bounds.right - rects[3]!.right).toBeLessThan(24);
+    if (width === 960) {
+      expect(bounds.right - rects[0]!.left).toBeLessThan(260);
+    } else {
+      expect(rects[0]!.left - bounds.left).toBeLessThan(24);
+    }
   }
   expect(getComputedStyle(windowPicker.element()).borderWidth).toBe("0px");
   expect(getComputedStyle(windowPicker.element()).backgroundColor).toBe("rgba(0, 0, 0, 0)");

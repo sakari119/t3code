@@ -50,7 +50,7 @@ export const graphTextShadow = {
   textShadowRadius: 3,
 };
 export const estimateBlue = "#59adff";
-export const creditColor = "#f4c542";
+export const creditColor = "#ffdf20";
 const ticketSize = 16;
 const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
 
@@ -540,7 +540,7 @@ export function UsageQuotaHistory({
                     d={path(pace, scale)}
                     fill="none"
                     stroke={color}
-                    strokeOpacity={0.55}
+                    strokeOpacity={0.75}
                     strokeWidth={1.5}
                   />
                 ) : null}
@@ -592,7 +592,7 @@ export function UsageQuotaHistory({
                           splitResets: true,
                         })}
                         stroke={creditColor}
-                        strokeWidth={1.7}
+                        strokeWidth={2}
                         strokeDasharray="2 3"
                         fill="none"
                       />
@@ -603,7 +603,7 @@ export function UsageQuotaHistory({
                       y1={ticketTop + ticketSize}
                       y2={bottom}
                       stroke={creditColor}
-                      strokeWidth={1.5}
+                      strokeWidth={2}
                       strokeDasharray="2 2"
                     />
                   </G>
@@ -617,7 +617,7 @@ export function UsageQuotaHistory({
                         y1={top}
                         y2={bottom}
                         stroke={estimateBlue}
-                        strokeWidth={1.5}
+                        strokeWidth={2}
                         strokeDasharray="1 3"
                       />
                     ) : null}
@@ -627,7 +627,7 @@ export function UsageQuotaHistory({
                           splitResets: true,
                         })}
                         stroke={estimateBlue}
-                        strokeWidth={1.7}
+                        strokeWidth={2}
                         strokeDasharray="4 3"
                         fill="none"
                       />
