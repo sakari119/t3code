@@ -1,3 +1,6 @@
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The TLS test needs the raw server socket.
+import * as NodeHttp from "node:http";
+import * as LanPeerTls from "./LanPeerTls.ts";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts/environment";
 import { OrchestratorMcpFailure } from "@t3tools/contracts/orchestratorMcp";
@@ -115,6 +118,58 @@ const serveApart = (descriptor: ExecutionEnvironmentDescriptor) =>
   Layer.build(Layer.fresh(NodeHttpServer.layerTest)).pipe(
     Effect.flatMap((server) => serveB(descriptor).pipe(Effect.provideContext(server))),
   );
+
+it.live("uses the saved LAN certificate for pairing, agent calls and revocation", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const server = NodeHttp.createServer();
+      const keys = yield* Effect.promise(LanPeerTls.createIdentity);
+      const other = yield* Effect.promise(LanPeerTls.createIdentity);
+      LanPeerTls.attachPeerTls(server, keys);
+      const context = yield* Layer.build(
+        NodeHttpServer.layer(() => server, {
+          host: "127.0.0.1",
+          port: 0,
+          gracefulShutdownTimeout: 500,
+        }),
+      );
+      const b = yield* serveB(box).pipe(Effect.provideContext(context));
+      const a = yield* makeA(laptop);
+      const pairing = yield* b.auth.issuePairingCredential({
+        access: "auto",
+        purpose: "peer-link",
+      });
+      const request = {
+        url: b.url,
+        expectedEnvironmentId: box.environmentId,
+        pairingCode: pairing.credential,
+        access: "auto" as const,
+      };
+      const refused = yield* a.links
+        .link({ ...request, lanCertificate: other.cert })
+        .pipe(Effect.flip);
+      expect(refused.reason).toBe("unreachable");
+      expect(yield* Ref.get(b.probes)).toBe(0);
+      const linked = yield* a.links.link({ ...request, lanCertificate: keys.cert });
+      expect(linked.urls).toEqual([b.url.replace("http:", "https:")]);
+      const kept = yield* a.links.link({
+        ...request,
+        lanCertificate: keys.cert,
+        keepExisting: true,
+        access: "read-only",
+      });
+      expect(kept.access).toBe("auto");
+      expect(yield* linkedSessions(b)).toHaveLength(1);
+      expect((yield* a.links.list)[0]?.status).toBe("reachable");
+      expect((yield* probe(a)).modes).toBe("auto/default");
+      expect(yield* a.links.unlink(box.environmentId)).toEqual({
+        removed: true,
+        endedThere: true,
+      });
+      expect(yield* linkedSessions(b)).toEqual([]);
+    }),
+  ),
+);
 
 it.effect("links with a pairing code, and the peer holds its agents to the limits they carry", () =>
   Effect.scoped(

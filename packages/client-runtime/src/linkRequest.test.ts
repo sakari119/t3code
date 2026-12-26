@@ -176,6 +176,27 @@ describe("linkedEnvironmentName", () => {
 });
 
 describe("linkableMachines", () => {
+  it("keeps the connected laptop certificate with both its LAN and Connect routes", () => {
+    const laptop = presentation("environment-laptop", "Laptop", { reported: [] });
+    const lan = {
+      kind: "lan" as const,
+      httpBaseUrl: "http://192.168.4.27:3773",
+      lanCertificate: "laptop-cert",
+    };
+    const relay = discovered(laptop.environmentId, "Laptop");
+    const [machine] = linkableMachines({
+      environments: [
+        { ...laptop, serverConfig: { ...laptop.serverConfig!, directEndpoints: [lan] } },
+      ],
+      threadEnvironmentId: null,
+      links: [],
+      connect: new Map([[laptop.environmentId, relay]]),
+    });
+    expect(machine).toMatchObject({
+      lanCertificate: lan.lanCertificate,
+      urls: [lan.httpBaseUrl, relay.environment.endpoint.httpBaseUrl],
+    });
+  });
   it("lists the other machines with reported addresses before saved ones, once each", () => {
     const here = presentation("environment-here", "Here", { saved: ["http://localhost:3773"] });
     // A loopback address would name the linking server itself, so it is no address of the VPS.

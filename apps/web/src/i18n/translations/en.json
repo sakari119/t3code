@@ -3826,7 +3826,7 @@
   "5c2718d4f7ef8bb4": "Authentication failed.",
   "bc7a91e980bb3f7e": "This environment expects a trusted pairing credential before the app can connect.",
   "04d7c7702163bd03": "Enter a pairing token to start a session with this environment.",
-  "e61e79836e5bca45": "Desktop-managed pairing and one-time pairing tokens are both accepted for this environment.",
+  "e664fa78c28e2fe1": "On the laptop you want to connect to, open Settings → Sharing & access → Clients → Create link. If your phone already connects to both laptops, use Settings → Environments → Link devices on your phone.",
   "55713c5bebdb24d3": "This environment is desktop-managed. Open it from the desktop app or paste a bootstrap credential if one was issued explicitly.",
   "8ac3744ac74d19db": "This environment accepts one-time pairing tokens. Pairing links can open this page directly, or you can paste the token here.",
   "7cb779231e4f820f": "Pairing with this environment",

@@ -4320,7 +4320,7 @@
   "5c2718d4f7ef8bb4": "Falló la autenticación.",
   "bc7a91e980bb3f7e": "Este entorno espera una credencial de emparejamiento de confianza antes de que la app pueda conectarse.",
   "04d7c7702163bd03": "Introduce un token de emparejamiento para iniciar una sesión con este entorno.",
-  "e61e79836e5bca45": "Este entorno acepta tanto el emparejamiento gestionado por el escritorio como los tokens de emparejamiento de un solo uso.",
+  "e664fa78c28e2fe1": "En el equipo de destino, abre Ajustes → Compartir y acceso → Clientes → Crear enlace. Si el teléfono ya está conectado a ambos equipos, abre Ajustes → Entornos → Vincular dispositivos en el teléfono.",
   "55713c5bebdb24d3": "Este entorno lo gestiona el escritorio. Ábrelo desde la app de escritorio o pega una credencial de arranque si se emitió una de forma explícita.",
   "8ac3744ac74d19db": "Este entorno acepta tokens de emparejamiento de un solo uso. Los enlaces de emparejamiento pueden abrir esta página directamente, o puedes pegar aquí el token.",
   "7cb779231e4f820f": "Emparejando con este entorno",

@@ -329,7 +329,7 @@ function describeSupportedMethods(
   ) {
     return resolve(
       msg(
-        "Desktop-managed pairing and one-time pairing tokens are both accepted for this environment.",
+        "On the laptop you want to connect to, open Settings → Sharing & access → Clients → Create link. If your phone already connects to both laptops, use Settings → Environments → Link devices on your phone.",
       ),
     );
   }

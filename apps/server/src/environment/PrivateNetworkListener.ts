@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Semaphore from "effect/Semaphore";
 
+import { attachPeerTls } from "../peer/LanPeerTls.ts";
 import { acceptsPrivateNetworkConnection } from "../startupAccess.ts";
 
 /** Serves a loopback server on private addresses of this machine too. */
@@ -12,6 +13,7 @@ export class PrivateNetworkListener extends Context.Service<
   PrivateNetworkListener,
   {
     /** Listens on exactly these addresses from now on, and returns the ones that work. */
+    readonly enablePeerTls?: (keys: { cert: string; key: string }) => void;
     readonly listen: (addresses: ReadonlyArray<string>) => Effect.Effect<ReadonlySet<string>>;
   }
 >()("t3/environment/PrivateNetworkListener") {}
@@ -23,6 +25,7 @@ interface OpenListener {
 
 /** @public */
 export const make = Effect.fn("PrivateNetworkListener.make")(function* (server: NodeNet.Server) {
+  let detach: (() => void) | undefined;
   const open = new Map<string, OpenListener>();
   const failed = new Set<string>();
   const lock = yield* Semaphore.make(1);
@@ -82,10 +85,16 @@ export const make = Effect.fn("PrivateNetworkListener.make")(function* (server: 
   // Handed-off sockets belong to `server`, which ends them in its own shutdown.
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
+      detach?.();
       for (const { listener } of open.values()) listener.close();
     }),
   );
-  return PrivateNetworkListener.of({ listen });
+  return PrivateNetworkListener.of({
+    listen,
+    enablePeerTls: (keys) => {
+      detach ??= attachPeerTls(server, keys);
+    },
+  });
 });
 
 export const layer = (server: () => NodeNet.Server) =>

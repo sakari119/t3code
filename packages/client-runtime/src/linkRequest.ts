@@ -95,6 +95,7 @@ export const linkRequestTargetName = (
 
 /** A machine the user could link a thread's environment to. */
 export interface LinkableMachine {
+  readonly lanCertificate?: string;
   readonly environmentId: EnvironmentId;
   readonly label: string;
   readonly machine: EnvironmentMachineKind;
@@ -144,6 +145,9 @@ export function linkableMachines(input: {
   const saved = input.environments
     .filter((environment) => environment.environmentId !== input.threadEnvironmentId)
     .map((environment) => {
+      const lanCertificate = environment.serverConfig?.directEndpoints?.find(
+        (endpoint) => endpoint.kind === "lan" && endpoint.lanCertificate,
+      )?.lanCertificate;
       const reported = (environment.serverConfig?.directEndpoints ?? []).map(
         (endpoint) => endpoint.httpBaseUrl,
       );
@@ -158,6 +162,7 @@ export function linkableMachines(input: {
         machine: resolveEnvironmentMachineKind(environment.serverConfig),
         connected: environment.connection.phase === "connected",
         connectOnly: false,
+        ...(lanCertificate ? { lanCertificate } : {}),
         linked: linkedIds.has(environment.environmentId),
         saved: { enabled: environment.entry.enabled, connection: environment.connection },
         urls: [

@@ -524,6 +524,7 @@ const migrationEntries = [
     "DeletedThreadCleanupClaims",
     () => import("./Migrations/183_DeletedThreadCleanupClaims.ts"),
   ],
+  [184, "PeerLanCertificate", () => import("./Migrations/184_PeerLanCertificate.ts")],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

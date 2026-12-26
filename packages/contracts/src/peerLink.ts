@@ -43,6 +43,10 @@ export const PeerLinkName = Schema.Struct({
 export type PeerLinkName = typeof PeerLinkName.Type;
 
 export const PeerLinkCreateInput = Schema.Struct({
+  /** Keep a live link if another client created it after the device list loaded. */
+  keepExisting: Schema.optionalKey(Schema.Boolean),
+  /** Public certificate from the connected machine for encrypted LAN links. */
+  lanCertificate: Schema.optionalKey(TrimmedNonEmptyString),
   /** Where the peer answers: an https, Tailscale, LAN or loopback base URL. */
   url: TrimmedNonEmptyString,
   /** More addresses for the same peer, tried after `url`. */

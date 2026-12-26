@@ -4490,7 +4490,7 @@
   "5c2718d4f7ef8bb4": "Authentifizierung fehlgeschlagen.",
   "bc7a91e980bb3f7e": "Diese Umgebung erwartet vertrauenswürdige Kopplungsdaten, bevor die App sich verbinden kann.",
   "04d7c7702163bd03": "Gib ein Kopplungstoken ein, um eine Sitzung mit dieser Umgebung zu starten.",
-  "e61e79836e5bca45": "Für diese Umgebung werden sowohl vom Desktop verwaltete Kopplung als auch einmalige Kopplungstokens akzeptiert.",
+  "e664fa78c28e2fe1": "Öffne auf dem Zielrechner Einstellungen → Freigabe und Zugriff → Clients → Link erstellen. Wenn dein Telefon mit beiden Rechnern verbunden ist, wähle darauf Einstellungen → Umgebungen → Geräte verknüpfen.",
   "55713c5bebdb24d3": "Diese Umgebung wird vom Desktop verwaltet. Öffne sie in der Desktop-App oder füge Bootstrap-Anmeldedaten ein, falls ausdrücklich welche ausgestellt wurden.",
   "8ac3744ac74d19db": "Diese Umgebung akzeptiert einmalige Kopplungstokens. Kopplungslinks können diese Seite direkt öffnen, oder du fügst das Token hier ein.",
   "7cb779231e4f820f": "Kopplung mit dieser Umgebung",

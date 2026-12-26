@@ -13,6 +13,7 @@ import { useRemoteConnections } from "../../state/use-remote-environment-registr
 import { LocalEnvironmentList } from "./LocalEnvironmentList";
 import { PullRequestRoutingSettings } from "./PullRequestRoutingSettings";
 import { LinkedEnvironmentsSection } from "./LinkedEnvironmentsSection";
+import { LinkDevices } from "./LinkDevices";
 import { LinkSeveralEnvironmentsAction } from "./LinkSeveralEnvironments";
 
 export function ConnectionsRouteScreen() {
@@ -71,6 +72,7 @@ export function ConnectionsRouteScreen() {
         }}
       >
         <View collapsable={false} className="gap-5">
+          {connectedEnvironments.length >= 2 ? <LinkDevices /> : null}
           {pinnedEnvironments.length > 0 ? (
             <View collapsable={false} className="gap-3">
               <View className="px-1">

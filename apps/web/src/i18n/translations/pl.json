@@ -4824,7 +4824,7 @@
   "5c2718d4f7ef8bb4": "Uwierzytelnianie nie powiodło się.",
   "bc7a91e980bb3f7e": "To środowisko oczekuje zaufanego poświadczenia parowania, zanim aplikacja będzie mogła się połączyć.",
   "04d7c7702163bd03": "Wpisz token parowania, aby rozpocząć sesję z tym środowiskiem.",
-  "e61e79836e5bca45": "Parowanie zarządzane przez desktop i jednorazowe tokeny parowania są akceptowane dla tego środowiska.",
+  "e664fa78c28e2fe1": "Na komputerze docelowym otwórz Ustawienia → Udostępnianie i dostęp → Klienci → Utwórz link. Jeśli telefon jest połączony z oboma komputerami, wybierz na nim Ustawienia → Środowiska → Połącz urządzenia.",
   "55713c5bebdb24d3": "To środowisko jest zarządzane przez desktop. Otwórz je z aplikacji desktopowej albo wklej poświadczenie bootstrap, jeśli takie zostało jawnie wydane.",
   "8ac3744ac74d19db": "To środowisko akceptuje jednorazowe tokeny parowania. Linki parowania mogą otwierać tę stronę bezpośrednio, a możesz też wkleić token tutaj.",
   "7cb779231e4f820f": "Parowanie z tym środowiskiem",

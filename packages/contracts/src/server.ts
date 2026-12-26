@@ -1182,6 +1182,7 @@ export type ServerDirectEndpointKind = typeof ServerDirectEndpointKind.Type;
 
 export const ServerDirectEndpoint = Schema.Struct({
   kind: ServerDirectEndpointKind,
+  lanCertificate: Schema.optionalKey(TrimmedNonEmptyString),
   httpBaseUrl: TrimmedNonEmptyString,
 });
 export type ServerDirectEndpoint = typeof ServerDirectEndpoint.Type;

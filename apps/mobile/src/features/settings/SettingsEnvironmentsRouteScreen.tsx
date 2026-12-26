@@ -16,6 +16,7 @@ import { EnvironmentsMap } from "./EnvironmentsMap";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { CloudEnvironmentRows } from "../connection/CloudEnvironmentRows";
 import { LinkedEnvironmentsSection } from "../connection/LinkedEnvironmentsSection";
+import { LinkDevices } from "../connection/LinkDevices";
 import { LinkSeveralEnvironmentsAction } from "../connection/LinkSeveralEnvironments";
 import { LocalEnvironmentList } from "../connection/LocalEnvironmentList";
 import { PullRequestRoutingSettings } from "../connection/PullRequestRoutingSettings";
@@ -162,6 +163,11 @@ export function SettingsEnvironmentsRouteScreen() {
           selected={view}
           onSelect={setView}
         />
+        {connectedEnvironments.length >= 2 ? (
+          <View className="mb-4">
+            <LinkDevices />
+          </View>
+        ) : null}
         {view === "map" ? (
           <EnvironmentsMap
             theme={theme}

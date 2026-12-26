@@ -4284,7 +4284,7 @@
   "5c2718d4f7ef8bb4": "Falha na autenticação.",
   "bc7a91e980bb3f7e": "Este ambiente exige uma credencial de pareamento confiável antes que o app possa se conectar.",
   "04d7c7702163bd03": "Informe um token de pareamento para iniciar uma sessão com este ambiente.",
-  "e61e79836e5bca45": "Este ambiente aceita tanto pareamento gerenciado pelo desktop quanto tokens de pareamento de uso único.",
+  "e664fa78c28e2fe1": "No computador de destino, abra Configurações → Compartilhamento e acesso → Clientes → Criar link. Se o telefone já estiver conectado aos dois computadores, abra Configurações → Ambientes → Vincular dispositivos no telefone.",
   "55713c5bebdb24d3": "Este ambiente é gerenciado pelo desktop. Abra-o pelo app para desktop ou cole uma credencial de bootstrap se alguma tiver sido emitida explicitamente.",
   "8ac3744ac74d19db": "Este ambiente aceita tokens de pareamento de uso único. Links de pareamento podem abrir esta página diretamente, ou você pode colar o token aqui.",
   "7cb779231e4f820f": "Pareando com este ambiente",

@@ -4078,7 +4078,7 @@
   "5c2718d4f7ef8bb4": "Autentiseringen misslyckades.",
   "bc7a91e980bb3f7e": "Den här miljön kräver en betrodd parkopplingsuppgift innan appen kan ansluta.",
   "04d7c7702163bd03": "Ange en parkopplingstoken för att starta en session med den här miljön.",
-  "e61e79836e5bca45": "Både skrivbordshanterad parkoppling och engångstoken för parkoppling godtas i den här miljön.",
+  "e664fa78c28e2fe1": "Öppna Inställningar → Delning och åtkomst → Klienter → Skapa länk på måldatorn. Om telefonen redan är ansluten till båda datorerna väljer du Inställningar → Miljöer → Länka enheter på telefonen.",
   "55713c5bebdb24d3": "Den här miljön hanteras av skrivbordsappen. Öppna den från skrivbordsappen eller klistra in en startuppgift om en har utfärdats uttryckligen.",
   "8ac3744ac74d19db": "Den här miljön godtar engångstoken för parkoppling. Parkopplingslänkar kan öppna den här sidan direkt, eller så kan du klistra in token här.",
   "7cb779231e4f820f": "Parkopplar med den här miljön",

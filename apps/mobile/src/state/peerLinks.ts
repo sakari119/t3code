@@ -144,7 +144,7 @@ export function useLinkedEnvironmentNameReader(environmentId: EnvironmentId | nu
  * links only while `enabled`, since listing them asks every linked machine
  * whether it answers.
  */
-export function useLinkableMachines(environmentId: EnvironmentId, enabled: boolean) {
+export function useLinkableMachines(environmentId: EnvironmentId | null, enabled: boolean) {
   const { environments } = useEnvironments();
   const discovery = useAtomValue(relayEnvironmentDiscovery.stateValueAtom);
   const refreshDiscovery = useAtomCommand(relayEnvironmentDiscovery.refresh, {
@@ -159,7 +159,9 @@ export function useLinkableMachines(environmentId: EnvironmentId, enabled: boole
     if (enabled) discoverIfUnasked();
   }, [enabled]);
   const links = useEnvironmentQuery(
-    enabled ? peerLinkEnvironment.list({ environmentId, input: {} }) : null,
+    enabled && environmentId !== null
+      ? peerLinkEnvironment.list({ environmentId, input: {} })
+      : null,
   );
   return linkableMachines({
     environments,

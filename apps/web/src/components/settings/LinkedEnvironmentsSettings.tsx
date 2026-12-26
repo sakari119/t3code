@@ -501,7 +501,13 @@ export function LinkEnvironmentDialog({
                 // A typed address links alone: only this app's own addresses, or the machine the
                 // dialog opened for at its address, name a machine.
                 ...(machine !== null && !needsAddress
-                  ? { expectedEnvironmentId: machine.environmentId, expectedLabel: machine.label }
+                  ? {
+                      expectedEnvironmentId: machine.environmentId,
+                      expectedLabel: machine.label,
+                      ...("lanCertificate" in machine && machine.lanCertificate
+                        ? { lanCertificate: machine.lanCertificate }
+                        : {}),
+                    }
                   : prefilledExpected !== null
                     ? {
                         expectedEnvironmentId: prefilledExpected.environmentId,
@@ -686,14 +692,16 @@ export function LinkEnvironmentDialog({
                     </T>
                   </span>
                 ) : null}
-                {machine !== null ? (
+                {machine === null ? (
+                  <span className="block text-xs text-muted-foreground">{gt`On the laptop you want to connect to, open Settings → Sharing & access → Clients → Create link. If your phone already connects to both laptops, use Settings → Environments → Link devices on your phone.`}</span>
+                ) : (
                   <span className="block text-xs text-muted-foreground">
                     <T>
                       Create a link on <Var>{machine.label}</Var>: Settings → Sharing & access →
                       Authorized clients → Create link, then paste its code here.
                     </T>
                   </span>
-                ) : null}
+                )}
               </label>
             )}
             <LinkAccessPicker value={access} onChange={setAccess} disabled={busy} />

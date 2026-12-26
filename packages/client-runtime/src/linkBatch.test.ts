@@ -187,7 +187,7 @@ describe("linkBackOffer", () => {
 
 describe("runLinkBatch link back", () => {
   it("links back from each eligible machine, and a reverse failure keeps the forward link", async () => {
-    const source = machine("source");
+    const source = machine("source", { lanCertificate: "source-cert" });
     const reverse: Array<unknown> = [];
     const minted: Array<string> = [];
     const outcomes = await runLinkBatch({
@@ -232,6 +232,7 @@ describe("runLinkBatch link back", () => {
         alternateUrls: ["http://100.64.0.1:3773"],
         expectedEnvironmentId: id("source"),
         expectedLabel: "source",
+        lanCertificate: "source-cert",
         pairingCode: `code-for-${id("source")}`,
         access: "full-access",
       },

@@ -4351,7 +4351,7 @@
   "5c2718d4f7ef8bb4": "Échec de l’authentification.",
   "bc7a91e980bb3f7e": "Cet environnement attend un identifiant d’appairage de confiance avant que l’app puisse se connecter.",
   "04d7c7702163bd03": "Saisissez un jeton d’appairage pour ouvrir une session avec cet environnement.",
-  "e61e79836e5bca45": "Cet environnement accepte l’appairage géré par l’app desktop et les jetons d’appairage à usage unique.",
+  "e664fa78c28e2fe1": "Sur l’ordinateur de destination, ouvrez Paramètres → Partage et accès → Clients → Créer un lien. Si votre téléphone est connecté aux deux ordinateurs, ouvrez Paramètres → Environnements → Associer des appareils sur le téléphone.",
   "55713c5bebdb24d3": "Cet environnement est géré par l’app desktop. Ouvrez-le depuis l’app desktop ou collez un identifiant d’amorçage s’il en a été émis un explicitement.",
   "8ac3744ac74d19db": "Cet environnement accepte les jetons d’appairage à usage unique. Les liens d’appairage peuvent ouvrir cette page directement, ou vous pouvez coller le jeton ici.",
   "7cb779231e4f820f": "Appairage avec cet environnement",

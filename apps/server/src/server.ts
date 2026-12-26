@@ -1015,6 +1015,7 @@ const layerRuntimeDependencies = Layer.mergeAll(
   Layer.provideMerge(RemoteOpenTargets.layer.pipe(Layer.provide(ProcessRunner.layer))),
   Layer.provideMerge(
     DirectEndpoints.layer.pipe(
+      Layer.provide(ServerSecretStore.layer),
       Layer.provide(layerServerEnvironment),
       Layer.provide(layerCloudManagedEndpointRuntime.pipe(Layer.provide(ManagedPolicy.layer))),
     ),

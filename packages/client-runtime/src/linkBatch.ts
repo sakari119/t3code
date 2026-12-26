@@ -210,7 +210,7 @@ const linkFailure = (failure: unknown): LinkAttemptOutcome & { readonly kind: "f
   return { kind: "failed", failure: "other", detail: null };
 };
 
-type BatchMachine = Pick<LinkableMachine, "environmentId" | "label" | "urls">;
+type BatchMachine = Pick<LinkableMachine, "environmentId" | "label" | "urls" | "lanCertificate">;
 
 type MintPairingCode = (
   environmentId: EnvironmentId,
@@ -236,6 +236,7 @@ export async function linkWithMintedCode(input: {
     const linked = await input.link({
       url,
       ...(alternateUrls.length > 0 ? { alternateUrls } : {}),
+      ...(machine.lanCertificate ? { lanCertificate: machine.lanCertificate } : {}),
       expectedEnvironmentId: machine.environmentId,
       expectedLabel: machine.label,
       pairingCode: minted.success,

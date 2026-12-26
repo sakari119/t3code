@@ -27,6 +27,8 @@ import {
   isWildcardHost,
 } from "@t3tools/shared/hostClassification";
 
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
+import * as LanPeerTls from "../peer/LanPeerTls.ts";
 import * as ManagedEndpointRuntime from "../cloud/ManagedEndpointRuntime.ts";
 import * as ServerConfig from "../config.ts";
 import * as PrivateNetworkListener from "./PrivateNetworkListener.ts";
@@ -266,10 +268,32 @@ export const make = Effect.gen(function* () {
     );
   }
 
+  const store = yield* Effect.serviceOption(ServerSecretStore.ServerSecretStore);
+  const certificate = yield* Effect.cached(
+    Effect.gen(function* () {
+      if (Option.isNone(store) || !listener.enablePeerTls) return undefined;
+      const keys = yield* LanPeerTls.loadIdentity(store.value);
+      yield* Effect.try({
+        try: () => listener.enablePeerTls?.(keys),
+        catch: () => ({ _tag: "PeerTlsSetupFailed" as const }),
+      });
+      return keys.cert;
+    }).pipe(
+      Effect.catch(() =>
+        Effect.logWarning("Cannot start encrypted LAN links.").pipe(Effect.as(undefined)),
+      ),
+    ),
+  );
   const resolveAvailable = Effect.fn("DirectEndpoints.resolveAvailable")(function* () {
-    const endpoints = yield* config.loopbackByDefault
+    const available = yield* config.loopbackByDefault
       ? resolveConnectOnly
       : resolveBound(config.host);
+    const lanCertificate = available.some((endpoint) => endpoint.kind === "lan")
+      ? yield* certificate
+      : undefined;
+    const endpoints = available.map((endpoint) =>
+      endpoint.kind === "lan" && lanCertificate ? { ...endpoint, lanCertificate } : endpoint,
+    );
     const servedUrl = yield* Ref.get(servedEndpoint);
     return Option.isSome(servedUrl)
       ? [...endpoints, { kind: "tailnet" as const, httpBaseUrl: servedUrl.value }]
