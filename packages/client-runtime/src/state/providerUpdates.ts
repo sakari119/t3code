@@ -46,7 +46,7 @@ export function currentDigest(settings: UpdateSettings, now: number) {
   return digest && digest.at <= now + 300000 && digest.at > now - 86400000 ? digest : undefined;
 }
 
-export function newsPosts(settings: UpdateSettings, now: number, alertUrl?: string) {
+function newsPosts(settings: UpdateSettings, now: number, alertUrl?: string) {
   return (
     currentDigest(settings, now)?.posts.filter(
       (post) =>

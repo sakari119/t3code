@@ -76,21 +76,18 @@ export function ProviderNotices({ settings, save, hosts, now, claude, forecast }
       return;
     }
     setBusy(true);
-    try {
-      const result = await scan({
-        environmentId: host[0],
-        input: { accounts, analyze: value.analyze },
-      });
-      if (result._tag !== "Success") {
-        setFailed(true);
-        return;
-      }
-      const next = { ...value, host: host[0], digest: result.value };
-      save(next);
-      edit(result.value.issues.length || !result.value.posts.length ? next : null);
-    } finally {
-      setBusy(false);
+    const result = await scan({
+      environmentId: host[0],
+      input: { accounts, analyze: value.analyze },
+    }).catch(() => null);
+    setBusy(false);
+    if (result?._tag !== "Success") {
+      setFailed(true);
+      return;
     }
+    const next = { ...value, host: host[0], digest: result.value };
+    save(next);
+    edit(result.value.issues.length || !result.value.posts.length ? next : null);
   };
   const store = () => {
     save(updateOptions(settings, value));
