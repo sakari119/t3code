@@ -1,3 +1,4 @@
+import { ProviderNotices, useUpdates } from "./ProviderNotices";
 import { resetCreditExpiries } from "@t3tools/client-runtime/state/quotaResets";
 import { quotaPoolTotals } from "@t3tools/shared/usageLimitHistory";
 import {
@@ -966,10 +967,15 @@ export function UsageLimitsPooled({
     if (!canEstimate) return;
     return requestResetForecast((data) => setForecast({ slot, data }));
   }, [canEstimate, slot]);
-  const estimate =
-    canEstimate && forecast && slot - forecast.slot <= 2
-      ? codexResetDetails(forecast.data, now)
-      : null;
+  const [settings, save] = useUpdates();
+  const estimate = canEstimate
+    ? codexResetDetails(
+        forecast && slot - forecast.slot <= 2 ? forecast.data : null,
+        now,
+        settings,
+        true,
+      )
+    : null;
   const quotaSources = collectHttpQuotaSources(presentations);
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);
@@ -984,11 +990,21 @@ export function UsageLimitsPooled({
         </p>
       ) : null}
       <ResetForecastContext value={estimate}>
-        {estimate?.watch ? (
-          <div>
-            <ResetForecast forecast={estimate} at={estimate.watch.at} now={now} alert />
-          </div>
-        ) : null}
+        <div className="flex flex-col gap-2">
+          {estimate?.watch ? (
+            <div>
+              <ResetForecast forecast={estimate} at={estimate.watch.at} now={now} alert />
+            </div>
+          ) : null}
+          <ProviderNotices
+            settings={settings}
+            save={save}
+            hosts={presentations}
+            now={now}
+            claude={pools.some((pool) => pool.driver === "claudeAgent")}
+            forecast={estimate}
+          />
+        </div>
         {showForecasts && comparable.length > 1 ? (
           <ProviderComparison pools={comparable} now={now} />
         ) : null}

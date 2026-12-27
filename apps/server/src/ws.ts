@@ -338,6 +338,7 @@ import { commandFeatureUsage, featureUsage } from "./telemetry/FeatureUsage.ts";
 import type { TelemetryOwner } from "./telemetry/Identify.ts";
 import * as UsageService from "./usage/UsageService.ts";
 import * as UsageAttribution from "./usage/UsageAttribution.ts";
+import { readProviderUpdates } from "./usage/ProviderUpdates.ts";
 import * as UsageLimitHistory from "./usage/UsageLimitHistory.ts";
 import * as TraceDiagnostics from "./diagnostics/TraceDiagnostics.ts";
 import * as TriageService from "./triage/TriageService.ts";
@@ -4494,6 +4495,7 @@ const layerWsRpc = (
             processResourceMonitor.readHistory(input),
           [WS_METHODS.serverGetUsageSummary]: (input) => usage.readSummary(input),
           [WS_METHODS.serverGetUsageAttribution]: (input) => usageAttribution.read(input),
+          [WS_METHODS.serverReadProviderUpdates]: (input) => readProviderUpdates(input),
           [WS_METHODS.serverGetUsageLimitHistory]: (input) => usageLimitHistory.read(input),
           [WS_METHODS.serverRefreshUsageRates]: (_input) => usage.refreshRates,
           [WS_METHODS.serverCheckOtlpEndpoint]: (input) => otlpEndpointCheck.check(input),

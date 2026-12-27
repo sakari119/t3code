@@ -8,6 +8,14 @@ import {
 import { quotaGraphRange, sumQuotaSeries } from "@t3tools/shared/usageLimitHistory";
 import * as Predicate from "effect/Predicate";
 
+import {
+  currentDigest,
+  defaultUpdates,
+  postDeadline,
+  type UpdateSettings,
+} from "./providerUpdates.ts";
+export * from "./providerUpdates.ts";
+
 export const resetSource = "https://codex-reset.com/";
 const DAY = 86_400_000;
 
@@ -56,9 +64,21 @@ function codexResetEstimate(
   now: number,
   chance24: number | null,
   chance7d: number | null,
+  settings: UpdateSettings,
 ) {
   const signal = data.official_signal;
-  if (Predicate.isObject(signal) && time(signal.at) <= now) {
+  const latest = data.latest_alert;
+  const withdrawn =
+    Predicate.isObject(latest) &&
+    latest.corrected === true &&
+    Predicate.isObject(signal) &&
+    latest.url === signal.url;
+  if (
+    !withdrawn &&
+    Predicate.isObject(signal) &&
+    time(signal.at) <= now &&
+    !(time(data.last_reset_at) >= time(signal.at))
+  ) {
     const at = time(signal.reset_at);
     if (at > now) return { at, url: post(signal.url) };
     if (Predicate.isObject(signal.window)) {
@@ -75,7 +95,12 @@ function codexResetEstimate(
     }
   }
   // Only a provider time can bypass the probability thresholds. A 48-hour forecast is not a week.
-  if (chance24 === null || chance24 <= 90 || chance7d === null || chance7d <= 80) return null;
+  if (
+    chance24 === null ||
+    chance24 <= settings.day ||
+    (settings.requireWeek && (chance7d === null || chance7d <= settings.week))
+  )
+    return null;
   if (!Predicate.isObject(data.cadence)) return null;
   const days = data.cadence.recent_median_days;
   const last = time(data.last_reset_at);
@@ -90,7 +115,7 @@ function codexResetEstimate(
     (time(alert.observed_at) === last || time(alert.source_at) === last)
       ? post(alert.url)
       : null;
-  return { at, url };
+  return { at, url, cadence: true };
 }
 
 type ResetEstimate = ReturnType<typeof codexResetEstimate>;
@@ -105,7 +130,7 @@ function sourcePost(value: unknown) {
   if (!url) return null;
   const text = value.quote ?? value.summary;
   const quote = typeof text === "string" ? text.trim().slice(0, 600) : "";
-  const at = time(value.at ?? value.source_at);
+  const at = typeof value.at === "number" ? value.at : time(value.at ?? value.source_at);
   return {
     url,
     quote,
@@ -132,32 +157,95 @@ function historicalPeak(value: unknown, now: number) {
 }
 
 // A watch has its own score and deadline. Neither value is a rolling forecast.
-function resetWatch(data: Record<string, unknown>, now: number) {
+function resetWatch(data: Record<string, unknown>, now: number, settings: UpdateSettings) {
   const alert = data.latest_alert;
   if (
     !Predicate.isObject(alert) ||
     alert.kind !== "watch" ||
     alert.corrected === true ||
-    (alert.state !== "active" && alert.state !== "expired") ||
-    !Predicate.isObject(alert.window) ||
-    alert.window.target_kind !== "deadline"
+    (alert.state !== "active" && alert.state !== "expired")
   )
     return null;
-  const at = time(alert.window.target_at ?? alert.window.end_at);
   const issued = time(alert.source_at);
+  const explicit =
+    Predicate.isObject(alert.window) && alert.window.target_kind === "deadline"
+      ? time(alert.window.target_at ?? alert.window.end_at)
+      : NaN;
+  const at = Number.isFinite(explicit)
+    ? explicit
+    : alert.window == null && typeof alert.summary === "string"
+      ? postDeadline(alert.summary, issued)
+      : NaN;
   const score = percentage(alert.score);
   if (
     score === null ||
+    (!Number.isFinite(explicit) && score < settings.confidence) ||
     !(issued <= now && issued < at && at > now - DAY) ||
     time(data.last_reset_at) >= issued
   )
     return null;
   if (alert.state === "expired" && at > now) return null;
-  return { at, score, expired: at <= now, reference: sourcePost(alert) };
+  const reference = sourcePost(alert);
+  const reply = currentDigest(settings, now)?.posts.find(
+    (p) => p.url === reference?.url && p.parent,
+  );
+  return {
+    at,
+    score,
+    expired: at <= now,
+    reference:
+      reference && reply ? { ...reference, quote: reply.parent + "\n\n" + reply.text } : reference,
+    model: false,
+  };
 }
 
-export function codexResetDetails(input: unknown, now: number) {
-  const data = freshForecast(input, now);
+function modelWatch(data: Record<string, unknown>, now: number, settings: UpdateSettings) {
+  const digest = currentDigest(settings, now);
+  const prediction = digest?.prediction;
+  if (
+    !settings.analyze ||
+    !digest ||
+    !prediction ||
+    prediction.at <= now ||
+    prediction.score < settings.confidence
+  )
+    return null;
+  const item = digest.posts[prediction.index];
+  const latest = data.latest_alert;
+  if (
+    !item ||
+    time(data.last_reset_at) >= item.at ||
+    (digest.lastReset ?? 0) >= item.at ||
+    (Predicate.isObject(latest) &&
+      latest.url === item.url &&
+      (latest.corrected === true || latest.state === "expired"))
+  )
+    return null;
+  const reference = sourcePost({
+    url: item.url,
+    at: item.at,
+    quote: item.text,
+  });
+  return reference
+    ? {
+        at: prediction.at,
+        score: prediction.score,
+        expired: false,
+        reference: { ...reference, quote: [item.parent, item.text].filter(Boolean).join("\n") },
+        model: true,
+      }
+    : null;
+}
+
+export function codexResetDetails(
+  input: unknown,
+  now: number,
+  settings: UpdateSettings = defaultUpdates,
+  includeStats = false,
+) {
+  const digest = currentDigest(settings, now);
+  const data: Record<string, unknown> | null =
+    freshForecast(input, now) ?? (digest?.prediction ? { updated_at: digest.at } : null);
   if (!data) return null;
   const outlook = Predicate.isObject(data.reset_outlook) ? data.reset_outlook : null;
   const combined =
@@ -166,12 +254,14 @@ export function codexResetDetails(input: unknown, now: number) {
   const probabilities = Predicate.isObject(report.probabilities) ? report.probabilities : null;
   const chance24 = percentage(probabilities?.rounded_24h ?? probabilities?.rounded_1d);
   const chance7d = percentage(probabilities?.rounded_7d ?? probabilities?.rounded_168h);
-  const watch = resetWatch(data, now);
+  const reported = resetWatch(data, now, settings);
+  const base = codexResetEstimate(data, now, chance24, chance7d, settings);
+  const model = !base || "cadence" in base ? modelWatch(data, now, settings) : null;
+  const watch = reported && !reported.expired ? reported : (model ?? reported);
   const estimate =
-    watch && !watch.expired
-      ? { at: watch.at, url: watch.reference?.url ?? null }
-      : codexResetEstimate(data, now, chance24, chance7d);
-  if (!estimate && !watch) return null;
+    watch && !watch.expired ? { at: watch.at, url: watch.reference?.url ?? null } : base;
+  if (!estimate && !watch && !includeStats) return null;
+  const score = watch && !watch.expired ? watch.score : base && "cadence" in base ? chance24 : null;
   const tease = Predicate.isObject(report.tease_signal) ? report.tease_signal.post : null;
   const context = Predicate.isObject(data.context) ? data.context.primary_post : null;
   const reference =
@@ -189,8 +279,9 @@ export function codexResetDetails(input: unknown, now: number) {
   const last = time(data.last_reset_at);
   return {
     combined,
+    score,
     watch,
-    updated: time(data.updated_at),
+    updated: typeof data.updated_at === "number" ? data.updated_at : time(data.updated_at),
     last: last <= now ? last : null,
     chance24,
     chance7d,

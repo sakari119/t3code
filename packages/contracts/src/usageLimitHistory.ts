@@ -56,3 +56,36 @@ export class UsageLimitHistoryReadError extends Schema.TaggedError<UsageLimitHis
     return this.detail;
   }
 }
+
+export const ProviderUpdatesInput = Schema.Struct({
+  accounts: Schema.Array(Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_]{1,15}$/))).check(
+    Schema.isMaxLength(5),
+  ),
+  analyze: Schema.Boolean,
+});
+export type ProviderUpdatesInput = typeof ProviderUpdatesInput.Type;
+
+export const ProviderPost = Schema.Struct({
+  author: Schema.String,
+  text: Schema.String,
+  url: Schema.String,
+  at: Schema.Number,
+  headline: Schema.optional(Schema.String),
+  parent: Schema.optional(Schema.String),
+});
+export type ProviderPost = typeof ProviderPost.Type;
+
+export const ProviderUpdates = Schema.Struct({
+  at: Schema.Number,
+  posts: Schema.Array(ProviderPost),
+  issues: Schema.Array(Schema.String),
+  lastReset: Schema.NullOr(Schema.Number),
+  prediction: Schema.optional(
+    Schema.Struct({
+      index: NonNegativeInt,
+      at: Schema.Number,
+      score: Schema.Number,
+    }),
+  ),
+});
+export type ProviderUpdates = typeof ProviderUpdates.Type;

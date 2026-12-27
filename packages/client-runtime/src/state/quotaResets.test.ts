@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
-import { codexResetDetails } from "./quotaResets.ts";
+import {
+  codexResetDetails,
+  defaultUpdates,
+  activePromotion,
+  claudePromotion,
+  readUpdates,
+  parseAccounts,
+  providerNotices,
+  updateOptions,
+  postDeadline,
+} from "./quotaResets.ts";
 
 const now = Date.parse("2026-12-25T20:32:00Z");
 const deadline = Date.parse("2026-12-25T21:00:00Z");
@@ -66,5 +76,125 @@ describe("Codex reset alerts", () => {
     expect(forecast(90, 81)).toBeNull();
     expect(forecast(91, 80)).toBeNull();
     expect(forecast(91, 81)?.estimate?.at).toBe(now + 86400000);
+  });
+});
+
+describe("configurable forecasts", () => {
+  it("reads the deadline of a Pacific post written on the previous UTC date", () => {
+    const source_at = "2026-12-27T01:21:52Z";
+    const updated_at = "2026-12-27T04:00:00Z";
+    const input = {
+      updated_at,
+      latest_alert: {
+        ...watch,
+        score: 83,
+        window: null,
+        summary: "Tomorrow we reset. Done by 4pm PST.",
+        source_at,
+      },
+    };
+    const current = Date.parse(updated_at);
+    expect(codexResetDetails(input, current)?.watch).toMatchObject({
+      at: Date.parse("2026-12-28T00:00:00Z"),
+      score: 83,
+    });
+    expect(codexResetDetails(input, current, { ...defaultUpdates, confidence: 84 })).toBeNull();
+    expect(codexResetDetails({ ...input, last_reset_at: updated_at }, current)).toBeNull();
+    expect(postDeadline("Maybe tomorrow by 4pm PST?", current)).toBeNaN();
+    expect(postDeadline("Today by 4pm PT", Date.parse("2026-07-01T13:00:00Z"))).toEqual(
+      Date.parse("2026-07-01T23:00:00Z"),
+    );
+  });
+  it("makes missing week data opt-in and distinguishes scores", () => {
+    const input = {
+      updated_at: report.updated_at,
+      probabilities: { rounded_24h: 53 },
+      cadence: { recent_median_days: 2 },
+      last_reset_at: "2026-12-24T20:32:00Z",
+    };
+    const options = { ...defaultUpdates, day: 52, requireWeek: false };
+    expect(codexResetDetails(input, now, options)?.score).toBe(53);
+    expect(codexResetDetails(input, now, { ...options, requireWeek: true })).toBeNull();
+    expect(codexResetDetails(input, now, { ...options, day: 53 })).toBeNull();
+    expect(codexResetDetails(input, now, defaultUpdates, true)?.chance24).toBe(53);
+    expect(readUpdates(JSON.stringify(options))).toEqual(options);
+    expect(readUpdates("broken")).toEqual(defaultUpdates);
+    expect(parseAccounts("@Name, name other")).toEqual(["name", "other"]);
+    expect(parseAccounts("foo OR from:bar")).toBeNull();
+  });
+  it("uses only fresh model signals with source context and honors corrections", () => {
+    const settings = {
+      ...defaultUpdates,
+      analyze: true,
+      digest: {
+        at: now,
+        lastReset: null,
+        issues: [],
+        posts: [
+          {
+            author: "source",
+            text: "Today.",
+            at: now - 1000,
+            url: watch.url,
+            parent: "Codex reset",
+          },
+        ],
+        prediction: { at: deadline, index: 0, score: 85 },
+      },
+    };
+    expect(codexResetDetails(null, now, settings)?.watch).toMatchObject({
+      model: true,
+      score: 85,
+      reference: { quote: "Codex reset\nToday." },
+    });
+    expect(codexResetDetails(report, now, settings)?.watch?.score).toBe(93);
+    expect(
+      codexResetDetails({ ...report, latest_alert: { ...watch, corrected: true } }, now, settings),
+    ).toBeNull();
+    expect(codexResetDetails(null, now, { ...settings, analyze: false })).toBeNull();
+    expect(codexResetDetails(null, now, { ...settings, confidence: 86 })).toBeNull();
+    expect(
+      codexResetDetails(null, now, {
+        ...settings,
+        digest: { ...settings.digest, at: now - 86400000 },
+      }),
+    ).toBeNull();
+  });
+  it("stacks notices, keeps the reply on its alert and clears scans for changed sources", () => {
+    const settings = {
+      ...defaultUpdates,
+      digest: {
+        at: now,
+        lastReset: null,
+        issues: [],
+        posts: [
+          {
+            author: "source",
+            url: watch.url,
+            text: "By 1pm",
+            parent: "Reset today",
+            at: now - 1000,
+          },
+          {
+            author: "OpenAI",
+            url: "https://openai.com/index/news",
+            text: "Double limits",
+            at: now - 2000,
+          },
+        ],
+      },
+    };
+    expect(
+      providerNotices(settings, now, true, "Eligible", watch.url).map((item) => item.url),
+    ).toEqual([claudePromotion.url, "https://openai.com/index/news"]);
+    expect(codexResetDetails(report, now, settings)?.watch?.reference?.quote).toBe(
+      "Reset today\n\nBy 1pm",
+    );
+    expect(updateOptions(settings, { ...settings, accounts: "new" })).not.toHaveProperty("digest");
+  });
+  it("expires the Claude notice automatically", () => {
+    expect(activePromotion(false, now)).toBe(false);
+    expect(activePromotion(true, now)).toBe(true);
+    expect(activePromotion(true, claudePromotion.until)).toBe(false);
   });
 });

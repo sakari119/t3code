@@ -31,7 +31,11 @@ export function ResetForecast({
     minute: "2-digit",
     timeZoneName: "short",
   });
-  const title = alert ? gt`Codex reset alert` : gt`Estimated reset`;
+  const title = watch?.model
+    ? gt`Model estimate`
+    : alert
+      ? gt`Codex reset alert`
+      : gt`Estimated reset`;
   return (
     <Popover>
       <PopoverTrigger
@@ -47,7 +51,8 @@ export function ResetForecast({
               {local.format(watch.at)}
             </>
           ) : at ? (
-            formatDuration(at - now, m)
+            formatDuration(at - now, m) +
+            (forecast.score !== null ? " " + forecast.score + "%" : "")
           ) : (
             title
           )}
@@ -70,15 +75,16 @@ export function ResetForecast({
               ? gt`Chance of a global reset or a new reset credit`
               : gt`Chance of a global reset`}
           </p>
-          {chance24 !== null || chance48 !== null ? (
+          {chance24 !== null || chance48 !== null || forecast.chance7d !== null ? (
             <div className="grid grid-cols-2 gap-2">
               {[
                 [24, chance24],
                 [48, chance48],
+                [168, forecast.chance7d],
               ].map(([hours, chance]) =>
                 chance != null ? (
                   <div key={hours} className="rounded-lg bg-muted px-3 py-2">
-                    {hours}h
+                    {hours === 168 ? "7d" : hours + "h"}
                     <div className="text-lg font-semibold text-foreground tabular-nums">
                       {chance}%
                     </div>

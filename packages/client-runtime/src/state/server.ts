@@ -2286,6 +2286,14 @@ export function createServerEnvironmentAtoms<R, E>(
         resolveDone();
       }
     },
+    readProviderUpdates: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:read-provider-updates",
+      tag: WS_METHODS.serverReadProviderUpdates,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
+      },
+    }),
     refreshUsageRates: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:refresh-usage-rates",
       tag: WS_METHODS.serverRefreshUsageRates,

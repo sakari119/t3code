@@ -1,3 +1,4 @@
+import { ProviderNotices, useUpdates } from "./ProviderNotices";
 import { usageLimitsShowUsedAtom } from "../../state/preferences";
 import { SavedUsage } from "./SavedUsage";
 import { quotaPoolTotals } from "@t3tools/shared/usageLimitHistory";
@@ -521,6 +522,7 @@ const ForecastContext = createContext<ReturnType<typeof codexResetDetails> | und
 
 function useExtraReset(enabled: boolean, now: number) {
   const focused = useIsFocused();
+  const [settings] = useUpdates();
   const [result, setResult] = useState<{ slot: number; data: unknown } | null>(null);
   const slot = Math.floor(now / 300000);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Refresh the public forecast while Usage is visible.
@@ -531,7 +533,9 @@ function useExtraReset(enabled: boolean, now: number) {
       "T3Custom/1.0 (+https://github.com/sakari119/t3code)",
     );
   }, [enabled, focused, slot]);
-  return enabled && result && slot - result.slot <= 2 ? codexResetDetails(result.data, now) : null;
+  return enabled
+    ? codexResetDetails(result && slot - result.slot <= 2 ? result.data : null, now, settings, true)
+    : null;
 }
 
 const metricLine = { lineHeight: 16, includeFontPadding: false };
@@ -685,6 +689,7 @@ function ProviderPlot({
                   hour: "numeric",
                   minute: "2-digit",
                 }).format(forecast.at)}
+                {forecast.details.score !== null ? " " + forecast.details.score + "%" : null}
               </Text>
               <SymbolView
                 name="questionmark.circle.fill"
@@ -819,6 +824,11 @@ function ResetDetails({ details, at }: ResetForecast) {
           </View>
         </View>
       ) : null}
+      {details.last ? (
+        <Text className="text-xs text-foreground-muted">
+          {gt`Last global reset`} · {local.format(details.last)}
+        </Text>
+      ) : null}
       {peak ? (
         <View className="gap-1">
           <Text className="text-xs text-foreground-muted">{gt`Historical peak`}</Text>
@@ -876,7 +886,7 @@ function ResetAlert({ details }: { readonly details: ResetForecast["details"] })
       >
         <ProviderIcon provider="codex" size={16} />
         <Text className="flex-1 text-sm font-t3-medium text-foreground">
-          {gt`Codex reset alert`} · {watch.score}%
+          {watch.model ? gt`Model estimate` : gt`Codex reset alert`} · {watch.score}%
         </Text>
         <Text className="text-xs text-foreground-muted">
           {watch.expired ? gt`Expired` : gt`By`} {local.format(watch.at)}
@@ -920,6 +930,7 @@ export function UsageLimitsSection({
   const accounts = collectLimitAccounts(selected);
   const pools = collectLimitPools(accounts, now);
   const comparable = comparablePools(pools);
+  const [settings, save] = useUpdates();
   const forecast = useExtraReset(
     pools.some((pool) => pool.driver === "codex"),
     now,
@@ -977,6 +988,14 @@ export function UsageLimitsSection({
       ))}
       <ForecastContext value={forecast}>
         {forecast?.watch ? <ResetAlert details={forecast} /> : null}
+        <ProviderNotices
+          settings={settings}
+          save={save}
+          hosts={selected}
+          now={now}
+          claude={pools.some((pool) => pool.driver === "claudeAgent")}
+          forecast={forecast}
+        />
         {comparable.length > 1 ? <ProviderComparison pools={comparable} now={now} /> : null}
         {pools.length > 0 ? (
           <View className="gap-2">
