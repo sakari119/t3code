@@ -1,3 +1,4 @@
+import { codexResetPost } from "@t3tools/shared/codexResetPost";
 import type { ProviderPost } from "@t3tools/contracts/usageLimitHistory";
 import * as Predicate from "effect/Predicate";
 
@@ -56,21 +57,9 @@ export function anthropicPosts(html: string): ProviderPost[] {
     .slice(0, 3);
 }
 
-export function forecastPost(data: unknown, now: number) {
-  const alert = Predicate.isObject(data) ? data.latest_alert : null;
-  if (
-    !Predicate.isObject(alert) ||
-    alert.corrected === true ||
-    alert.state !== "active" ||
-    alert.kind !== "watch"
-  )
-    return [];
-  const url = typeof alert.url === "string" ? alert.url : "";
-  const author = url.match(/^https:\/\/x\.com\/(\w+)\/status\/\d+$/)?.[1];
-  const at = Date.parse(String(alert.source_at));
-  if (Predicate.isObject(data) && Date.parse(String(data.last_reset_at)) >= at) return [];
-  if (!author || !(at <= now && at > now - 7 * day) || typeof alert.summary !== "string") return [];
-  return [{ author, at, url, text: alert.summary.slice(0, 600) }];
+export function forecastPost(data: unknown, now: number): ProviderPost[] {
+  const post = codexResetPost(data, now);
+  return post ? [{ author: post.author, url: post.url, at: post.at, text: post.text }] : [];
 }
 
 function objects(value: unknown) {

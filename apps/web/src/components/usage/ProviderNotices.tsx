@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import type { LimitPresentations } from "@t3tools/shared/usageLimits";
 import {
-  providerNotices,
+  needsResetSamples,
+  recordResets,
+  resetNoticeList,
+  ResetHistory,
   localUpdateTime as local,
   scanTarget,
   updateOptions,
@@ -10,7 +13,9 @@ import {
   parseAccounts,
   UpdateSettings,
 } from "@t3tools/client-runtime/state/quotaResets";
-import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import { createQuotaHistoryAtomFamily } from "@t3tools/client-runtime/state/usage";
+import { useAtomValue } from "@effect/atom-react";
+import { AuthProvidersManageScope, AuthDiagnosticsReadScope } from "@t3tools/contracts/auth";
 import { readEnvironmentScope } from "../../state/session";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -25,6 +30,8 @@ import { ChevronDownIcon, CircleHelpIcon } from "lucide-react";
 export function useUpdates() {
   return useLocalStorage("t3:usage:provider-updates", defaultUpdates, UpdateSettings);
 }
+
+const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
 
 type Props = {
   readonly settings: UpdateSettings;
@@ -101,7 +108,48 @@ export function ProviderNotices({ settings, save, hosts, now, claude, forecast }
   const model = gt`Summarize with the title model (may cost extra)`;
   const requireWeek = gt`Require a 7-day forecast`;
   const summary = gt`Codex reset`;
-  const items = providerNotices(settings, now, claude, info, forecast?.watch?.reference?.url);
+  const [saved, saveHistory] = useLocalStorage("t3:usage:reset-history", [], ResetHistory);
+  const [expanded, setExpanded] = useState(false);
+  const pending = needsResetSamples(saved, forecast, now);
+  const environmentIds = pending
+    ? [...hosts.keys()]
+        .filter(
+          (id) =>
+            readEnvironmentScope(id, AuthDiagnosticsReadScope) &&
+            hosts.get(id)?.serverConfig?.providers.some((p) => p.driver === "codex"),
+        )
+        .sort()
+    : [];
+  const histories = useAtomValue(historyAtom(JSON.stringify({ environmentIds, days: 14 })));
+  const next = recordResets(
+    saved,
+    forecast,
+    histories.map(({ environmentId, history }) => ({
+      host: hosts.get(environmentId)?.entry.target.label ?? environmentId,
+      history,
+    })),
+    now,
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep the original source after the public feed rotates to a new post.
+  useEffect(() => {
+    if (next === saved) return;
+    saveHistory(next);
+  }, [next, saved, saveHistory]);
+  const { items, historyCount } = resetNoticeList({
+    history: next,
+    forecast,
+    settings,
+    now,
+    expanded,
+    claude,
+    info,
+    labels: {
+      estimate: gt`Estimated reset`,
+      reported: gt`Reported reset`,
+      observed: gt`Observed refill`,
+    },
+  });
+  const historyLabel = gt`Reset history`;
   return (
     <div className="flex flex-col gap-2 text-xs">
       {items.map((item) => (
@@ -129,7 +177,17 @@ export function ProviderNotices({ settings, save, hosts, now, claude, forecast }
           </Popover>
         </div>
       ))}
-      <div className="flex">
+      <div className="flex gap-3">
+        {historyCount ? (
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {historyLabel} ({historyCount})<ChevronDownIcon className="size-3" />
+          </Button>
+        ) : null}
         <Button
           variant="ghost-muted"
           size="xs"

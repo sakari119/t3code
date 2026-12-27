@@ -219,6 +219,7 @@
     "./usageAttribution": "./src/usageAttribution.ts",
     "./usageDetails": "./src/usageDetails.ts",
     "./usageDetailPresentation": "./src/usageDetailPresentation.ts",
+    "./codexResetPost": "./src/codexResetPost.ts",
     "./usageLimitHistory": "./src/usageLimitHistory.ts",
     "./distribution": "./src/distribution.ts"
   },

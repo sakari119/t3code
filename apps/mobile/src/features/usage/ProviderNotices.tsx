@@ -1,7 +1,10 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import type { LimitPresentations } from "@t3tools/shared/usageLimits";
 import {
-  providerNotices,
+  needsResetSamples,
+  recordResets,
+  resetNoticeList,
+  readResetHistory,
   localUpdateTime as local,
   scanTarget,
   updateOptions,
@@ -10,7 +13,8 @@ import {
   parseAccounts,
   UpdateSettings,
 } from "@t3tools/client-runtime/state/quotaResets";
-import { AuthProvidersManageScope } from "@t3tools/contracts/auth";
+import { createQuotaHistoryAtomFamily } from "@t3tools/client-runtime/state/usage";
+import { AuthProvidersManageScope, AuthDiagnosticsReadScope } from "@t3tools/contracts/auth";
 import { readEnvironmentScope } from "../../state/session";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -36,6 +40,8 @@ export function useUpdates() {
     (value: UpdateSettings) => void save({ providerUpdates: JSON.stringify(value) }),
   ] as const;
 }
+
+const historyAtom = createQuotaHistoryAtomFamily(serverEnvironment);
 
 type Props = {
   readonly settings: UpdateSettings;
@@ -112,7 +118,52 @@ export function ProviderNotices({ settings, save, hosts, now, claude, forecast }
   const model = gt`Summarize with the title model (may cost extra)`;
   const requireWeek = gt`Require a 7-day forecast`;
   const summary = gt`Codex reset`;
-  const items = providerNotices(settings, now, claude, info, forecast?.watch?.reference?.url);
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const saveHistory = useAtomCommand(saveMobilePreferences);
+  const ready = AsyncResult.isSuccess(preferences);
+  const raw = ready ? preferences.value.resetHistory : undefined;
+  const saved = useMemo(() => readResetHistory(raw), [raw]);
+  const [expanded, setExpanded] = useState(false);
+  const pending = needsResetSamples(saved, forecast, now);
+  const environmentIds = pending
+    ? [...hosts.keys()]
+        .filter(
+          (id) =>
+            readEnvironmentScope(id, AuthDiagnosticsReadScope) &&
+            hosts.get(id)?.serverConfig?.providers.some((p) => p.driver === "codex"),
+        )
+        .sort()
+    : [];
+  const histories = useAtomValue(historyAtom(JSON.stringify({ environmentIds, days: 14 })));
+  const next = recordResets(
+    saved,
+    forecast,
+    histories.map(({ environmentId, history }) => ({
+      host: hosts.get(environmentId)?.entry.target.label ?? environmentId,
+      history,
+    })),
+    now,
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Keep the original source after the public feed rotates to a new post.
+  useEffect(() => {
+    if (next === saved || !ready) return;
+    void saveHistory({ resetHistory: JSON.stringify(next) });
+  }, [next, saved, saveHistory, ready]);
+  const { items, historyCount } = resetNoticeList({
+    history: next,
+    forecast,
+    settings,
+    now,
+    expanded,
+    claude,
+    info,
+    labels: {
+      estimate: gt`Estimated reset`,
+      reported: gt`Reported reset`,
+      observed: gt`Observed refill`,
+    },
+  });
+  const historyLabel = gt`Reset history`;
   const [open, setOpen] = useState<string | null>(null);
   const item = items.find((i) => i.url === open);
   return (
@@ -146,14 +197,33 @@ export function ProviderNotices({ settings, save, hosts, now, claude, forecast }
           </ScrollView>
         </Sheet>
       ) : null}
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => edit(settings)}
-        className="min-h-11 flex-row items-center gap-2 self-start px-2"
-      >
-        <Text className="text-sm text-foreground-muted">{label}</Text>
-        <SymbolView name="chevron.down" size={12} tintColorClassName="accent-icon" />
-      </Pressable>
+      <View className="flex-row flex-wrap items-center justify-between">
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => edit(settings)}
+          className="min-h-11 flex-row items-center gap-2 self-start px-2"
+        >
+          <Text className="text-sm text-foreground-muted">{label}</Text>
+          <SymbolView name="chevron.down" size={12} tintColorClassName="accent-icon" />
+        </Pressable>
+        {historyCount ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded }}
+            onPress={() => setExpanded(!expanded)}
+            className="min-h-11 flex-row items-center gap-2 px-2"
+          >
+            <Text className="text-sm text-foreground-muted">
+              {historyLabel} ({historyCount})
+            </Text>
+            <SymbolView
+              name={expanded ? "chevron.up" : "chevron.down"}
+              size={12}
+              tintColorClassName="accent-icon"
+            />
+          </Pressable>
+        ) : null}
+      </View>
       {draft ? (
         <Sheet title={label} onClose={() => edit(null)}>
           <ScrollView

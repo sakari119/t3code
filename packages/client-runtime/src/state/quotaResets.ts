@@ -6,6 +6,7 @@ import {
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
 import { quotaGraphRange, sumQuotaSeries } from "@t3tools/shared/usageLimitHistory";
+import { codexResetPost, resetPostUrl as post } from "@t3tools/shared/codexResetPost";
 import * as Predicate from "effect/Predicate";
 
 import {
@@ -15,6 +16,7 @@ import {
   type UpdateSettings,
 } from "./providerUpdates.ts";
 export * from "./providerUpdates.ts";
+export * from "./resetHistory.ts";
 
 export const resetSource = "https://codex-reset.com/";
 const DAY = 86_400_000;
@@ -43,13 +45,6 @@ export function requestResetForecast(onResult: (data: unknown) => void, userAgen
 
 function time(value: unknown) {
   return typeof value === "string" ? Date.parse(value) : NaN;
-}
-
-function post(value: unknown) {
-  return typeof value === "string" &&
-    /^https:\/\/(?:www\.)?(?:x|twitter)\.com\/[a-zA-Z0-9_]+\/status\/\d+$/.test(value)
-    ? value
-    : null;
 }
 
 function freshForecast(data: unknown, now: number) {
@@ -130,7 +125,8 @@ function sourcePost(value: unknown) {
   if (!url) return null;
   const text = value.quote ?? value.summary;
   const quote = typeof text === "string" ? text.trim().slice(0, 600) : "";
-  const at = typeof value.at === "number" ? value.at : time(value.at ?? value.source_at);
+  const published = value.at ?? value.source_at;
+  const at = typeof published === "number" ? published : time(published);
   return {
     url,
     quote,
@@ -159,14 +155,20 @@ function historicalPeak(value: unknown, now: number) {
 // A watch has its own score and deadline. Neither value is a rolling forecast.
 function resetWatch(data: Record<string, unknown>, now: number, settings: UpdateSettings) {
   const alert = data.latest_alert;
+  const display = Predicate.isObject(data.reset_outlook) ? data.reset_outlook.display_signal : null;
   if (
     !Predicate.isObject(alert) ||
     alert.kind !== "watch" ||
+    (alert.reset_type != null && alert.reset_type !== "global") ||
+    (Predicate.isObject(display) &&
+      display.url === alert.url &&
+      display.reset_type != null &&
+      display.reset_type !== "global") ||
     alert.corrected === true ||
     (alert.state !== "active" && alert.state !== "expired")
   )
     return null;
-  const issued = time(alert.source_at);
+  const issued = typeof alert.source_at === "number" ? alert.source_at : time(alert.source_at);
   const explicit =
     Predicate.isObject(alert.window) && alert.window.target_kind === "deadline"
       ? time(alert.window.target_at ?? alert.window.end_at)
@@ -254,7 +256,27 @@ export function codexResetDetails(
   const probabilities = Predicate.isObject(report.probabilities) ? report.probabilities : null;
   const chance24 = percentage(probabilities?.rounded_24h ?? probabilities?.rounded_1d);
   const chance7d = percentage(probabilities?.rounded_7d ?? probabilities?.rounded_168h);
-  const reported = resetWatch(data, now, settings);
+  const signal = codexResetPost(data, now);
+  const alert = Predicate.isObject(data.latest_alert) ? data.latest_alert : null;
+  const reported =
+    resetWatch(data, now, settings) ??
+    (signal && signal.url !== alert?.url
+      ? resetWatch(
+          {
+            ...data,
+            latest_alert: {
+              kind: "watch",
+              state: "active",
+              url: signal.url,
+              source_at: signal.at,
+              summary: signal.text,
+              score: signal.score,
+            },
+          },
+          now,
+          settings,
+        )
+      : null);
   const base = codexResetEstimate(data, now, chance24, chance7d, settings);
   const model = !base || "cadence" in base ? modelWatch(data, now, settings) : null;
   const watch = reported && !reported.expired ? reported : (model ?? reported);
@@ -279,6 +301,8 @@ export function codexResetDetails(
   const last = time(data.last_reset_at);
   return {
     combined,
+    signal,
+    withdrawn: alert?.corrected === true ? post(alert.url) : null,
     score,
     watch,
     updated: typeof data.updated_at === "number" ? data.updated_at : time(data.updated_at),
