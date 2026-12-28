@@ -805,9 +805,7 @@ export interface ThreadListLayout {
   readonly inbox?:
     | {
         readonly pinned: ReadonlySet<EnvironmentThreadShell>;
-        readonly completed: ReadonlySet<EnvironmentThreadShell>;
-        readonly completedGroups: ReadonlySet<string>;
-        readonly idle: number;
+        readonly sections: ReturnType<typeof splitInbox>;
       }
     | undefined;
   readonly items: ThreadListItem[];
@@ -1288,9 +1286,10 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
           : {}),
     });
   if (input.inbox && !folders && result.length > 0) {
-    const { completed, completedGroups, pinned, idle } = input.inbox;
+    const { sections, pinned } = input.inbox;
     const blocks: Record<ChatSection, ThreadListRowItem<P>[]> = {
       pinned: [],
+      attention: [],
       completed: [],
       working: [],
       idle: [],
@@ -1308,24 +1307,21 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
         blocks[
           row.heading.section === "pinned"
             ? "pinned"
-            : completedGroups.has(row.heading.group.id)
-              ? "completed"
-              : "idle"
+            : (sections.byGroup.get(row.heading.group.id) ?? "idle")
         ].push(row);
       else if (row.type === "list-thread")
         blocks[
           pinned.has(row.item.thread)
             ? "pinned"
-            : completed.has(row.item.thread)
-              ? "completed"
-              : "idle"
+            : (sections.byThread.get(row.item.thread) ?? "idle")
         ].push(row);
     }
     const counts = {
       pinned: pinned.size,
-      completed: completed.size,
+      attention: sections.attention.length,
+      completed: sections.completed.length,
       working: workingCount,
-      idle,
+      idle: sections.idle.length,
       snoozed: snoozedCount,
       settled: settledCount,
     };
@@ -1334,6 +1330,7 @@ export function buildThreadListRowItems<P extends ThreadListPendingTask>(input: 
     for (const category of chatSectionOrder(input.order)) {
       if (
         category === "pinned" ||
+        category === "attention" ||
         category === "completed" ||
         category === "idle" ||
         !blocks[category].length
@@ -1591,22 +1588,12 @@ export function buildThreadListItems(input: {
     items[items.length - 1] = { ...last, isLast: true };
   }
   const inbox =
-    input.inboxSections && workingShelfEnabled
-      ? splitInbox(
-          orderedActive,
-          (thread) =>
-            resolveThreadListRowStatus(thread) === "ready" &&
-            hasUnseenCompletion(thread) &&
-            !input.staleIds?.has(thread.environmentId),
-        )
-      : null;
+    input.inboxSections && workingShelfEnabled ? splitInbox(orderedActive, input.staleIds) : null;
   return {
     inbox: inbox
       ? {
           pinned: new Set(orderedPinned),
-          completed: new Set(inbox.completed),
-          completedGroups: inbox.completedGroups,
-          idle: inbox.idle.length,
+          sections: inbox,
         }
       : undefined,
     items,

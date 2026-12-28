@@ -1299,7 +1299,7 @@ describe("Working section beta", () => {
   const ids = (layout: ReturnType<typeof buildThreadListItems>) =>
     layout.items.map((item) => item.thread.id);
 
-  it("moves a Done chat to Idle after a visit and respects the saved order", () => {
+  it("keeps a completed chat in place after a visit and migrates the saved order", () => {
     const rows = (lastVisitedAt: string) => {
       const layout = build({
         threads: [
@@ -1326,6 +1326,7 @@ describe("Working section beta", () => {
     };
     expect(rows("2020-01-01T00:00:00Z")).toEqual([
       "idle",
+      "attention",
       "completed",
       "list-thread",
       "pinned",
@@ -1333,15 +1334,52 @@ describe("Working section beta", () => {
       "snoozed",
       "settled",
     ]);
-    expect(rows(NOW)).toEqual([
+    expect(rows(NOW)).toEqual(rows("2020-01-01T00:00:00Z"));
+  });
+
+  it("puts requests ahead of completed results and moves answered threads back", () => {
+    const done = finishedAt("done", NOW);
+    const waiting = { ...done, hasPendingUserInput: true };
+    const rows = buildThreadListRowItems({ ...build({ threads: [waiting] }), pendingTasks: [] });
+    expect(rows.map((row) => (row.type === "list-category" ? row.category : row.type))).toEqual([
+      "pinned",
+      "attention",
+      "list-thread",
+      "completed",
+      "working",
       "idle",
-      "list-thread",
-      "completed",
-      "pinned",
-      "working",
       "snoozed",
       "settled",
     ]);
+    expect(rows[1]).toMatchObject({ count: 1 });
+    expect(rows[3]).toMatchObject({ count: 0 });
+    expect(build({ threads: [done] }).inbox?.sections.completed).toEqual([done]);
+    const sections = build().inbox?.sections;
+    expect(sections?.attention.map((thread) => thread.title)).toEqual(["asks-approval"]);
+    expect(sections?.completed).toHaveLength(2);
+  });
+
+  it("keeps grouped threads together under the most urgent category", () => {
+    const group = { id: "attention-group", name: "Group" };
+    const modelSelection = makeRawThreadShell({}).modelSelection;
+    const done = { ...finishedAt("done", NOW), group, modelSelection };
+    const request = {
+      ...finishedAt("reply", NOW),
+      modelSelection,
+      group,
+      pendingSubagentRequest: "user_input" as const,
+    };
+    const layout = build({ threads: [done, request] });
+    expect(layout.inbox?.sections.attention).toHaveLength(2);
+    expect(layout.inbox?.sections.completed).toHaveLength(0);
+    const rows = buildThreadListRowItems({
+      ...layout,
+      pendingTasks: [],
+      order: ["idle", "attention", "completed"],
+    });
+    expect(
+      rows.map((row) => (row.type === "list-category" ? row.category : row.type)).slice(0, 6),
+    ).toEqual(["idle", "attention", "list-group", "list-thread", "list-thread", "completed"]);
   });
   it("keeps a group and its rows in place while a member works and new members join", () => {
     const group = { id: "g", name: "Group" };

@@ -710,7 +710,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           pane: "sidebar",
         });
       case "list-category":
-        return <ThreadListCategoryHeader category={item.category} count={item.count} />;
+        return (
+          <ThreadListCategoryHeader pane="sidebar" category={item.category} count={item.count} />
+        );
       case "list-working-shelf":
         return (
           <ThreadListWorkingShelfHeader

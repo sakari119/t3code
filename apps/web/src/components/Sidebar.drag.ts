@@ -32,7 +32,8 @@ const isShelfHeader = (item: SidebarListItem | undefined) =>
 
 const endsSection = (item: SidebarListItem) =>
   item.kind === "marker" &&
-  (item.marker === "idle-header" ||
+  (item.marker === "attention-header" ||
+    item.marker === "idle-header" ||
     item.marker === "pinned-header" ||
     item.marker === "pinned-divider" ||
     isShelfHeader(item));
@@ -307,11 +308,12 @@ export function createSidebarSortingStrategy(input: {
       (item) => item.kind === "marker" && item.marker === "idle-header",
     );
     if (idleIndex !== -1) {
-      const doneKeys = new Set<string>();
-      let inDone = false;
+      const boundaries = new Map<string, SidebarListMarker>();
+      let current: SidebarListMarker = "idle-header";
       for (const item of items) {
-        if (item.kind === "marker") inDone = item.marker === "pinned-divider";
-        else if (inDone) doneKeys.add(item.key);
+        if (item.kind === "marker") {
+          if (!item.marker.endsWith("-placeholder")) current = item.marker;
+        } else if (item.section === "active") boundaries.set(item.key, current);
       }
       for (const item of items) {
         if (item.kind !== "marker" || item.marker.endsWith("-placeholder")) continue;
@@ -320,12 +322,16 @@ export function createSidebarSortingStrategy(input: {
           case "pinned-header":
             projected.push(...groups.pinned);
             break;
+          case "attention-header":
           case "pinned-divider":
-            projected.push(...groups.active.filter((row) => doneKeys.has(row.key)));
-            break;
           case "idle-header":
-            projected.push(...groups.active.filter((row) => !doneKeys.has(row.key)));
-            if (!groups.active.length) marker("active-placeholder");
+            projected.push(
+              ...groups.active.filter(
+                (row) => (boundaries.get(row.key) ?? "idle-header") === item.marker,
+              ),
+            );
+            if (item.marker === "idle-header" && !groups.active.length)
+              marker("active-placeholder");
             break;
           case "working-header":
             projected.push(...groups.working);
@@ -372,9 +378,10 @@ export function createSidebarSortingStrategy(input: {
         item.kind === "thread" && item.key === active.key && active.section !== item.section;
       if (
         item.kind === "marker" &&
+        idleIndex === -1 &&
         (item.marker === "pinned-header" || item.marker === "pinned-divider")
       ) {
-        // Each boundary cancels the list's 1px gap with a negative margin.
+        // Temporary labels cancel the 1px list gap.
         return (rect?.height ?? 0) - 1;
       }
       // A group drag shows no drop hints, so its placeholders keep their empty height.

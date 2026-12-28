@@ -35,8 +35,10 @@ function layout(
   cardHeight = 82,
 ) {
   let top = 100;
+  const categorized = items.some((item) => item.kind === "marker" && item.marker === "idle-header");
   const rects = items.map((item) => {
     const boundary =
+      !categorized &&
       item.kind === "marker" &&
       (item.marker === "pinned-header" || item.marker === "pinned-divider");
     const height =
@@ -255,6 +257,27 @@ describe("sidebar collision detection", () => {
 });
 
 describe("sidebar drag projection", () => {
+  it("keeps completed and idle rows in place when requests change order", () => {
+    const items = [
+      pinnedHeader,
+      marker("attention-header"),
+      thread("ask1", "active"),
+      thread("ask2", "active"),
+      divider,
+      thread("done", "active"),
+      marker("idle-header"),
+      thread("idle", "active"),
+      settledHeader,
+      marker("settled-placeholder"),
+      thread("s", "settled"),
+    ];
+    const result = preview({ items, settledOrder: ["s"], settledExpanded: true }, "ask2", "ask1");
+    expect(result.get("ask1")?.y).toBe(83);
+    expect(result.get(sidebarMarkerId("pinned-divider"))).toEqual(stationary);
+    expect(result.get("done")).toEqual(stationary);
+    expect(result.get("idle")).toEqual(stationary);
+  });
+
   it.each([["a2", "a1"]])(
     "restores every row and marker when dragging %s out after hovering %s",
     (active, over) => {

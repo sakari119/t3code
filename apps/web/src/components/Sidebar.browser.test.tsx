@@ -1713,7 +1713,26 @@ it("keeps working chats in status sections while filtering other computers", asy
     newer,
   ]);
   await screen.rerender(view());
+  expect(rowOrder()).toEqual([...order].reverse());
+  const count = (marker: string) =>
+    screen.container.querySelector('[data-testid="sidebar-' + marker + '"]')?.textContent;
+  expect(count("pinned-divider")).toBe("Completed1");
+  vi.mocked(useQuietThreadShells).mockReturnValue([
+    finished,
+    away,
+    { ...newer, hasPendingUserInput: true },
+  ]);
+  await screen.rerender(view());
+  expect(count("attention-header")).toBe("Needs attention1");
+  expect(count("idle-header")).toBe("Idle0");
   expect(rowOrder()).toEqual(order);
+  const headers = [
+    ...screen.container.querySelectorAll<HTMLElement>(
+      '[data-testid="sidebar-pinned-header"],[data-testid="sidebar-attention-header"],[data-testid="sidebar-pinned-divider"],[data-testid="sidebar-idle-header"],[data-testid="sidebar-working-header"],[data-testid="sidebar-snoozed-header"],[data-testid="sidebar-settled-header"]',
+    ),
+  ];
+  expect(headers).toHaveLength(7);
+  expect(new Set(headers.map((header) => header.offsetHeight)).size).toBe(1);
   vi.mocked(useQuietThreadShells).mockReturnValue([
     {
       ...older,

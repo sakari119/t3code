@@ -10,6 +10,7 @@ import {
 
 import { scopeThreadRef, scopedThreadKey } from "../environment/scoped.ts";
 import { threadKey as threadEntityKey } from "./entities.ts";
+import { resolveThreadRequest } from "./threadStatus.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import type { OlderSettledScope } from "./olderSettledThreads.ts";
 import {
@@ -578,10 +579,19 @@ export function resolveOlderSettledScopes(input: {
 
 export * from "./threadListLayout.ts";
 
-const chatSections = ["pinned", "completed", "working", "idle", "snoozed", "settled"] as const;
+const chatSections = [
+  "pinned",
+  "attention",
+  "completed",
+  "working",
+  "idle",
+  "snoozed",
+  "settled",
+] as const;
 export type ChatSection = (typeof chatSections)[number];
 export const sectionLabels = {
   pinned: msg("Pinned"),
+  attention: msg("Needs attention"),
   completed: msg("Completed"),
   working: msg("Working"),
   idle: msg("Idle"),
@@ -595,9 +605,13 @@ export const sectionResetLabel = msg("Reset to default");
 
 export function chatSectionOrder(saved: readonly string[] = []): ChatSection[] {
   const known: readonly string[] = chatSections;
-  return [
-    ...new Set([...saved.filter((id): id is ChatSection => known.includes(id)), ...chatSections]),
-  ];
+  const order = [...new Set(saved.filter((id): id is ChatSection => known.includes(id)))];
+  // Insert the new section into existing orders without moving the other sections.
+  if (!order.includes("attention")) {
+    if (order.includes("completed")) order.splice(order.indexOf("completed"), 0, "attention");
+    else if (order.includes("pinned")) order.splice(order.indexOf("pinned") + 1, 0, "attention");
+  }
+  return [...new Set([...order, ...chatSections])];
 }
 
 export function moveChatSection(order: readonly ChatSection[], index: number, step: 1 | -1) {
@@ -610,19 +624,47 @@ export function moveChatSection(order: readonly ChatSection[], index: number, st
   return next;
 }
 
-export function splitInbox<T extends Pick<EnvironmentThreadShell, "group">>(
-  threads: readonly T[],
-  done: (thread: T) => boolean,
+type InboxCategory = "attention" | "completed" | "idle";
+
+function inboxCategory(thread: EnvironmentThreadShell): InboxCategory {
+  if (
+    resolveThreadRequest(thread) ||
+    (thread.interactionMode === "plan" && thread.hasActionableProposedPlan) ||
+    thread.runtime?.status === "failed" ||
+    thread.latestRun?.status === "failed"
+  )
+    return "attention";
+  // Visiting a result clears its unread badge. Only a new run changes the result.
+  return thread.latestRun?.status === "completed" &&
+    !thread.source.latestRunQuiet &&
+    !isThreadWorking(thread)
+    ? "completed"
+    : "idle";
+}
+
+export function splitInbox(
+  threads: readonly EnvironmentThreadShell[],
+  staleIds?: ReadonlySet<EnvironmentId>,
 ) {
-  const marked = new Set(threads.filter(done));
-  const completedGroups = new Set(
-    [...marked].map((t) => t.group?.id).filter((id) => id !== undefined),
-  );
-  const completed: T[] = [];
-  const idle: T[] = [];
+  const byGroup = new Map<string, InboxCategory>();
+  const byThread = new Map<EnvironmentThreadShell, InboxCategory>();
+  const lists: Record<InboxCategory, EnvironmentThreadShell[]> = {
+    attention: [],
+    completed: [],
+    idle: [],
+  };
   for (const thread of threads) {
-    const showDone = thread.group ? completedGroups.has(thread.group.id) : marked.has(thread);
-    (showDone ? completed : idle).push(thread);
+    const category = staleIds?.has(thread.environmentId) ? "idle" : inboxCategory(thread);
+    byThread.set(thread, category);
+    if (!thread.group) continue;
+    const id = thread.group.id;
+    const previous = byGroup.get(id);
+    if (!previous || previous === "idle" || category === "attention") byGroup.set(id, category);
   }
-  return { completed, idle, completedGroups };
+  for (const thread of threads) {
+    const category = thread.group ? byGroup.get(thread.group.id)! : byThread.get(thread)!;
+    lists[category].push(thread);
+    byThread.set(thread, category);
+  }
+  return { ...lists, byThread, byGroup };
 }

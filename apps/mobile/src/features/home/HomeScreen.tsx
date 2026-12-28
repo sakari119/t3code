@@ -779,7 +779,13 @@ export function HomeScreen(props: HomeScreenProps) {
         />
       );
     if (item.type === "list-category")
-      return <ThreadListCategoryHeader category={item.category} count={item.count} />;
+      return (
+        <ThreadListCategoryHeader
+          pane={sidebarSurface ? "sidebar" : "screen"}
+          category={item.category}
+          count={item.count}
+        />
+      );
     if (item.type === "list-working-shelf") {
       return (
         <ThreadListWorkingShelfHeader

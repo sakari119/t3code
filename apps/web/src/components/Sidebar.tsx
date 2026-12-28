@@ -263,7 +263,6 @@ import {
   useThreadJumpHintsVisible,
   type SidebarListItem,
   type SidebarSection,
-  resolveThreadLastVisitedAt,
 } from "./Sidebar.logic";
 import {
   createSidebarCollisionDetection,
@@ -325,7 +324,6 @@ import {
   SidebarThreadSearchResults,
 } from "./sidebar/SidebarSearchResults";
 import {
-  resolveSidebarThreadStatus,
   SortableThreadRow,
   type SidebarProviderEntry,
   type SidebarSweepAction,
@@ -731,19 +729,9 @@ function useSidebarThreads(input: {
     sectionOrderSchema,
   );
   const sectionOrder = chatSectionOrder(savedOrder);
-  const visits = useUiStateStore((state) => state.threadLastVisitedAtById);
-  const gt = useGT();
-  const { completed, idle } = splitInbox(
-    workingShelfEnabled ? activeThreads : [],
-    (thread) =>
-      resolveSidebarThreadStatus(
-        thread,
-        resolveThreadLastVisitedAt(thread.lastVisitedAt, visits[threadShellKey(thread)]),
-        threadWokeAt(thread, { now: partition.snoozeNow }),
-        gt,
-      ).topStatus?.icon === "done",
-  );
+  const { attention, completed, idle } = splitInbox(workingShelfEnabled ? activeThreads : []);
   const lists = {
+    attention,
     pinned: pinnedThreads,
     completed,
     working: visibleWorkingThreads,
@@ -774,6 +762,7 @@ function useSidebarThreads(input: {
   }
   return {
     ...partition,
+    attention,
     completed,
     idle,
     sectionOrder,
@@ -1590,6 +1579,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     visibleThreads,
     inboxReturnAt,
     workingShelfEnabled,
+    attention,
     completed,
     idle,
     sectionOrder,
@@ -2533,7 +2523,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     // The lifted row stops under the label of the first section it can drop in.
     const header = list?.querySelector<HTMLElement>(
       workingShelfEnabled
-        ? '[data-testid="sidebar-pinned-header"],[data-testid="sidebar-idle-header"],[data-testid="sidebar-pinned-divider"],[data-testid="sidebar-settled-header"]'
+        ? '[data-testid="sidebar-pinned-header"],[data-testid="sidebar-attention-header"],[data-testid="sidebar-idle-header"],[data-testid="sidebar-pinned-divider"],[data-testid="sidebar-settled-header"]'
         : draggedGroup && activeSection === "active"
           ? '[data-testid="sidebar-pinned-divider"]'
           : '[data-testid="sidebar-pinned-header"]',
@@ -2541,10 +2531,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (list && header) {
       const listRect = list.getBoundingClientRect();
       const scale = list.offsetWidth > 0 ? listRect.width / list.offsetWidth : 1;
-      dragLabelOffsetRef.current =
-        header.getBoundingClientRect().top -
-        listRect.top +
-        (draggedGroup ? 0 : labelHeight * scale);
+      const headerRect = header.getBoundingClientRect();
+      const clearance = workingShelfEnabled ? headerRect.height : labelHeight * scale;
+      dragLabelOffsetRef.current = headerRect.top - listRect.top + (draggedGroup ? 0 : clearance);
     } else {
       dragLabelOffsetRef.current = 0;
     }
@@ -2683,6 +2672,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (workingShelfEnabled) {
       const blocks: Record<ChatSection, SidebarListItem[]> = {
         pinned: [{ kind: "marker", marker: "pinned-header" }, ...rowsOf(pinnedThreads, "pinned")],
+        attention: [{ kind: "marker", marker: "attention-header" }, ...rowsOf(attention, "active")],
         completed: [{ kind: "marker", marker: "pinned-divider" }, ...rowsOf(completed, "active")],
         working: [
           { kind: "marker", marker: "working-header" },
@@ -4707,6 +4697,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                                 </button>
                               </li>,
                             );
+                          break;
+                        case "attention-header":
+                          items.push(
+                            <SidebarDragBoundary
+                              key="attention-header"
+                              marker="attention-header"
+                              label={messages(sectionLabels.attention)}
+                              visible
+                              persistent
+                              count={attention.length}
+                              isDropTarget={dragTargetSection === "active"}
+                            />,
+                          );
                           break;
                         case "idle-header":
                           items.push(

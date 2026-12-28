@@ -75,14 +75,36 @@ export function SidebarSectionPlaceholder(props: {
   );
 }
 
+function SectionCount({ count, hasToggle = false }: { count: number; hasToggle?: boolean }) {
+  return (
+    <span className={cn("shrink-0 font-normal tabular-nums", !hasToggle && "me-5")}>{count}</span>
+  );
+}
+
 export function SidebarDragBoundary(props: {
-  marker: "pinned-header" | "pinned-divider" | "idle-header";
+  marker: "pinned-header" | "pinned-divider" | "attention-header" | "idle-header";
   label: string;
   visible: boolean;
   isDropTarget: boolean;
   persistent?: boolean;
   count?: number | undefined;
 }) {
+  if (props.persistent) {
+    return (
+      <SortableSidebarMarker
+        marker={props.marker}
+        data-testid={`sidebar-${props.marker}`}
+        className="pointer-events-none relative mx-0.5 h-8"
+      >
+        <CollapsibleSectionHeader
+          tone={props.isDropTarget ? "accent" : "muted"}
+          accessory={<SectionCount count={props.count ?? 0} />}
+        >
+          {props.label}
+        </CollapsibleSectionHeader>
+      </SortableSidebarMarker>
+    );
+  }
   return (
     <SortableSidebarMarker
       marker={props.marker}
@@ -90,12 +112,7 @@ export function SidebarDragBoundary(props: {
       className={cn("pointer-events-none relative mx-0.5 -mb-px", props.visible ? "h-6" : "h-0")}
     >
       {props.visible ? (
-        <div
-          className={cn(
-            "absolute inset-x-2 top-1 flex h-4 items-center gap-2",
-            !props.persistent && "sidebar-drag-boundary-label",
-          )}
-        >
+        <div className="absolute inset-x-2 top-1 flex h-4 items-center gap-2 sidebar-drag-boundary-label">
           <span
             className={cn(
               "shrink-0 text-xs font-medium",
@@ -111,11 +128,6 @@ export function SidebarDragBoundary(props: {
               props.isDropTarget ? "bg-primary/50" : "bg-sidebar-foreground/25",
             )}
           />
-          {props.count !== undefined ? (
-            <span className="text-xs tabular-nums text-sidebar-muted-foreground">
-              {props.count}
-            </span>
-          ) : null}
         </div>
       ) : null}
     </SortableSidebarMarker>
@@ -150,7 +162,7 @@ export function SidebarSectionHeader(props: {
         expanded={props.count > 0 ? props.toggle.expanded : undefined}
         tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
         data-testid={props.count > 0 ? `sidebar-${shelf}-shelf-toggle` : undefined}
-        accessory={<span className="font-normal tabular-nums">{props.count}</span>}
+        accessory={<SectionCount count={props.count} hasToggle={props.count > 0} />}
       >
         {props.label}
       </CollapsibleSectionHeader>
