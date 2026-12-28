@@ -1,5 +1,5 @@
-import { enumerateDays, makeWindow } from "@t3tools/shared/usageFormat";
-import type { DailyTotals } from "@t3tools/shared/usageMerge";
+import { enumerateDays, makeWindow } from "./usageFormat.ts";
+import type { DailyTotals } from "./usageMerge.ts";
 
 export const CALENDAR_WEEKS = 21;
 

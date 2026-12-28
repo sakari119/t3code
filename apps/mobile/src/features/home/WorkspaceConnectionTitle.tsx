@@ -10,6 +10,7 @@ import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSi
 import { cn } from "../../lib/cn";
 import { useDeadlinePassed } from "../../lib/clock";
 import { syncingThreadsEnvironmentIdsAtom } from "../../state/threads";
+import { TokenActivityBackdrop } from "../usage/TokenActivityBackdrop";
 import { useWorkspaceState } from "../../state/workspace";
 import {
   workspaceConnectionStatusPresentation,
@@ -115,12 +116,18 @@ export function WorkspaceConnectionTitle(props: {
   const { scale } = useAndroidControlSizing();
 
   if (status === null) {
-    return props.grow ? (
-      <View style={{ alignItems: "center", flex: 1, flexDirection: "row", minWidth: 0 }}>
+    if (size !== "navbar") return <>{props.brand}</>;
+    return (
+      <View
+        style={
+          props.grow
+            ? { alignItems: "center", flex: 1, flexDirection: "row", minWidth: 0, minHeight: 48 }
+            : { width: props.maxWidth, minHeight: 34, justifyContent: "center" }
+        }
+      >
+        <TokenActivityBackdrop />
         {props.brand}
       </View>
-    ) : (
-      <>{props.brand}</>
     );
   }
 

@@ -5,7 +5,11 @@ import { formatCount, formatDayShort, formatTokens } from "@t3tools/shared/usage
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useUsage } from "../../state/usage";
 import { useHiddenUsageProviders } from "./usagePagePreferences";
-import { CALENDAR_WEEKS, tokenCalendarDays, tokenCalendarWindow } from "./tokenCalendar";
+import {
+  CALENDAR_WEEKS,
+  tokenCalendarDays,
+  tokenCalendarWindow,
+} from "@t3tools/shared/tokenCalendar";
 
 type Cells = ReturnType<typeof tokenCalendarDays>;
 

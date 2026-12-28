@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { tokenCalendarDays, tokenCalendarWindow } from "./tokenCalendar";
+import { tokenCalendarDays, tokenCalendarWindow } from "@t3tools/shared/tokenCalendar";
 import { usageInterfaceDefault } from "./usageInterfaceOptions";
 
 describe("token activity", () => {

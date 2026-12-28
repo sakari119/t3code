@@ -3,7 +3,7 @@ import { userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 import { render } from "../../../test/render";
 import { TokenActivity } from "./TokenActivity";
-import { tokenCalendarDays } from "./tokenCalendar";
+import { tokenCalendarDays } from "@t3tools/shared/tokenCalendar";
 
 it("shows daily totals and moves by day or week from the keyboard", async () => {
   const cells = tokenCalendarDays({ sinceDay: "2026-08-10", untilDay: "2026-12-28" }, [
