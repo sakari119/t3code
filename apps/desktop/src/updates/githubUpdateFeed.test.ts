@@ -106,37 +106,42 @@ describe("GitHubProvider nightly lookup", () => {
   });
 });
 
-it("reads a custom build from the fork latest feed without official update requests", async () => {
-  const version = "0.1.15-custom.202612101600";
-  const repository = "/sakari119/t3code";
-  const requests: string[] = [];
-  const provider = new GitHubProvider(
-    { provider: "github", owner: "sakari119", repo: "t3code", channel: "latest" },
-    {
-      allowPrerelease: false,
-      channel: "latest",
-      currentVersion: semver.parse("0.1.15-custom.202612101134"),
-      fullChangelog: false,
-    } as ProviderArgs[1],
-    {
-      isUseMultipleRangeRequest: false,
-      platform: "win32",
-      executor: {
-        request: async ({ path = "" }: { path?: string }) => {
-          requests.push(path);
-          if (path === `${repository}/releases.atom`)
-            return atomFeed([`v${version}`]).replaceAll(REPO, repository);
-          if (path.endsWith("/releases/latest")) return JSON.stringify({ tag_name: `v${version}` });
-          if (path === `${repository}/releases/download/v${version}/latest.yml`)
-            return `version: ${version}\npath: T3-Custom.exe\nsha512: abc\n`;
-          throw new Error(`Unexpected release request: ${path}`);
+it.each(["v0.1.15-custom.202612101600", "android-v0.1.15-custom.202612101630"])(
+  "reads the Windows update from the fork release %s",
+  async (tag) => {
+    const version = "0.1.15-custom.202612101600";
+    const repository = "/sakari119/t3code";
+    const requests: string[] = [];
+    const provider = new GitHubProvider(
+      { provider: "github", owner: "sakari119", repo: "t3code", channel: "latest" },
+      {
+        allowPrerelease: false,
+        channel: "latest",
+        currentVersion: semver.parse("0.1.15-custom.202612101134"),
+        fullChangelog: false,
+      } as ProviderArgs[1],
+      {
+        isUseMultipleRangeRequest: false,
+        platform: "win32",
+        executor: {
+          request: async ({ path = "" }: { path?: string }) => {
+            requests.push(path);
+            if (path === `${repository}/releases.atom`)
+              return atomFeed([tag]).replaceAll(REPO, repository);
+            if (path.endsWith("/releases/latest")) return JSON.stringify({ tag_name: tag });
+            if (path === `${repository}/releases/download/${tag}/latest.yml`)
+              return `version: ${version}\npath: T3-Custom.exe\nsha512: abc\n`;
+            throw new Error(`Unexpected release request: ${path}`);
+          },
         },
-      },
-    } as ProviderArgs[2],
-  );
-  const offered = await provider.getLatestVersion();
-  expect(offered.version).toBe(version);
-  expect(
-    requests.every((path) => path.startsWith(repository) || path.startsWith(`/repos${repository}`)),
-  ).toBe(true);
-});
+      } as ProviderArgs[2],
+    );
+    const offered = await provider.getLatestVersion();
+    expect(offered.version).toBe(version);
+    expect(
+      requests.every(
+        (path) => path.startsWith(repository) || path.startsWith(`/repos${repository}`),
+      ),
+    ).toBe(true);
+  },
+);

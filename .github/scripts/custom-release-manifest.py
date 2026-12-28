@@ -6,6 +6,7 @@ import sys
 
 root = Path(sys.argv[1])
 version = os.environ["VERSION"]
+tag = os.environ.get("RELEASE_TAG", f"v{version}")
 code = int(os.environ["VERSION_CODE"])
 apk = root / f"T3-Custom-{version}-android.apk"
 if not apk.is_file():
@@ -16,7 +17,7 @@ manifest = {
     "versionCode": code,
     "size": apk.stat().st_size,
     "sha256": hashlib.file_digest(apk.open("rb"), "sha256").hexdigest(),
-    "url": f"https://github.com/sakari119/t3code/releases/download/v{version}/{apk.name}",
+    "url": f"https://github.com/sakari119/t3code/releases/download/{tag}/{apk.name}",
 }
 (root / "android-update.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 lines = []
