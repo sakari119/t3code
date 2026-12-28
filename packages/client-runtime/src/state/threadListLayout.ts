@@ -1588,7 +1588,13 @@ export function buildThreadListItems(input: {
     items[items.length - 1] = { ...last, isLast: true };
   }
   const inbox =
-    input.inboxSections && workingShelfEnabled ? splitInbox(orderedActive, input.staleIds) : null;
+    input.inboxSections && workingShelfEnabled
+      ? splitInbox(
+          orderedActive,
+          (thread) => resolveThreadListRowStatus(thread) === "ready" && hasUnseenCompletion(thread),
+          input.staleIds,
+        )
+      : null;
   return {
     inbox: inbox
       ? {

@@ -1259,6 +1259,7 @@ describe("Working section beta", () => {
       id: ThreadId.make(id),
       title: id,
       createdAt: "2026-06-01T00:00:00.000Z",
+      lastVisitedAt: "2026-06-01T00:00:00.000Z",
       latestRun: {
         runId: RunId.make(`run-${id}`),
         status: "completed",
@@ -1299,7 +1300,7 @@ describe("Working section beta", () => {
   const ids = (layout: ReturnType<typeof buildThreadListItems>) =>
     layout.items.map((item) => item.thread.id);
 
-  it("keeps a completed chat in place after a visit and migrates the saved order", () => {
+  it("moves a chat to Idle when a visit clears Done and preserves the saved order", () => {
     const rows = (lastVisitedAt: string) => {
       const layout = build({
         threads: [
@@ -1334,7 +1335,30 @@ describe("Working section beta", () => {
       "snoozed",
       "settled",
     ]);
-    expect(rows(NOW)).toEqual(rows("2020-01-01T00:00:00Z"));
+    expect(rows(NOW)).toEqual([
+      "idle",
+      "list-thread",
+      "attention",
+      "completed",
+      "pinned",
+      "working",
+      "snoozed",
+      "settled",
+    ]);
+  });
+
+  it("counts only visible Done tags among read, unread and syncing chats", () => {
+    const unread = finishedAt("unread", NOW);
+    const read = { ...finishedAt("read", NOW), lastVisitedAt: NOW };
+    const syncing = { ...finishedAt("syncing", NOW), environmentId: EnvironmentId.make("syncing") };
+    const layout = build({
+      threads: [unread, read, syncing],
+      staleIds: new Set([syncing.environmentId]),
+    });
+    expect(layout.inbox?.sections.completed).toEqual([unread]);
+    expect(layout.inbox?.sections.idle).toHaveLength(2);
+    expect(layout.inbox?.sections.idle).toContain(read);
+    expect(layout.inbox?.sections.idle).toContain(syncing);
   });
 
   it("puts requests ahead of completed results and moves answered threads back", () => {

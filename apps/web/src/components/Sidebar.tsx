@@ -263,6 +263,7 @@ import {
   useThreadJumpHintsVisible,
   type SidebarListItem,
   type SidebarSection,
+  resolveThreadLastVisitedAt,
 } from "./Sidebar.logic";
 import {
   createSidebarCollisionDetection,
@@ -324,6 +325,7 @@ import {
   SidebarThreadSearchResults,
 } from "./sidebar/SidebarSearchResults";
 import {
+  resolveSidebarThreadStatus,
   SortableThreadRow,
   type SidebarProviderEntry,
   type SidebarSweepAction,
@@ -729,7 +731,18 @@ function useSidebarThreads(input: {
     sectionOrderSchema,
   );
   const sectionOrder = chatSectionOrder(savedOrder);
-  const { attention, completed, idle } = splitInbox(workingShelfEnabled ? activeThreads : []);
+  const visits = useUiStateStore((state) => state.threadLastVisitedAtById);
+  const gt = useGT();
+  const { attention, completed, idle } = splitInbox(
+    workingShelfEnabled ? activeThreads : [],
+    (thread) =>
+      resolveSidebarThreadStatus(
+        thread,
+        resolveThreadLastVisitedAt(thread.lastVisitedAt, visits[threadShellKey(thread)]),
+        threadWokeAt(thread, { now: partition.snoozeNow }),
+        gt,
+      ).topStatus?.icon === "done",
+  );
   const lists = {
     attention,
     pinned: pinnedThreads,

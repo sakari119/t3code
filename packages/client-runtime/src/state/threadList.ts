@@ -626,7 +626,10 @@ export function moveChatSection(order: readonly ChatSection[], index: number, st
 
 type InboxCategory = "attention" | "completed" | "idle";
 
-function inboxCategory(thread: EnvironmentThreadShell): InboxCategory {
+function inboxCategory(
+  thread: EnvironmentThreadShell,
+  hasDoneTag: (thread: EnvironmentThreadShell) => boolean,
+): InboxCategory {
   if (
     resolveThreadRequest(thread) ||
     (thread.interactionMode === "plan" && thread.hasActionableProposedPlan) ||
@@ -634,16 +637,12 @@ function inboxCategory(thread: EnvironmentThreadShell): InboxCategory {
     thread.latestRun?.status === "failed"
   )
     return "attention";
-  // Visiting a result clears its unread badge. Only a new run changes the result.
-  return thread.latestRun?.status === "completed" &&
-    !thread.source.latestRunQuiet &&
-    !isThreadWorking(thread)
-    ? "completed"
-    : "idle";
+  return hasDoneTag(thread) ? "completed" : "idle";
 }
 
 export function splitInbox(
   threads: readonly EnvironmentThreadShell[],
+  hasDoneTag: (thread: EnvironmentThreadShell) => boolean,
   staleIds?: ReadonlySet<EnvironmentId>,
 ) {
   const byGroup = new Map<string, InboxCategory>();
@@ -654,7 +653,9 @@ export function splitInbox(
     idle: [],
   };
   for (const thread of threads) {
-    const category = staleIds?.has(thread.environmentId) ? "idle" : inboxCategory(thread);
+    const category = staleIds?.has(thread.environmentId)
+      ? "idle"
+      : inboxCategory(thread, hasDoneTag);
     byThread.set(thread, category);
     if (!thread.group) continue;
     const id = thread.group.id;
