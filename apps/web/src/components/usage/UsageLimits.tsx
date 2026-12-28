@@ -40,7 +40,7 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
-import { UsageLimitsPooled } from "./UsageLimitsPooled";
+import { HomeLimitCards, UsageLimitsPooled } from "./UsageLimitsPooled";
 import { formatResetsIn, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -412,10 +412,12 @@ export function ResetCredits({
 
 /** Advance now only on explicit refresh to avoid page repaints from ticking. */
 export function UsageLimitsSection({
+  home = false,
   selectedEnvironmentIds,
   hiddenProviders,
   now,
 }: {
+  readonly home?: boolean;
   readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
   readonly hiddenProviders: ReadonlySet<UsageProviderKind>;
   readonly now: number;
@@ -450,5 +452,9 @@ export function UsageLimitsSection({
       ];
     }),
   );
-  return <UsageLimitsPooled presentations={selected} now={now} />;
+  return home ? (
+    <HomeLimitCards presentations={selected} now={now} />
+  ) : (
+    <UsageLimitsPooled presentations={selected} now={now} />
+  );
 }

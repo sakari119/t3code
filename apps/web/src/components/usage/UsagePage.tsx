@@ -95,6 +95,7 @@ import { UsageLimitsSection } from "./UsageLimits";
 import { UsageAttributionTree } from "./UsageAttributionTree";
 import { useUsageInterfaceOption } from "./usageInterface";
 import { UsagePriceOverrides } from "./UsagePriceOverrides";
+import { UsageActivityPanel } from "./TokenActivity";
 import { UsageProviderChart } from "./UsageProviderChart";
 import { SpeedPremium, UsageModelDialog } from "./UsageModelDialog";
 import { UsageShareBar } from "./UsageShareBar";
@@ -765,6 +766,12 @@ function UsageOverview({
             </div>
           ) : null}
 
+          {metric === "tokens" ? (
+            <UsageActivityPanel
+              selected={new Set(selectedEnvironments.map((env) => env.environmentId))}
+              hidden={hiddenProviders}
+            />
+          ) : null}
           {rankedProviders.map((provider) => {
             const totals = merged.providers.find((entry) => entry.provider === provider);
             const share = metric === "cost" ? (totals?.costShare ?? 0) : (totals?.tokenShare ?? 0);

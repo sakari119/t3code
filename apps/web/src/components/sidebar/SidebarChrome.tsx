@@ -48,6 +48,8 @@ import { SidebarUpdateArchitectureWarning, SidebarUpdatePill } from "./SidebarUp
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { SearchTokenGrid } from "../usage/TokenActivity";
+import { useUsageInterfaceOption } from "../usage/usageInterface";
 import { ProviderQuotaRings } from "../usage/ProviderQuotaRings";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 
@@ -57,6 +59,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   isElectron: boolean;
 }) {
   const stageLabel = useEnvironmentStageLabel();
+  const showGrid = useUsageInterfaceOption("searchTokenGrid");
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const gt = useGT();
   const backdropVariant = resolveSidebarStageBackdropVariant(
@@ -75,7 +78,11 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
         isElectron && "drag-region",
       )}
     >
-      {backdropVariant ? <SidebarStageBackdrop variant={backdropVariant} /> : null}
+      {backdropVariant && environmentIdentificationMode === "artwork" && showGrid ? (
+        <SearchTokenGrid />
+      ) : backdropVariant ? (
+        <SidebarStageBackdrop variant={backdropVariant} />
+      ) : null}
       <div className="relative top-[calc(var(--workspace-controls-top)-env(safe-area-inset-top))] z-10 ml-[calc(var(--workspace-controls-left)-env(safe-area-inset-left))] flex shrink-0 items-center md:hidden">
         <SidebarTrigger
           variant={backdropVariant ? "media-navigation" : "ghost"}

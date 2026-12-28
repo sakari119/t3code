@@ -1,6 +1,9 @@
 import { msg } from "gt-react";
 
 export const USAGE_INTERFACE_OPTIONS = [
+  { id: "searchTokenGrid", label: msg("Token activity behind search") },
+  { id: "homeWidgets", label: msg("New thread widgets") },
+  { id: "pixelGraphs", label: msg("Pixel-style limit graphs") },
   { id: "projectDistribution", label: msg("Expandable project usage") },
   { id: "projectTooltips", label: msg("Project usage tooltips") },
   { id: "chatTooltips", label: msg("Chat usage tooltips") },
@@ -16,3 +19,7 @@ export const USAGE_INTERFACE_OPTIONS = [
 ] as const;
 
 export type UsageInterfaceOption = (typeof USAGE_INTERFACE_OPTIONS)[number]["id"];
+
+export function usageInterfaceDefault(option: UsageInterfaceOption) {
+  return option !== "pixelGraphs";
+}

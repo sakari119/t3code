@@ -375,7 +375,7 @@ function UsageChartPlot({
   return (
     <div
       ref={plotRef}
-      className="relative h-56 flex-1"
+      className="relative h-[var(--usage-plot-height,14rem)] flex-1"
       onMouseMove={handleMove}
       onMouseLeave={() => {
         hoverPositionRef.current = null;
@@ -463,7 +463,7 @@ export function UsageProviderChart({
   return (
     <div className="flex flex-col gap-1">
       <div className="flex gap-2">
-        <div aria-hidden className="relative h-56 w-14 shrink-0">
+        <div aria-hidden className="relative h-[var(--usage-plot-height,14rem)] w-14 shrink-0">
           {scale.labeled
             ? scale.ticks.map((tick) => (
                 <span

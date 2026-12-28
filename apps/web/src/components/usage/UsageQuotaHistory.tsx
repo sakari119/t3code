@@ -19,6 +19,7 @@ import type { LimitPoolWindow } from "@t3tools/shared/usageLimits";
 import { useGT } from "gt-react";
 import { type ReactNode, use, useEffect, useId, useLayoutEffect, useState } from "react";
 import { TicketIcon } from "lucide-react";
+import { useUsageInterfaceOption } from "./usageInterface";
 import { ResetForecast, ResetForecastContext } from "./ResetForecast";
 
 import { serverEnvironment } from "../../state/server";
@@ -174,6 +175,7 @@ export function UsageQuotaHistory({
 }) {
   const gt = useGT();
   const { hours, multiplier, showPace, zoom, setZoom, rangeDays } = controls;
+  const pixels = useUsageInterfaceOption("pixelGraphs");
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const [summaryAt, setSummaryAt] = useState<number | null>(null);
   const [hoverAt, setHoverAt] = useState<number | null>(null);
@@ -234,7 +236,11 @@ export function UsageQuotaHistory({
   // Given emptyAt, the line skips stretches that stay empty; the hatch shows those instead.
   const path = (
     points: readonly { readonly atMs: number; readonly usedPercent: number }[],
-    { emptyAt = Infinity, splitResets = false }: { emptyAt?: number; splitResets?: boolean } = {},
+    {
+      emptyAt = Infinity,
+      splitResets = false,
+      stepped = false,
+    }: { emptyAt?: number; splitResets?: boolean; stepped?: boolean } = {},
   ) =>
     points
       .map((point, index) => {
@@ -244,14 +250,16 @@ export function UsageQuotaHistory({
           !previous ||
           (splitResets && previous.atMs === point.atMs) ||
           (previous.usedPercent >= emptyAt && point.usedPercent >= emptyAt);
+        if (stepped && !move)
+          return `H${x(point.atMs).toFixed(1)} V${y(point.usedPercent).toFixed(1)}`;
         return `${move ? "M" : "L"}${x(point.atMs).toFixed(1)},${y(point.usedPercent).toFixed(1)}`;
       })
       .join(" ");
-  const area = (points: Parameters<typeof path>[0]) => {
+  const area = (points: Parameters<typeof path>[0], stepped = false) => {
     const first = points[0];
     const last = points.at(-1);
     if (!first || !last) return "";
-    return `${path(points)} L${x(last.atMs).toFixed(1)},${y(capacity)} L${x(first.atMs).toFixed(1)},${y(capacity)} Z`;
+    return `${path(points, { stepped })} L${x(last.atMs).toFixed(1)},${y(capacity)} L${x(first.atMs).toFixed(1)},${y(capacity)} Z`;
   };
   const time = (at: number) =>
     new Intl.DateTimeFormat(
@@ -483,6 +491,29 @@ export function UsageQuotaHistory({
               <stop offset="0%" stopColor={color} stopOpacity={0.28} />
               <stop offset="100%" stopColor={color} stopOpacity={0.015} />
             </linearGradient>
+            {pixels ? (
+              <>
+                <linearGradient id={`${clipId}-shade`} x1={0} y1={0} x2={0} y2={1}>
+                  <stop offset="0%" stopColor="currentColor" />
+                  <stop offset="100%" stopColor="currentColor" stopOpacity={0.12} />
+                </linearGradient>
+                <mask
+                  id={`${clipId}-fade`}
+                  maskUnits="userSpaceOnUse"
+                  style={{ maskType: "alpha" }}
+                  x={0}
+                  y={0}
+                  width={plotWidth}
+                  height={height}
+                >
+                  <rect width={plotWidth} height={height} fill={`url(#${clipId}-shade)`} />
+                </mask>
+                <pattern id={`${clipId}-pixels`} patternUnits="userSpaceOnUse" width={6} height={6}>
+                  <path fill={color} d="M0 0h2v2H0zM3 3h2v2H3z" opacity={0.84} />
+                  <path fill={color} d="M3 0h1v1H3zM0 3h1v1H0z" opacity={0.46} />
+                </pattern>
+              </>
+            ) : null}
             <clipPath id={clipId}>
               <rect x={left} y={0} width={right - left} height={bottom + 18} />
             </clipPath>
@@ -535,11 +566,16 @@ export function UsageQuotaHistory({
             >
               <title>{name}</title>
               <g clipPath={`url(#${clipId})`}>
-                <g fill={`url(#${gradientId})`} stroke="none" pointerEvents="none">
+                <g
+                  mask={pixels ? `url(#${clipId}-fade)` : undefined}
+                  fill={`url(#${pixels ? clipId + "-pixels" : gradientId})`}
+                  stroke="none"
+                  pointerEvents="none"
+                >
                   {segments.map((segment) => (
                     <path
                       key={`fill:${segment.kind}:${segment.points[0]!.atMs}`}
-                      d={area(segment.points)}
+                      d={area(segment.points, pixels && segment.kind === "reading")}
                     />
                   ))}
                   {forecast ? <path d={area(forecast.points)} opacity={0.5} /> : null}
@@ -566,7 +602,10 @@ export function UsageQuotaHistory({
                       stroke="none"
                     />
                   ) : (
-                    <path key={`reading:${segment.points[0]!.atMs}`} d={path(segment.points)} />
+                    <path
+                      key={`reading:${segment.points[0]!.atMs}`}
+                      d={path(segment.points, { stepped: pixels })}
+                    />
                   ),
                 )}
                 {forecast ? (

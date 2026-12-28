@@ -1,5 +1,5 @@
 import { T, useGT, useMessages } from "gt-react";
-import { USAGE_INTERFACE_OPTIONS } from "../usage/usageInterfaceOptions";
+import { USAGE_INTERFACE_OPTIONS, usageInterfaceDefault } from "../usage/usageInterfaceOptions";
 import { Switch } from "../ui/switch";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 import { useClientSettings, updateClientSettings } from "../../hooks/useSettings";
@@ -23,7 +23,7 @@ export function UsageInterfaceSettings() {
           {...setting(`usage-interface-${option.id}`)}
           control={
             <Switch
-              checked={settings.usageInterface[option.id] ?? true}
+              checked={settings.usageInterface[option.id] ?? usageInterfaceDefault(option.id)}
               aria-label={m(option.label)}
               onCheckedChange={(checked) =>
                 updateClientSettings({

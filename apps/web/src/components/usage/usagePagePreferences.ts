@@ -1,7 +1,11 @@
 import { UsageProviderKind } from "@t3tools/contracts/usage";
 import * as Schema from "effect/Schema";
 
-import { getLocalStorageItem, setLocalStorageItem } from "../../hooks/useLocalStorage";
+import {
+  getLocalStorageItem,
+  setLocalStorageItem,
+  useLocalStorage,
+} from "../../hooks/useLocalStorage";
 
 const STORAGE_KEY = "t3code:usage-page-preferences:v1";
 const UsagePagePreferencesSchema = Schema.Struct({
@@ -28,4 +32,13 @@ export function saveUsagePagePreferences(preferences: UsagePagePreferences): voi
   } catch (error) {
     console.error("Could not save Usage page preferences.", error);
   }
+}
+
+export function useHiddenUsageProviders() {
+  const [preferences] = useLocalStorage(
+    STORAGE_KEY,
+    DEFAULT_PREFERENCES,
+    UsagePagePreferencesSchema,
+  );
+  return new Set(preferences.hiddenProviders);
 }

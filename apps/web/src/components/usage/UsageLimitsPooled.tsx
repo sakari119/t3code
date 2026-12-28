@@ -941,20 +941,7 @@ function PoolSection({ pool, now }: { readonly pool: LimitPool; readonly now: nu
   );
 }
 
-export function UsageLimitsPooled({
-  presentations,
-  now,
-}: {
-  readonly presentations: LimitPresentations;
-  readonly now: number;
-}) {
-  const gt = useGT();
-  const m = useMessages();
-  const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
-  const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
-  const pools = collectLimitPools(collectLimitAccounts(presentations), now);
-  const showForecasts = useUsageInterfaceOption("quotaForecasts");
-  const comparable = comparablePools(pools);
+function useLimitForecast(pools: readonly LimitPool[], now: number, showForecasts: boolean) {
   const canEstimate =
     showForecasts &&
     pools.some(
@@ -976,6 +963,104 @@ export function UsageLimitsPooled({
         true,
       )
     : null;
+
+  return { estimate, settings, save };
+}
+
+function HomeLimitCard({ pool, now }: { pool: LimitPool; now: number }) {
+  const gt = useGT();
+  const controls = useQuotaControls();
+  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const window = pool.windows.find((candidate) => candidate.kind === "weekly") ?? pool.windows[0];
+  if (!window) return null;
+  const { driver } = pool;
+  const name = providerClients.get(driver)?.label ?? String(driver);
+  const totals = quotaPoolTotals(window);
+  const title = name + " " + window.label;
+  return (
+    <section className="min-w-0 space-y-2 rounded-xl border border-border/60 bg-card p-3">
+      <div className="flex items-start justify-between gap-2 text-xs">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-1.5 font-medium">
+            <ProviderInstanceIcon
+              driverKind={driver}
+              displayName={name}
+              indicatorBackground="var(--card)"
+              className="size-4"
+              iconClassName="size-3.5"
+            />
+            <span className="truncate">{title}</span>
+          </h2>
+          <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1 text-muted-foreground">
+            <span className="text-xl font-semibold text-foreground tabular-nums">
+              {showUsed ? Math.round(totals.used) : totals.remaining}%
+            </span>
+            {showUsed ? (
+              <T context="consumed usage percentage">used</T>
+            ) : (
+              <T context="remaining usage percentage">left</T>
+            )}
+            {totals.capacity > 100 ? gt`of ${{ capacity: totals.capacity }}%` : null}
+          </div>
+        </div>
+        <GraphTimers pool={window} now={now} />
+      </div>
+      <UsageQuotaHistory
+        pool={window}
+        color={barColor(driver)}
+        title={title}
+        now={now}
+        compact
+        last
+        controls={controls}
+        caption={null}
+        scopeEligible={
+          window.members.length === pool.accounts.length &&
+          window.members.every(
+            ({ window }) => !window.modelIds?.length && !window.providerIds?.length,
+          )
+        }
+      />
+    </section>
+  );
+}
+
+export function HomeLimitCards({
+  presentations,
+  now,
+}: {
+  presentations: LimitPresentations;
+  now: number;
+}) {
+  const enabled = useUsageInterfaceOption("quotaForecasts");
+  const pools = comparablePools(collectLimitPools(collectLimitAccounts(presentations), now));
+  const { estimate } = useLimitForecast(pools, now, enabled);
+  return enabled && pools.length > 0 ? (
+    <ResetForecastContext value={estimate}>
+      <div className="col-span-full grid grid-cols-subgrid gap-2.5 [&>section:last-child:nth-child(odd)]:col-span-full">
+        {pools.map((pool) => (
+          <HomeLimitCard key={pool.driver} pool={pool} now={now} />
+        ))}
+      </div>
+    </ResetForecastContext>
+  ) : null;
+}
+
+export function UsageLimitsPooled({
+  presentations,
+  now,
+}: {
+  readonly presentations: LimitPresentations;
+  readonly now: number;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const [segmentPopover] = useState(() => PopoverCreateHandle<SegmentPayload>());
+  const segmentPopoverActions = useRef<PopoverPrimitive.Root.Actions | null>(null);
+  const pools = collectLimitPools(collectLimitAccounts(presentations), now);
+  const showForecasts = useUsageInterfaceOption("quotaForecasts");
+  const comparable = comparablePools(pools);
+  const { estimate, settings, save } = useLimitForecast(pools, now, showForecasts);
   const quotaSources = collectHttpQuotaSources(presentations);
   const notices = collectLimitNotices(presentations, m);
   const externalLinks = collectExternalUsageLinks(presentations, m);
