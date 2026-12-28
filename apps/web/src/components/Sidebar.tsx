@@ -3977,7 +3977,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         )}
         fixedHeader={
           <SidebarGroup
-            className="z-[1]"
+            className="z-[1] md:-mt-2"
             onBlur={(event) => {
               const next = event.relatedTarget;
               if (

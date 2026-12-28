@@ -37,9 +37,9 @@ export function SearchTokenGrid() {
     <div
       aria-hidden="true"
       data-stage-art="token-activity"
-      className="pointer-events-none absolute right-0 top-1/2 z-0 -translate-y-1/2 select-none"
+      className="pointer-events-none absolute right-0 top-0 z-0 select-none"
       style={{
-        maskImage: "linear-gradient(to bottom, black 45%, #0005 100%)",
+        maskImage: "linear-gradient(to bottom, black 45%, #0003 100%)",
       }}
     >
       <svg

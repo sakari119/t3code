@@ -20,7 +20,6 @@ import { hasMcpFailuresAtom } from "../../state/presentation";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
-import { T3Wordmark } from "../T3Wordmark";
 import {
   resolveEnvironmentIdentificationPillLabel,
   resolveSidebarStageBackdropVariant,
@@ -74,7 +73,7 @@ export const SidebarChromeHeader = memo(function SidebarChromeHeader({
   return (
     <div
       className={cn(
-        "relative flex h-[var(--workspace-topbar-height)] shrink-0 flex-row items-center gap-2 pr-3",
+        "relative flex h-[var(--workspace-topbar-height)] shrink-0 flex-row items-center gap-2 pr-3 md:h-auto md:pt-(--sidebar-title-inset)",
         isElectron && "drag-region",
       )}
     >
@@ -210,11 +209,11 @@ function SidebarBrandMark({ onBackdrop }: { onBackdrop: boolean }) {
   return (
     <span
       className={cn(
-        "inline-flex min-w-0 items-baseline text-sm font-medium tracking-tight",
+        "whitespace-nowrap text-sm font-medium leading-normal",
         onBackdrop ? "text-white/70" : "text-muted-foreground",
       )}
     >
-      <T3Wordmark aria-label={DISTRIBUTION.name} className="h-[1cap] w-auto shrink-0" />
+      {DISTRIBUTION.name}
     </span>
   );
 }

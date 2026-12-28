@@ -191,6 +191,12 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   }
 }
 
+:root,
+.wco {
+  /* Align the 2rem sidebar title row with the center of the window controls. */
+  --sidebar-title-inset: max(0px, calc(var(--workspace-topbar-height) / 2 - 1rem));
+}
+
 .wco {
   --native-titlebar-height: env(titlebar-area-height, 0px);
   --workspace-topbar-height: max(40px, env(titlebar-area-height, 52px));
