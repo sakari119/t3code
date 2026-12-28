@@ -28,28 +28,35 @@ function cellColor(intensity: number) {
   return `color-mix(in oklab, #1663ff, white ${Math.round(intensity ** 2 * 96)}%)`;
 }
 
+const HEADER_CELL_SIZE = 6;
+const HEADER_CELL_STEP = HEADER_CELL_SIZE + 1;
+
 export function SearchTokenGrid() {
   const { cells } = useActivityUsage();
   return (
     <div
       aria-hidden="true"
       data-stage-art="token-activity"
-      className="pointer-events-none absolute inset-x-0 top-0 z-0 h-22 select-none overflow-hidden bg-black"
+      className="pointer-events-none absolute right-0 top-1/2 z-0 -translate-y-1/2 select-none"
       style={{
-        maskImage: "linear-gradient(to bottom, black 0%, black 38%, #0008 68%, transparent 100%)",
+        maskImage: "linear-gradient(to bottom, black 45%, #0005 100%)",
       }}
     >
       <svg
-        className="absolute inset-0 h-full w-full"
-        preserveAspectRatio="none"
-        style={{ maskImage: "linear-gradient(110deg, #0002, #0004 35%, #000b 84%, #0007)" }}
-        viewBox={`0 0 ${CALENDAR_WEEKS * 12} 84`}
+        className="block"
+        width={CALENDAR_WEEKS * HEADER_CELL_STEP}
+        height={7 * HEADER_CELL_STEP - 1}
+        style={{
+          maskImage: "linear-gradient(110deg, transparent 5%, #0005 35%, #000b 84%, #0007)",
+        }}
       >
         {cells.map(({ day, intensity }, index) => (
-          <path
+          <rect
             key={day}
-            transform={`translate(${Math.floor(index / 7) * 12} ${(index % 7) * 12})`}
-            d="M0 0h5v5H0z M6 0h5v5H6z M0 6h5v5H0z M6 6h5v5H6z"
+            x={Math.floor(index / 7) * HEADER_CELL_STEP}
+            y={(index % 7) * HEADER_CELL_STEP}
+            width={HEADER_CELL_SIZE}
+            height={HEADER_CELL_SIZE}
             fill={intensity ? cellColor(intensity) : "#214473"}
             opacity={intensity ? 0.47 + intensity * 0.53 : 0.26}
           />
