@@ -334,7 +334,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           ) : null}
           {!hiddenEntries.includes("usage") ? (
             <SidebarMenuItem className="min-w-0">
-              <div className="flex min-w-0 items-center gap-1">
+              <div className="group/usage flex min-w-0 items-center gap-1">
                 <div className="min-w-0 empty:hidden">
                   {primaryEnvironmentId === null ? null : (
                     <ProviderQuotaRings environmentId={primaryEnvironmentId} />
@@ -345,6 +345,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
                   render={
                     <SidebarMenuButton
                       aria-label={gt`Usage`}
+                      className="group-has-[[data-provider-quota-rings]>:nth-child(2)]/usage:hidden"
                       onClick={handleUsageClick}
                       size="icon"
                     >

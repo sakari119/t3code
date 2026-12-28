@@ -34,7 +34,7 @@ export function SearchTokenGrid() {
     <div
       aria-hidden="true"
       data-stage-art="token-activity"
-      className="pointer-events-none absolute inset-x-0 top-0 z-0 h-26 select-none overflow-hidden bg-black"
+      className="pointer-events-none absolute inset-x-0 top-0 z-0 h-22 select-none overflow-hidden bg-black"
       style={{
         maskImage: "linear-gradient(to bottom, black 0%, black 38%, #0008 68%, transparent 100%)",
       }}
@@ -43,16 +43,13 @@ export function SearchTokenGrid() {
         className="absolute inset-0 h-full w-full"
         preserveAspectRatio="none"
         style={{ maskImage: "linear-gradient(110deg, #0002, #0004 35%, #000b 84%, #0007)" }}
-        viewBox={`0 0 ${CALENDAR_WEEKS * 6} 42`}
+        viewBox={`0 0 ${CALENDAR_WEEKS * 12} 84`}
       >
         {cells.map(({ day, intensity }, index) => (
-          <rect
+          <path
             key={day}
-            x={Math.floor(index / 7) * 6}
-            y={(index % 7) * 6}
-            width={5}
-            height={5}
-            rx={1}
+            transform={`translate(${Math.floor(index / 7) * 12} ${(index % 7) * 12})`}
+            d="M0 0h5v5H0z M6 0h5v5H6z M0 6h5v5H0z M6 6h5v5H6z"
             fill={intensity ? cellColor(intensity) : "#214473"}
             opacity={intensity ? 0.47 + intensity * 0.53 : 0.26}
           />
