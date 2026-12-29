@@ -18,6 +18,7 @@ import {
 import * as DatabaseMigrationProgress from "./DatabaseMigrationProgress.ts";
 
 import { BUILD_MIGRATION_HEAD, migrationManifest, runMigrations } from "./Migrations.ts";
+import { ensurePeerLanCertificate } from "./peerLanCertificate.ts";
 
 const v2Migrations = migrationManifest.filter(([id]) => id >= 55);
 const newerMigrationId = BUILD_MIGRATION_HEAD + 1;
@@ -39,6 +40,57 @@ const v2TableCount = Effect.gen(function* () {
 });
 
 describe("runMigrations", () => {
+  it.effect("upgrades the old Custom database without losing a peer certificate", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 183 });
+      yield* ensurePeerLanCertificate;
+      yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (184, 'PeerLanCertificate')`;
+      yield* sql`INSERT INTO peer_environment_links
+        (environment_id, secret_name, label, urls_json, access, linked_at, expires_at, lan_certificate)
+        VALUES ('peer', 'key', 'Laptop', '[]', 'supervised', '2026-01-01', '2027-01-01', 'saved')`;
+      yield* runMigrations();
+      yield* ensurePeerLanCertificate;
+      assert.deepStrictEqual(yield* history, migrationManifest);
+      const indexes =
+        yield* sql`SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'orchestration_v2_projection_messages_latest_authored_idx'`;
+      assert.strictEqual(indexes.length, 1);
+      const rows =
+        yield* sql`SELECT lan_certificate FROM peer_environment_links WHERE environment_id = 'peer'`;
+      assert.strictEqual(rows[0]?.lan_certificate, "saved");
+      assert.deepStrictEqual(yield* runMigrations(), []);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("keeps the old Custom history if the index migration fails", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations({ toMigrationInclusive: 183 });
+      yield* ensurePeerLanCertificate;
+      yield* sql`INSERT INTO effect_sql_migrations (migration_id, name) VALUES (184, 'PeerLanCertificate')`;
+      const before = yield* history;
+      yield* sql`CREATE TRIGGER fail_index_migration BEFORE INSERT ON effect_sql_migrations
+        WHEN NEW.migration_id = 184 BEGIN SELECT RAISE(ABORT, 'test failure'); END`;
+      assert.isTrue(Exit.isFailure(yield* Effect.exit(runMigrations())));
+      assert.deepStrictEqual(yield* history, before);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
+  it.effect("adds LAN support to an official database without changing its migration history", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      yield* runMigrations();
+      yield* ensurePeerLanCertificate;
+      yield* ensurePeerLanCertificate;
+      yield* sql`SELECT lan_certificate FROM peer_environment_links`;
+      assert.deepStrictEqual(yield* history, migrationManifest);
+      yield* sql`UPDATE effect_sql_migrations SET name = 'PeerLanCertificate' WHERE migration_id = 184`;
+      const before = yield* history;
+      assert.isTrue(Exit.isFailure(yield* Effect.exit(runMigrations())));
+      assert.deepStrictEqual(yield* history, before);
+    }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+  );
+
   it.effect("refuses to start when another migration took a V2 id", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;

@@ -524,7 +524,12 @@ const migrationEntries = [
     "DeletedThreadCleanupClaims",
     () => import("./Migrations/183_DeletedThreadCleanupClaims.ts"),
   ],
-  [184, "PeerLanCertificate", () => import("./Migrations/184_PeerLanCertificate.ts")],
+  [
+    184,
+    "LatestAuthoredMessageIndex",
+    () => import("./Migrations/184_LatestAuthoredMessageIndex.ts"),
+  ],
+  [185, "FewerEventIndexWrites", () => import("./Migrations/185_FewerEventIndexWrites.ts")],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);
@@ -623,9 +628,14 @@ export function checkMigrationHistory(
     };
   }
 
+  // Only the last entry of the old Custom build can use the conflicting number.
+  const legacyPeerLan =
+    recorded.at(-1)?.id === 184 &&
+    recorded.at(-1)?.name === "PeerLanCertificate" &&
+    recorded.at(-2)?.id === 183;
+  const base = legacyPeerLan ? recorded.slice(0, -1) : recorded;
   // Preview ids move before the migrator skips everything up to the highest recorded id.
-  const history =
-    throughId < FIRST_V2_MIGRATION_ID ? recorded : reconciledV2PreviewHistory(recorded);
+  const history = throughId < FIRST_V2_MIGRATION_ID ? base : reconciledV2PreviewHistory(base);
   if (history === null) {
     return {
       reason:
@@ -643,7 +653,7 @@ export function checkMigrationHistory(
       };
     }
   }
-  return { history, latest, preview: history !== recorded };
+  return { history, latest, preview: history !== base, legacyPeerLan };
 }
 
 export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId?: number) {
@@ -651,7 +661,7 @@ export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId
   const tables = yield* sql`
     SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
   `;
-  if (tables.length === 0) return { latest: 0, preview: false };
+  if (tables.length === 0) return { latest: 0, preview: false, legacyPeerLan: false };
   const recorded = yield* sql<MigrationRow>`
     SELECT migration_id AS id, name FROM effect_sql_migrations ORDER BY migration_id
   `;
@@ -668,7 +678,7 @@ export const checkMigrations = Effect.fn("checkMigrations")(function* (throughId
       "Database migration history diverges from this build; recorded migration ids are skipped, not reconciled by name.",
     ).pipe(Effect.annotateLogs({ divergent }));
   }
-  return { latest: result.latest, preview: result.preview };
+  return { latest: result.latest, preview: result.preview, legacyPeerLan: result.legacyPeerLan };
 });
 
 export const isDatabaseBusy = (cause: unknown) =>
@@ -704,7 +714,11 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
   toMigrationInclusive,
 }: RunMigrationsOptions = {}) {
   const progress = yield* Effect.serviceOption(DatabaseMigrationProgress.DatabaseMigrationProgress);
-  const { latest: latestRecordedId, preview } = yield* checkMigrations(toMigrationInclusive);
+  const {
+    latest: latestRecordedId,
+    preview,
+    legacyPeerLan,
+  } = yield* checkMigrations(toMigrationInclusive);
   // The desktop waits past its readiness budget until the finished line follows this one.
   if (preview || latestRecordedId < (toMigrationInclusive ?? BUILD_MIGRATION_HEAD)) {
     yield* Effect.log(DATABASE_MIGRATIONS_STARTED_MESSAGE);
@@ -740,7 +754,28 @@ export const runMigrations = Effect.fn("runMigrations")(function* ({
         );
       }
       if (index === 0 && prefetch) yield* prefetch;
-      executedMigrations.push(...(yield* run({ loader: makeMigrationLoader(id) })));
+      const migrate = run({ loader: makeMigrationLoader(id) });
+      if (id === 184 && legacyPeerLan) {
+        // Keep the certificate column. Replace its ledger entry and build the index atomically.
+        const sql = yield* SqlClient.SqlClient;
+        const applied = yield* sql.withTransaction(
+          Effect.gen(function* () {
+            yield* sql`DELETE FROM effect_sql_migrations WHERE migration_id = 184 AND name = 'PeerLanCertificate'`;
+            const changes = yield* migrate;
+            // Effect returns an empty list if it cannot insert the new entry.
+            if (!changes.some(([appliedId]) => appliedId === id)) {
+              return yield* new Migrator.MigrationError({
+                kind: "Locked",
+                message: "Could not record migration 184. Close other T3 apps and try again.",
+              });
+            }
+            return changes;
+          }),
+        );
+        executedMigrations.push(...applied);
+      } else {
+        executedMigrations.push(...(yield* migrate));
+      }
     }
   }).pipe(
     Effect.scoped,
