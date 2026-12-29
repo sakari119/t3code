@@ -21,9 +21,35 @@ export default function HomeWidgets() {
   return (
     <div
       data-home-widgets=""
-      className="@container mx-auto w-full max-w-(--chat-content-max-width) pb-8"
+      className="@container mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-2.5 pb-3"
     >
-      <div className="grid min-w-0 grid-cols-1 gap-2.5 @[34rem]:grid-cols-2">
+      {environments.length > 0 ? (
+        <section className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border/60 bg-card px-3 py-2.5 text-xs">
+          <h2 className="flex items-center gap-1.5 font-medium">
+            <MonitorIcon className="size-3.5 text-muted-foreground" />
+            {gt`Devices`}{" "}
+            <span className="text-muted-foreground tabular-nums">
+              {connected}/{environments.length}
+            </span>
+          </h2>
+          {environments.map((env) => (
+            <div className="flex min-w-0 items-center gap-1.5" key={env.environmentId}>
+              <span
+                className={
+                  env.isConnected
+                    ? "size-1.5 shrink-0 rounded-full bg-success-foreground"
+                    : "size-1.5 shrink-0 rounded-full bg-muted-foreground/50"
+                }
+              />
+              <span className="truncate">{env.label}</span>
+              <span className="text-2xs text-muted-foreground">
+                {env.isConnected ? gt`Connected` : gt`Offline`}
+              </span>
+            </div>
+          ))}
+        </section>
+      ) : null}
+      <div className="grid min-w-0 grid-cols-1 gap-2.5 @[36rem]:grid-cols-2">
         <UsageLimitsSection
           selectedEnvironmentIds={null}
           hiddenProviders={hiddenProviders}
@@ -33,7 +59,7 @@ export default function HomeWidgets() {
         {merged.records > 0 ? (
           <>
             <TokenActivity cells={cells} />
-            <section className="flex min-w-0 flex-col justify-between gap-2 rounded-xl border border-border/60 bg-card p-3">
+            <section className="flex min-w-0 flex-col justify-between gap-1 rounded-xl border border-border/60 bg-card px-3 py-2 peer-data-[rows=one]:col-span-full">
               <h2 className="flex items-center gap-1.5 text-xs font-medium">
                 <ChartAreaIcon className="size-3.5 text-muted-foreground" />
                 {gt`Usage`}
@@ -42,7 +68,7 @@ export default function HomeWidgets() {
                   {merged.costQuality.unpricedShare === 0 ? `· ${formatUsd(cost, locale)}` : null}
                 </span>
               </h2>
-              <div className="[--usage-plot-height:6.5rem]">
+              <div className="[--usage-plot-height:4rem]">
                 <UsageProviderChart
                   providers={providers}
                   days={days}
@@ -76,32 +102,6 @@ export default function HomeWidgets() {
               </div>
             </section>
           </>
-        ) : null}
-        {environments.length > 0 ? (
-          <section className="col-span-full flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border/60 bg-card px-3 py-2.5 text-xs">
-            <h2 className="flex items-center gap-1.5 font-medium">
-              <MonitorIcon className="size-3.5 text-muted-foreground" />
-              {gt`Devices`}{" "}
-              <span className="text-muted-foreground tabular-nums">
-                {connected}/{environments.length}
-              </span>
-            </h2>
-            {environments.map((env) => (
-              <div className="flex min-w-0 items-center gap-1.5" key={env.environmentId}>
-                <span
-                  className={
-                    env.isConnected
-                      ? "size-1.5 shrink-0 rounded-full bg-success-foreground"
-                      : "size-1.5 shrink-0 rounded-full bg-muted-foreground/50"
-                  }
-                />
-                <span className="truncate">{env.label}</span>
-                <span className="text-2xs text-muted-foreground">
-                  {env.isConnected ? gt`Connected` : gt`Offline`}
-                </span>
-              </div>
-            ))}
-          </section>
         ) : null}
       </div>
     </div>

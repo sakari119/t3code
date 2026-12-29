@@ -160,7 +160,7 @@ export function UsageQuotaHistory({
   controls,
   title,
   caption,
-  compact = false,
+  height = 176,
   last,
 }: {
   readonly pool: LimitPoolWindow;
@@ -170,7 +170,7 @@ export function UsageQuotaHistory({
   readonly title: string;
   readonly controls: Controls;
   readonly caption: ReactNode;
-  readonly compact?: boolean;
+  readonly height?: number;
   readonly last: boolean;
 }) {
   const gt = useGT();
@@ -229,7 +229,6 @@ export function UsageQuotaHistory({
   const { capacity, used } = quotaPoolTotals(pool);
   const x = (at: number) => left + ((at - from) / (to - from)) * (right - left);
   const top = 0;
-  const height = compact ? 84 : 176;
   const bottom = height;
   const plotHeight = height;
   const y = (used: number) => top + (Math.max(0, Math.min(capacity, used)) / capacity) * height;

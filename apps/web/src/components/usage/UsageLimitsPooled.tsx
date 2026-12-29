@@ -811,12 +811,21 @@ function GraphTimers({ pool, now }: { readonly pool: LimitPoolWindow; readonly n
   );
 }
 
+// Allow for one shared toolbar and time axis beside the activity and usage cards.
+function homeGraphHeight(count: number) {
+  if (count === 1) return 130;
+  if (count === 2) return 74;
+  return 88;
+}
+
 function ProviderComparison({
   pools,
   now,
+  home = false,
 }: {
   readonly pools: readonly LimitPool[];
   readonly now: number;
+  readonly home?: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -824,18 +833,37 @@ function ProviderComparison({
   const [selection, setSelection] = useState<Record<string, string>>({});
   const controls = useQuotaControls();
   return (
-    <section className="min-w-0 space-y-2 rounded-2xl border border-border/60 bg-card px-4 py-3">
+    <section
+      data-rows={home && pools.length <= 2 ? "one" : undefined}
+      className={cn(
+        "min-w-0 border border-border/60 bg-card",
+        home
+          ? "peer @container space-y-1 rounded-xl px-3 py-2 only:col-span-full"
+          : "space-y-2 rounded-2xl px-4 py-3",
+        home && pools.length > 2 && "@[36rem]:row-span-2",
+      )}
+    >
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-medium">{gt`All providers`}</h2>
-        <GraphToggle
-          title={gt`All providers`}
-          expanded={expanded}
-          toggle={() => setExpanded(!expanded)}
-        />
+        <h2 className={cn("font-medium", home ? "truncate text-xs" : "text-base")}>
+          {gt`All providers`}
+        </h2>
+        {home ? (
+          <div className="@container w-44 shrink-0">
+            <QuotaControls controls={controls} />
+          </div>
+        ) : (
+          <GraphToggle
+            title={gt`All providers`}
+            expanded={expanded}
+            toggle={() => setExpanded(!expanded)}
+          />
+        )}
       </div>
       {expanded ? (
-        <div className="@container space-y-2 border-t border-border/60 pt-2">
-          <QuotaControls controls={controls} />
+        <div
+          className={home ? "space-y-1.5" : "@container space-y-2 border-t border-border/60 pt-2"}
+        >
+          {!home ? <QuotaControls controls={controls} /> : null}
           {pools.map((pool, index) => {
             const { driver, windows } = pool;
             const label = providerClients.get(driver)?.label ?? String(driver);
@@ -854,7 +882,7 @@ function ProviderComparison({
               items[0];
             if (!selected) return null;
             const caption = (
-              <div className="pointer-events-none absolute inset-x-2 top-1 bottom-0 flex flex-col justify-between text-xs font-medium text-muted-foreground text-shadow-sm">
+              <div className="pointer-events-none absolute inset-x-2 top-1 bottom-0 flex flex-col justify-between text-xs font-medium text-muted-foreground drop-shadow-sm drop-shadow-background text-shadow-sm text-shadow-background">
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex min-w-0 items-center gap-1" style={{ color }}>
                     <ProviderInstanceIcon
@@ -893,7 +921,7 @@ function ProviderComparison({
                 title={`${label} ${selected.label}`}
                 controls={controls}
                 caption={caption}
-                compact
+                height={home ? homeGraphHeight(pools.length) : 84}
                 last={index === pools.length - 1}
                 scopeEligible={
                   selected.window.members.length === pool.accounts.length &&
@@ -967,64 +995,6 @@ function useLimitForecast(pools: readonly LimitPool[], now: number, showForecast
   return { estimate, settings, save };
 }
 
-function HomeLimitCard({ pool, now }: { pool: LimitPool; now: number }) {
-  const gt = useGT();
-  const controls = useQuotaControls();
-  const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
-  const window = pool.windows.find((candidate) => candidate.kind === "weekly") ?? pool.windows[0];
-  if (!window) return null;
-  const { driver } = pool;
-  const name = providerClients.get(driver)?.label ?? String(driver);
-  const totals = quotaPoolTotals(window);
-  const title = name + " " + window.label;
-  return (
-    <section className="min-w-0 space-y-2 rounded-xl border border-border/60 bg-card p-3">
-      <div className="flex items-start justify-between gap-2 text-xs">
-        <div className="min-w-0">
-          <h2 className="flex items-center gap-1.5 font-medium">
-            <ProviderInstanceIcon
-              driverKind={driver}
-              displayName={name}
-              indicatorBackground="var(--card)"
-              className="size-4"
-              iconClassName="size-3.5"
-            />
-            <span className="truncate">{title}</span>
-          </h2>
-          <div className="mt-0.5 flex flex-wrap items-baseline gap-x-1 text-muted-foreground">
-            <span className="text-xl font-semibold text-foreground tabular-nums">
-              {showUsed ? Math.round(totals.used) : totals.remaining}%
-            </span>
-            {showUsed ? (
-              <T context="consumed usage percentage">used</T>
-            ) : (
-              <T context="remaining usage percentage">left</T>
-            )}
-            {totals.capacity > 100 ? gt`of ${{ capacity: totals.capacity }}%` : null}
-          </div>
-        </div>
-        <GraphTimers pool={window} now={now} />
-      </div>
-      <UsageQuotaHistory
-        pool={window}
-        color={barColor(driver)}
-        title={title}
-        now={now}
-        compact
-        last
-        controls={controls}
-        caption={null}
-        scopeEligible={
-          window.members.length === pool.accounts.length &&
-          window.members.every(
-            ({ window }) => !window.modelIds?.length && !window.providerIds?.length,
-          )
-        }
-      />
-    </section>
-  );
-}
-
 export function HomeLimitCards({
   presentations,
   now,
@@ -1037,11 +1007,7 @@ export function HomeLimitCards({
   const { estimate } = useLimitForecast(pools, now, enabled);
   return enabled && pools.length > 0 ? (
     <ResetForecastContext value={estimate}>
-      <div className="col-span-full grid grid-cols-subgrid gap-2.5 [&>section:last-child:nth-child(odd)]:col-span-full">
-        {pools.map((pool) => (
-          <HomeLimitCard key={pool.driver} pool={pool} now={now} />
-        ))}
-      </div>
+      <ProviderComparison pools={pools} now={now} home />
     </ResetForecastContext>
   ) : null;
 }
